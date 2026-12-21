@@ -74,6 +74,13 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     [ExportGroup("Line of Sight")]
     [Export] private bool _requireLineOfSight;
 
+    /// <summary>
+    /// Seconds within which every tracked body's sightline is re-checked once. The checks are spread evenly over the
+    /// ticks in between, at least one per tick, so a lone target is still checked every tick and only a crowd waits.
+    /// 0 checks every body every tick. Seen bodies keep updating their position every tick either way.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,0.5,0.01,suffix:s")] private float _sightInterval;
+
     /// <summary>On: this sensor's own <c>Occlusion Mask</c> decides what blocks its sight. Off: the project's
     /// default (<see cref="PerceptionDefaults.SightOcclusionMask3D"/>) decides, so every sensor stays consistent;
     /// the own mask is used only when the project wires no default.</summary>
@@ -100,6 +107,13 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     private readonly Dictionary<Node3D, IIdentifiable?> _trackedBodies = new();
     private readonly HashSet<Node3D> _visibleBodies = new();
     private readonly HashSet<Node3D> _polledBodies = new();
+    private readonly List<Node3D> _trackingPass = new();
+    private Category[]? _filterSnapshot;
+    private int _sightCursor;
+    // One sight query per sensor, re-aimed per check: a query and exclusion array built per check is garbage
+    // that grows with the square of the crowd, every tick.
+    private PhysicsRayQueryParameters3D? _sightQuery;
+    private Godot.Collections.Array<Rid>? _sightExclusions;
     // NOT readonly: IntervalClock is a mutable struct.
     private IntervalClock _pollClock = new();
 #if TOOLS
@@ -318,9 +332,15 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
         // Re-poll all tracked bodies to update their positions
         // Use a snapshot to avoid collection modification during iteration
-        var snapshot = new List<Node3D>(_trackedBodies.Keys);
-        foreach (var body in snapshot)
+        _trackingPass.Clear();
+        _trackingPass.AddRange(_trackedBodies.Keys);
+        int count = _trackingPass.Count;
+        int checks = _sightInterval > 0f ? Mathf.Clamp(Mathf.CeilToInt(count * delta / _sightInterval), 1, count) : count;
+        int firstCheck = _sightCursor % count;
+        _sightCursor = (firstCheck + checks) % count;
+        for (int i = 0; i < count; i++)
         {
+            var body = _trackingPass[i];
             if (!body.IsValid())
             {
                 _trackedBodies.Remove(body);
@@ -329,18 +349,18 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             }
             if (_requireLineOfSight)
             {
-                ProcessSighted(body);
+                ProcessSighted(body, checkNow: (i - firstCheck + count) % count < checks);
             }
-            else
+            else if (ResolveTrackedIdentity(body) is { } identifiable)
             {
-                ProcessDetection(body, 1.0f);
+                EmitPercept(body, identifiable, 1.0f);
             }
         }
     }
 
     // LOS-gated per-frame detection: emit while visible; on visible→blocked emit one
     // confidence-0 percept (mirrors body-exit); while blocked stay silent.
-    private void ProcessSighted(Node3D body)
+    private void ProcessSighted(Node3D body, bool checkNow)
     {
         var identifiable = ResolveTrackedIdentity(body);
         if (identifiable == null || !AdmitsIdentity(identifiable.GetIdentity()))
@@ -349,7 +369,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             return;
         }
 
-        if (HasLineOfSight(body))
+        if (checkNow ? HasLineOfSight(body) : _visibleBodies.Contains(body))
         {
             _visibleBodies.Add(body);
             EmitPercept(body, identifiable, 1.0f);
@@ -383,13 +403,17 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         if (spaceState == null) { return true; }
 
         var offset = Vector3.Up * _sightHeightOffset;
-        var query = PhysicsRayQueryParameters3D.Create(
-            GlobalPosition + offset, body.GlobalPosition + offset, ResolvedOcclusionMask);
-        var exclude = new Godot.Collections.Array<Rid>();
+        var query = _sightQuery ??= new PhysicsRayQueryParameters3D();
+        query.From = GlobalPosition + offset;
+        query.To = body.GlobalPosition + offset;
+        query.CollisionMask = ResolvedOcclusionMask;
+        var exclude = _sightExclusions ??= new Godot.Collections.Array<Rid>();
+        exclude.Clear();
         if (FindOwnEntity() is { } self) { exclude.Add(self.GetRid()); }
         if (body is CollisionObject3D target) { exclude.Add(target.GetRid()); }
         query.Exclude = exclude;
-        return spaceState.IntersectRay(query).Count == 0;
+        using var hit = spaceState.IntersectRay(query);
+        return hit.Count == 0;
     }
 
     /// <summary>The layers that block this sensor's sight: its own mask when overridden or when no project
@@ -470,10 +494,15 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     #region Test Helpers
 #if TOOLS
     internal void SetDefaultDecayStrategy(MemoryDecayStrategy? strategy) => _defaultDecayStrategy = strategy;
-    internal void SetCategoryFilter(Godot.Collections.Array<Category> filter) => _categoryFilter = filter;
+    internal void SetCategoryFilter(Godot.Collections.Array<Category> filter)
+    {
+        _categoryFilter = filter;
+        _filterSnapshot = null;
+    }
     internal void SetContinuousTracking(bool enabled) => _continuousTracking = enabled;
     internal void SetStaticBodyPolling(bool enabled) => _staticBodyPolling = enabled;
     internal void SetRequireLineOfSight(bool enabled) => _requireLineOfSight = enabled;
+    internal void SetSightInterval(float seconds) => _sightInterval = seconds;
     internal void SetOcclusionMask(uint mask)
     {
         _occlusionMask = mask;
@@ -553,14 +582,14 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         PerceptUpdated?.Invoke(this, percept);
     }
 
-    private bool AdmitsIdentity(Identity identity) =>
-        _categoryFilter.Count == 0 || MatchesCategoryFilter(identity);
-
-    private bool MatchesCategoryFilter(Identity identity)
+    // The filter is authored and never changes at runtime, so it is copied out of the engine array once.
+    private bool AdmitsIdentity(Identity identity)
     {
-        foreach (var filterCat in _categoryFilter)
+        var filter = _filterSnapshot ??= System.Linq.Enumerable.ToArray(_categoryFilter);
+        if (filter.Length == 0) { return true; }
+        foreach (var category in filter)
         {
-            if (identity.HasCategory(filterCat)) { return true; }
+            if (identity.HasCategory(category)) { return true; }
         }
         return false;
     }
