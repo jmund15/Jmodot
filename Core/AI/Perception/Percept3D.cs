@@ -32,8 +32,8 @@ public readonly struct Percept3D
     /// <summary>The strategy defining how this memory should fade over time. Null means the percept names no decay of its own. <see cref="Jmodot.Implementation.AI.Perception.AIPerceptionManager3D"/> then applies its fallback decay; a <see cref="Perception3DInfo"/> built directly from a null strategy holds its last confidence and never fades.</summary>
     public readonly MemoryDecayStrategy? DecayStrategy;
 
-    /// <summary>The game time (<see cref="GameClock.NowMsec"/>) when this percept was generated.</summary>
-    public readonly ulong Timestamp;
+    /// <summary>The game time in seconds (<see cref="GameClock.NowSeconds"/>) when this percept was generated.</summary>
+    public readonly double Timestamp;
 
     public Percept3D(Node3D? target, Vector3 position, Vector3 velocity, Identity identity, float confidence,
         MemoryDecayStrategy? decayStrategy)
@@ -44,6 +44,6 @@ public readonly struct Percept3D
         this.Identity = identity;
         this.Confidence = Mathf.Clamp(confidence, 0.0f, 1.0f);
         this.DecayStrategy = decayStrategy;
-        this.Timestamp = GameClock.NowMsec;
+        this.Timestamp = GameClock.NowSeconds;
     }
 }
