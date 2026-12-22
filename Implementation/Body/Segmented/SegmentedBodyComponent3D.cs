@@ -135,6 +135,9 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         // out around wherever the head scene happens to sit — for an encounter spawn, its container's
         // origin — and nothing afterwards moves it back.
         this._spawnProbesLeft = SpawnGroundProbeFrames;
+
+        // Laid out even while the host is asleep, so a creature built ahead of time wakes with its body.
+        if (this.ProcessMode == ProcessModeEnum.Inherit) { this.ProcessMode = ProcessModeEnum.Always; }
     }
 
     public override void _EnterTree()
@@ -432,6 +435,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         }
 
         this._spawnProbesLeft = 0;
+        if (this.ProcessMode == ProcessModeEnum.Always) { this.ProcessMode = ProcessModeEnum.Inherit; }
         this.SpawnInitialSegments();
     }
 
