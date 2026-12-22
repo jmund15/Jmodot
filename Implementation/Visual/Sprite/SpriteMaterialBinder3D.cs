@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -26,7 +27,6 @@ public partial class SpriteMaterialBinder3D : Node
     private static readonly Dictionary<(string Path, SpriteShaderVariant Variant), Shader> VariantShaders = new();
     private bool _departureQueued;
     private bool _duplicateReported;
-    private IVisualNodeProvider? _provider;
 
     public IReadOnlyCollection<SpriteBase3D> Bound => _bound;
 
@@ -78,7 +78,6 @@ public partial class SpriteMaterialBinder3D : Node
 
     public override void _ExitTree()
     {
-        UnsubscribeProvider();
         foreach (var sprite in _bound.ToArray())
         {
             if (!GodotObject.IsInstanceValid(sprite)) { Unbind(sprite); continue; }
@@ -317,22 +316,13 @@ public partial class SpriteMaterialBinder3D : Node
 
     private void SubscribeProvider()
     {
-        if (Engine.IsEditorHint() || GetParent() == null) { return; }
-        var providers = VisualNodeAggregator.CollectProviders(GetParent());
-        if (providers.Count != 1) { return; }
-        if (ReferenceEquals(_provider, providers[0])) { return; }
-        UnsubscribeProvider();
-        _provider = providers[0];
-        _provider.NodeAdded += OnProviderAdded;
-        _provider.NodeRemoved += OnProviderRemoved;
-    }
-
-    private void UnsubscribeProvider()
-    {
-        if (_provider == null) { return; }
-        _provider.NodeAdded -= OnProviderAdded;
-        _provider.NodeRemoved -= OnProviderRemoved;
-        _provider = null;
+        if (Engine.IsEditorHint()) { return; }
+        var providers = GetParent() == null ? null : VisualNodeAggregator.CollectProviders(GetParent());
+        var provider = providers?.Count == 1 ? providers[0] : null;
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(provider, OnProviderAdded,
+            static (p, h) => p.NodeAdded += h, static (p, h) => p.NodeAdded -= h);
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(provider, OnProviderRemoved,
+            static (p, h) => p.NodeRemoved += h, static (p, h) => p.NodeRemoved -= h);
     }
 
     private void OnProviderAdded(VisualNodeHandle handle)

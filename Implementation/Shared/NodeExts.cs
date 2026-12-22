@@ -176,8 +176,8 @@ public static class NodeExts
     /// A call with the same owner, source and handler changes nothing, so an initializer that runs again on a
     /// pooled reuse binds once. A source freed before the owner exits is not unsubscribed, because its events are
     /// gone with it and teardown frees siblings in no fixed order; the next bind on the owner drops its binding.
-    /// A binding is never removed while its source lives, so a caller that replaces a live source with another
-    /// keeps both subscribed and needs a hand-written pair instead.
+    /// This call never removes a binding to a live source, so a caller whose source changes uses
+    /// <see cref="RebindWhileInTree{TSource,THandler}"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="handler"/> is a lambda or local function, not a method
@@ -189,6 +189,26 @@ public static class NodeExts
         ArgumentNullException.ThrowIfNull(source);
         TreeBindingRegistry.For(owner).Add(source, handler,
             () => subscribe(source, handler), () => unsubscribe(source, handler));
+    }
+
+    /// <summary>
+    /// <see cref="BindWhileInTree{TSource,THandler}"/> for a source that changes: after the call
+    /// <paramref name="handler"/> is bound to <paramref name="source"/> alone.
+    /// </summary>
+    /// <remarks>
+    /// Every other binding <paramref name="owner"/> holds for <paramref name="handler"/> is dropped. A null source
+    /// only drops them; the same source changes nothing. A call while <paramref name="owner"/> is outside the tree
+    /// subscribes a new source at once.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="handler"/> is a lambda or local function, not a method group.</exception>
+    public static void RebindWhileInTree<TSource, THandler>(this Node owner, TSource? source, THandler handler,
+        Action<TSource, THandler> subscribe, Action<TSource, THandler> unsubscribe)
+        where TSource : class where THandler : Delegate
+    {
+        var registry = TreeBindingRegistry.For(owner);
+        registry.DropOthers(source, handler);
+        if (source == null) { return; }
+        registry.Add(source, handler, () => subscribe(source, handler), () => unsubscribe(source, handler));
     }
 
     /// <summary>
@@ -242,6 +262,17 @@ public static class NodeExts
             binding.Arm();
         }
 
+        public void DropOthers(object? keep, Delegate handler)
+        {
+            for (var i = _bindings.Count - 1; i >= 0; i--)
+            {
+                var binding = _bindings[i];
+                if (!binding.Handles(handler) || (keep != null && binding.Matches(keep, handler))) { continue; }
+                binding.Disarm();
+                _bindings.RemoveAt(i);
+            }
+        }
+
         private void OnOwnerExiting()
         {
             foreach (var binding in _bindings) { binding.Disarm(); }
@@ -259,6 +290,8 @@ public static class NodeExts
 
         public bool Matches(object? otherSource, Delegate otherHandler)
             => ReferenceEquals(source, otherSource) && handler.Equals(otherHandler);
+
+        public bool Handles(Delegate otherHandler) => handler.Equals(otherHandler);
 
         public bool SourceLive => source is not GodotObject godot || GodotObject.IsInstanceValid(godot);
 
@@ -320,40 +353,37 @@ public static class NodeExts
         return result != null;
     }
 
+    /// <summary>
+    /// The children of <paramref name="root"/> in tree order, then (when asked) every deeper level, shallowest first.
+    /// Children are read one by one: <see cref="Node.GetChildren"/> builds an engine array per node, and every hit, cast
+    /// and spawn walks whole entities through here.
+    /// </summary>
+    private static IEnumerable<Node> Walk(Node root, bool includeSubChildren)
+    {
+        var pending = new Queue<Node>();
+        EnqueueChildren(root);
+        while (pending.TryDequeue(out var node))
+        {
+            yield return node;
+            if (includeSubChildren) { EnqueueChildren(node); }
+        }
+
+        void EnqueueChildren(Node parent)
+        {
+            int count = parent.GetChildCount();
+            for (int i = 0; i < count; i++) { pending.Enqueue(parent.GetChild(i)); }
+        }
+    }
+
     public static bool TryGetFirstChildOfType<T>(this Node root, [MaybeNullWhen(false)] out T? result,
         bool includeSubChildren = false) where T : Node
     {
-        if (!includeSubChildren)
+        foreach (var node in Walk(root, includeSubChildren))
         {
-            Array<Node> children = root.GetChildren();
-            foreach (var node in children)
+            if (node is T match)
             {
-                if (node is T castedNode)
-                {
-                    result = castedNode;
-                    return true;
-                }
-            }
-        }
-        else
-        {
-            var nodesToParse = new Queue<Node>(root.GetChildren());
-
-            while (nodesToParse.Count > 0)
-            {
-                // Dequeue is an O(1) operation - very fast!
-                var cursor = nodesToParse.Dequeue();
-                if (cursor is T castedNode)
-                {
-                    result = castedNode;
-                    return true;
-                }
-
-                // Enqueue each child to be processed later.
-                foreach (var child in cursor.GetChildren())
-                {
-                    nodesToParse.Enqueue(child);
-                }
+                result = match;
+                return true;
             }
         }
 
@@ -430,38 +460,16 @@ public static class NodeExts
     public static bool TryGetFirstChildOfInterface<T>(this Node root, [MaybeNullWhen(false)] out T? result,
         bool includeSubChildren = true) where T : class
     {
+        foreach (var node in Walk(root, includeSubChildren))
+        {
+            if (node is T match)
+            {
+                result = match;
+                return true;
+            }
+        }
+
         result = null;
-        if (!includeSubChildren)
-        {
-            Array<Node> children = root.GetChildren();
-            foreach (var node in children)
-            {
-                if (node is T castedNode)
-                {
-                    result = castedNode;
-                    return true;
-                }
-            }
-        }
-        else
-        {
-            var nodesToParse = new Queue<Node>(root.GetChildren());
-            while (nodesToParse.Count > 0)
-            {
-                var cursor = nodesToParse.Dequeue();
-                if (cursor is T castedNode)
-                {
-                    result = castedNode;
-                    return true;
-                }
-
-                foreach (var child in cursor.GetChildren())
-                {
-                    nodesToParse.Enqueue(child);
-                }
-            }
-        }
-
         return false;
     }
 
@@ -523,107 +531,36 @@ public static class NodeExts
     public static Array<T> GetChildrenOfType<[MustBeVariant] T>(this Node root, bool includeSubChildren = true)
         where T : Node
     {
-        var childArray = new Array<T>();
-        if (!includeSubChildren)
+        var found = new Array<T>();
+        foreach (var node in Walk(root, includeSubChildren))
         {
-            foreach (var node in root.GetChildren())
-            {
-                if (node is T castNode)
-                {
-                    childArray.Add(castNode);
-                }
-            }
-        }
-        else
-        {
-            var nodesToParse = new Queue<Node>(root.GetChildren());
-            while (nodesToParse.Count > 0)
-            {
-                var cursor = nodesToParse.Dequeue();
-                if (cursor is T castedNode)
-                {
-                    childArray.Add(castedNode);
-                }
-
-                foreach (var child in cursor.GetChildren())
-                {
-                    nodesToParse.Enqueue(child);
-                }
-            }
+            if (node is T match) { found.Add(match); }
         }
 
-        return childArray;
+        return found;
     }
 
     public static IEnumerable<T> GetChildrenOfInterface<T>(this Node root, bool includeSubChildren = true) where T : class
     {
-        var childArray = new List<T>();
-        if (!includeSubChildren)
+        var found = new List<T>();
+        foreach (var node in Walk(root, includeSubChildren))
         {
-            foreach (var node in root.GetChildren())
-            {
-                if (node is T castNode)
-                {
-                    childArray.Add(castNode);
-                }
-            }
-        }
-        else
-        {
-            var nodesToParse = new Queue<Node>(root.GetChildren());
-            while (nodesToParse.Count > 0)
-            {
-                var cursor = nodesToParse.Dequeue();
-                if (cursor is T castedNode)
-                {
-                    childArray.Add(castedNode);
-                }
-
-                foreach (var child in cursor.GetChildren())
-                {
-                    nodesToParse.Enqueue(child);
-                }
-            }
+            if (node is T match) { found.Add(match); }
         }
 
-        return childArray;
+        return found;
     }
 
     public static Array<Node> GetAllChildrenNodesInGroup(this Node root, StringName groupName,
         bool includeSubChildren = true)
     {
-        Array<Node> children = root.GetChildren();
-        var groupChildren = new Array<Node>();
-
-        if (!includeSubChildren)
+        var found = new Array<Node>();
+        foreach (var node in Walk(root, includeSubChildren))
         {
-            foreach (var child in children)
-            {
-                if (child.IsInGroup(groupName))
-                {
-                    groupChildren.Add(child);
-                }
-            }
-        }
-        else
-        {
-            var nodesToParse = new Queue<Node>(root.GetChildren());
-            while (nodesToParse.Count > 0)
-            {
-                var cursor = nodesToParse.Dequeue();
-                if (cursor.IsInGroup(groupName))
-                {
-                    groupChildren.Add(cursor);
-                }
-
-                foreach (var child in cursor.GetChildren())
-                {
-                    nodesToParse.Enqueue(child);
-                }
-            }
+            if (node.IsInGroup(groupName)) { found.Add(node); }
         }
 
-        return groupChildren;
+        return found;
     }
 
     public static Array<T> GetAllNodesOfTypeInScene<[MustBeVariant] T>(bool includeSubChildren = true) where T : Node
