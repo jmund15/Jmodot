@@ -21,12 +21,6 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     /// </summary>
     public PackedScene? TickVisuals { get; set; }
 
-    /// <summary>
-    /// Optional per-tick visual effect (flash/pulse) played via VisualEffectController on each tick.
-    /// Distinct from StatusVisualEffect (persistent tint applied once at Start).
-    /// </summary>
-    public VisualEffect? TickVisualEffect { get; set; }
-
     private IntervalClock _tickClock;
     private Timer _durationTimer;
 
@@ -36,7 +30,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     public void Setup(float duration, float interval, ICombatEffect tickEffect, PackedScene? tickVisuals,
         PackedScene? persistentVisuals, IEnumerable<CombatTag> tags,
-        VisualEffect? visualEffect = null, VisualEffect? tickVisualEffect = null)
+        VisualEffect? visualEffect = null)
     {
         Duration = duration;
         Interval = interval;
@@ -45,7 +39,6 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         PersistentVisuals = persistentVisuals;
         Tags = tags;
         StatusVisualEffect = visualEffect;
-        TickVisualEffect = tickVisualEffect;
     }
     public override void _Ready()
     {
@@ -96,9 +89,11 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     private void PlayTickVisuals()
     {
-        if (TickVisualEffect != null)
+        // The per-tick effect owns its flash: its Visual is its TargetVisualEffect.
+        var tickFlash = TickEffect?.Visual;
+        if (tickFlash != null)
         {
-            VisualController?.PlayEffect(TickVisualEffect);
+            VisualController?.PlayEffect(tickFlash);
         }
 
         if (TickVisuals != null)
