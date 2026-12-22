@@ -54,7 +54,7 @@ public partial class HostFacingMirror3D : Node, IComponent
     /// </summary>
     [Export] public FacingProfile3D? FacingProfile { get; set; }
 
-    private bool EffectiveArtFacesRight => this.FacingProfile?.Mirror?.ArtFacesRight ?? true;
+    private bool EffectiveArtFacesRight => this.FacingProfile?.Mirror?.ArtFacesRight ?? MirrorFacingConfig.DefaultArtFacesRight;
 
     private readonly SpriteTargetSet3D _targets = new();
     private AttachmentRiderComponent3D? _rider;
