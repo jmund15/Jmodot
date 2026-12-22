@@ -179,10 +179,6 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         SubscribeStatProvider();
 
         ApplyRange(_rangeDefinition.ResolveFloatValue(_statProvider));
-        if (shapeNode.Shape is SphereShape3D projected)
-        {
-            JmoLogger.Info(this, $"[Perception] '{GetParent()?.Name}' sensor '{Name}' range {projected.Radius:0.0}m");
-        }
     }
 
     private void SubscribeStatProvider()
