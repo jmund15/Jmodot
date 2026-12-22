@@ -10,7 +10,7 @@ namespace Jmodot.Implementation.Combat.Status;
 
 using System.Collections.Generic;
 
-public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDurationRefreshable, IAmplifiable
+public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDurationRefreshable, IAmplifiable, IHoldable
 {
     public float Duration { get; private set; }
     public float Interval { get; private set; }
@@ -23,6 +23,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     private IntervalClock _tickClock;
     private Timer _durationTimer;
+    private bool _isHeld;
 
     // Captured once at Start: the entry hit's Source is a pooled spell body, so re-reading it on
     // every tick can resolve a different spell's identity once the body is recycled.
@@ -238,6 +239,29 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
         duration = 0f;
         return false;
+    }
+
+    #endregion
+
+    #region IHoldable Implementation
+
+    /// <inheritdoc />
+    public bool IsHeld => _isHeld;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Pauses the duration timer and the tick clock together, so a held poison keeps its remaining
+    /// time and its tick phase. The clock keeps its remainder; release resumes it where it stopped.
+    /// </remarks>
+    public void SetHeld(bool held)
+    {
+        _isHeld = held;
+        if (_durationTimer != null)
+        {
+            _durationTimer.Paused = held;
+        }
+
+        SetPhysicsProcess(!held && Interval > 0);
     }
 
     #endregion
