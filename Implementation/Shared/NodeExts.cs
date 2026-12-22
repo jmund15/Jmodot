@@ -176,8 +176,8 @@ public static class NodeExts
     /// A call with the same owner, source and handler changes nothing, so an initializer that runs again on a
     /// pooled reuse binds once. A source freed before the owner exits is not unsubscribed, because its events are
     /// gone with it and teardown frees siblings in no fixed order; the next bind on the owner drops its binding.
-    /// A binding is never removed while its source lives, so a caller that replaces a live source with another
-    /// keeps both subscribed and needs a hand-written pair instead.
+    /// This call never removes a binding to a live source, so a caller whose source changes uses
+    /// <see cref="RebindWhileInTree{TSource,THandler}"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="handler"/> is a lambda or local function, not a method
@@ -189,6 +189,26 @@ public static class NodeExts
         ArgumentNullException.ThrowIfNull(source);
         TreeBindingRegistry.For(owner).Add(source, handler,
             () => subscribe(source, handler), () => unsubscribe(source, handler));
+    }
+
+    /// <summary>
+    /// <see cref="BindWhileInTree{TSource,THandler}"/> for a source that changes: after the call
+    /// <paramref name="handler"/> is bound to <paramref name="source"/> alone.
+    /// </summary>
+    /// <remarks>
+    /// Every other binding <paramref name="owner"/> holds for <paramref name="handler"/> is dropped. A null source
+    /// only drops them; the same source changes nothing. A call while <paramref name="owner"/> is outside the tree
+    /// subscribes a new source at once.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="handler"/> is a lambda or local function, not a method group.</exception>
+    public static void RebindWhileInTree<TSource, THandler>(this Node owner, TSource? source, THandler handler,
+        Action<TSource, THandler> subscribe, Action<TSource, THandler> unsubscribe)
+        where TSource : class where THandler : Delegate
+    {
+        var registry = TreeBindingRegistry.For(owner);
+        registry.DropOthers(source, handler);
+        if (source == null) { return; }
+        registry.Add(source, handler, () => subscribe(source, handler), () => unsubscribe(source, handler));
     }
 
     /// <summary>
@@ -242,6 +262,17 @@ public static class NodeExts
             binding.Arm();
         }
 
+        public void DropOthers(object? keep, Delegate handler)
+        {
+            for (var i = _bindings.Count - 1; i >= 0; i--)
+            {
+                var binding = _bindings[i];
+                if (!binding.Handles(handler) || (keep != null && binding.Matches(keep, handler))) { continue; }
+                binding.Disarm();
+                _bindings.RemoveAt(i);
+            }
+        }
+
         private void OnOwnerExiting()
         {
             foreach (var binding in _bindings) { binding.Disarm(); }
@@ -259,6 +290,8 @@ public static class NodeExts
 
         public bool Matches(object? otherSource, Delegate otherHandler)
             => ReferenceEquals(source, otherSource) && handler.Equals(otherHandler);
+
+        public bool Handles(Delegate otherHandler) => handler.Equals(otherHandler);
 
         public bool SourceLive => source is not GodotObject godot || GodotObject.IsInstanceValid(godot);
 

@@ -116,7 +116,7 @@ public partial class HostFacingMirror3D : Node, IComponent
     /// </summary>
     public bool Initialize(IBlackboard bb)
     {
-        this.Unsubscribe();
+        this.FollowHost(null);
 
         if (!this.ValidateSprites()) { return false; }
 
@@ -150,10 +150,10 @@ public partial class HostFacingMirror3D : Node, IComponent
     {
         if (this._rider == null) { return; }
 
-        this._rider.AttachmentStarted -= this.OnAttachmentStarted;
-        this._rider.AttachmentStarted += this.OnAttachmentStarted;
-        this._rider.AttachmentEnded -= this.OnAttachmentEnded;
-        this._rider.AttachmentEnded += this.OnAttachmentEnded;
+        this.BindWhileInTree<AttachmentRiderComponent3D, Action<IAttachmentHost>>(this._rider, this.OnAttachmentStarted,
+            static (r, h) => r.AttachmentStarted += h, static (r, h) => r.AttachmentStarted -= h);
+        this.BindWhileInTree<AttachmentRiderComponent3D, Action<DetachCause>>(this._rider, this.OnAttachmentEnded,
+            static (r, h) => r.AttachmentEnded += h, static (r, h) => r.AttachmentEnded -= h);
 
         if (this._rider is { IsAttached: true, Host: not null })
         {
@@ -163,36 +163,40 @@ public partial class HostFacingMirror3D : Node, IComponent
 
     public Node GetUnderlyingNode() => this;
 
-    public override void _ExitTree()
-    {
-        if (this._rider != null)
-        {
-            this._rider.AttachmentStarted -= this.OnAttachmentStarted;
-            this._rider.AttachmentEnded -= this.OnAttachmentEnded;
-        }
-    }
-
     #endregion
+
+    // The ride can start, change host or end while this node is out of the tree and hears nothing.
+    public override void _EnterTree()
+    {
+        if (!IsInitialized || this._rider == null) { return; }
+
+        if (this._rider is { IsAttached: true, Host: not null })
+        {
+            this.OnAttachmentStarted(this._rider.Host);
+            return;
+        }
+
+        if (this._hostSource == null) { return; }
+
+        this.FollowHost(null);
+        this.ApplyFlip(false);
+    }
 
     private void OnAttachmentStarted(IAttachmentHost host)
     {
-        this.Unsubscribe();
-
-        this._hostSource = ResolveHostSource(host.HostEntity);
+        this.FollowHost(ResolveHostSource(host.HostEntity));
         if (this._hostSource == null)
         {
             this.WarnNoHostSourceOnce(host);
             return;
         }
 
-        this._hostSource.DirectionalResolutionApplied += this.OnResolutionApplied;
-
         if (this._hostSource.TryGetLastResolution(out var request)) { this.ApplyMirror(request); }
     }
 
     private void OnAttachmentEnded(DetachCause cause)
     {
-        this.Unsubscribe();
+        this.FollowHost(null);
         this.ApplyFlip(false);
     }
 
@@ -252,12 +256,12 @@ public partial class HostFacingMirror3D : Node, IComponent
         }
     }
 
-    private void Unsubscribe()
+    private void FollowHost(IDirectionalResolutionSource? source)
     {
-        if (this._hostSource == null) { return; }
-
-        this._hostSource.DirectionalResolutionApplied -= this.OnResolutionApplied;
-        this._hostSource = null;
+        this._hostSource = source;
+        this.RebindWhileInTree<IDirectionalResolutionSource, Action<IAnimComponent, StringName?, DirectionalAnimRequest>>(
+            source, this.OnResolutionApplied,
+            static (s, h) => s.DirectionalResolutionApplied += h, static (s, h) => s.DirectionalResolutionApplied -= h);
     }
 
     private void WarnNoHostSourceOnce(IAttachmentHost host)
