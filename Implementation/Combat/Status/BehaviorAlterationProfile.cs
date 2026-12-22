@@ -32,7 +32,7 @@ using Jmodot.Core.Visual.Effects;
 public partial class BehaviorAlterationProfile : Resource
 {
     /// <summary>
-    /// Optional movement strategy pushed via <c>MovementProcessor3D.SetStrategyOverride</c>
+    /// Optional movement strategy pushed via <c>MovementProcessor3D.TryClaimStrategyOverride</c>
     /// while this profile is active. Null = no movement override.
     /// </summary>
     [ExportGroup("Behavior Overrides")]

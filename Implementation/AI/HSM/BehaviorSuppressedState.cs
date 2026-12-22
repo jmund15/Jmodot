@@ -88,7 +88,8 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     [Export] public SuppressionProfileSet? SharedDefaults { get; set; }
 
     private BehaviorAlterationProfile? _activeProfile;
-    private bool _movementOverridePushed;
+    private StringName? _movementClaimKey;
+    private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
     private IMovementProcessor3D? _pushedProcessor;
     private VisualEffectController? _visualController;
     private bool _visualPlayed;
@@ -174,9 +175,8 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
         {
             if (BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null)
             {
-                processor.SetStrategyOverride((IMovementStrategy3D)profile.MovementStrategyOverride);
+                processor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)profile.MovementStrategyOverride);
                 _pushedProcessor = processor;
-                _movementOverridePushed = true;
             }
             else
             {
@@ -207,12 +207,8 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     private void RestoreDefaults(BehaviorAlterationProfile profile)
     {
-        if (_movementOverridePushed)
-        {
-            _pushedProcessor?.ClearStrategyOverride();
-            _pushedProcessor = null;
-            _movementOverridePushed = false;
-        }
+        _pushedProcessor?.ReleaseStrategyOverride(MovementClaimKey);
+        _pushedProcessor = null;
 
         if (_visualPlayed && profile.PersistentVisualEffect != null && _visualController != null
             && GodotObject.IsInstanceValid(_visualController))
