@@ -43,6 +43,10 @@ public sealed class IdentityStampComposer
         return this.Recompose(authoredBase);
     }
 
+    /// <summary>Recomposes the standing contributions over a replacement authored base and returns
+    /// the resulting expressed identity. A holder calls this on every base replacement.</summary>
+    public Identity? Rebase(Identity authoredBase) => this.Recompose(authoredBase);
+
     private Identity? Recompose(Identity authoredBase)
     {
         var composed = new List<Category>();
