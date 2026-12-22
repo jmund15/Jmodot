@@ -141,7 +141,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         if (!policyResult.IsAccepted && !policyResult.ShouldRefreshOldest)
         {
             // Fully rejected - don't add
-            JmoLogger.Info(this, $"[Status] Rejected by stack policy: {string.Join(", ", runner.Tags.Select(t => t?.TagId ?? "null"))}");
+            JmoLogger.Debug(this, $"[Status] Rejected by stack policy: {string.Join(", ", runner.Tags.Select(t => t?.TagId ?? "null"))}");
             return false;
         }
 

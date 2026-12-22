@@ -17,6 +17,9 @@ using Strategies;
 /// Event-driven radius sensor that detects bodies entering/exiting an Area3D volume
 /// and fires percepts into the AI perception pipeline.
 ///
+/// A sensor with no <c>PerceptUpdated</c> subscriber does no tracking work and yields no percepts;
+/// a consumer must subscribe before its first physics tick (a manager subscribes in its _Ready).
+///
 /// Identity resolution uses the dual pattern: body is IIdentifiable → child IIdentifiable fallback.
 /// Velocity extracted from CharacterBody3D; zero for static bodies.
 ///
@@ -71,6 +74,13 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     [ExportGroup("Line of Sight")]
     [Export] private bool _requireLineOfSight;
 
+    /// <summary>
+    /// Seconds within which every tracked body's sightline is re-checked once. The checks are spread evenly over the
+    /// ticks in between, at least one per tick, so a lone target is still checked every tick and only a crowd waits.
+    /// 0 checks every body every tick. Seen bodies keep updating their position every tick either way.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,0.5,0.01,suffix:s")] private float _sightInterval;
+
     /// <summary>On: this sensor's own <c>Occlusion Mask</c> decides what blocks its sight. Off: the project's
     /// default (<see cref="PerceptionDefaults.SightOcclusionMask3D"/>) decides, so every sensor stays consistent;
     /// the own mask is used only when the project wires no default.</summary>
@@ -93,13 +103,22 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     [ExportGroup("Range")]
     [Export] private BaseFloatValueDefinition? _rangeDefinition;
 
-    private readonly HashSet<Node3D> _trackedBodies = new();
+    // Key set is the tracked set; value is the identity resolved so far (null until it resolves).
+    private readonly Dictionary<Node3D, IIdentifiable?> _trackedBodies = new();
     private readonly HashSet<Node3D> _visibleBodies = new();
     private readonly HashSet<Node3D> _polledBodies = new();
+    private readonly List<Node3D> _trackingPass = new();
+    private Category[]? _filterSnapshot;
+    private int _sightCursor;
+    // One sight query per sensor, re-aimed per check: a query and exclusion array built per check is garbage
+    // that grows with the square of the crowd, every tick.
+    private PhysicsRayQueryParameters3D? _sightQuery;
+    private Godot.Collections.Array<Rid>? _sightExclusions;
     // NOT readonly: IntervalClock is a mutable struct.
     private IntervalClock _pollClock = new();
 #if TOOLS
     private int _pollCount;
+    private int _sightCheckCount;
 #endif
     private CollisionShape3D? _cachedCollisionShape;
     private IStatProvider? _statProvider;
@@ -160,28 +179,25 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         SubscribeStatProvider();
 
         ApplyRange(_rangeDefinition.ResolveFloatValue(_statProvider));
-        if (shapeNode.Shape is SphereShape3D projected)
-        {
-            JmoLogger.Info(this, $"[Perception] '{GetParent()?.Name}' sensor '{Name}' range {projected.Radius:0.0}m");
-        }
     }
 
-    // Idempotent: unsubscribe-then-subscribe so _EnterTree resubscribes and OnPostInitialize's
-    // first-entry subscribe never double-register.
     private void SubscribeStatProvider()
     {
         if (_statProvider == null) { return; }
-        _statProvider.OnStatChanged -= OnStatProviderStatChanged;
-        _statProvider.OnStatChanged += OnStatProviderStatChanged;
+        this.BindWhileInTree<IStatProvider, Action<Core.Stats.Attribute, Variant>>(_statProvider,
+            OnStatProviderStatChanged,
+            static (provider, handler) => provider.OnStatChanged += handler,
+            static (provider, handler) => provider.OnStatChanged -= handler);
     }
 
-    // No unsubscribe-first guard: a C# `signal -= handler` compiles to GodotObject.Disconnect,
-    // which raises an engine ERROR when no connection exists. _EnterTree/_ExitTree are paired by
-    // the engine and this is their only call site, so the pair is already symmetric.
     private void SubscribeBodySignals()
     {
-        BodyEntered += OnBodyEntered;
-        BodyExited += OnBodyExited;
+        this.BindWhileInTree<Area3DSensor3D, BodyEnteredEventHandler>(this, OnBodyEntered,
+            static (sensor, handler) => sensor.BodyEntered += handler,
+            static (sensor, handler) => sensor.BodyEntered -= handler);
+        this.BindWhileInTree<Area3DSensor3D, BodyExitedEventHandler>(this, OnBodyExited,
+            static (sensor, handler) => sensor.BodyExited += handler,
+            static (sensor, handler) => sensor.BodyExited -= handler);
     }
 
     private void OnStatProviderStatChanged(Core.Stats.Attribute attribute, Variant newValue)
@@ -265,16 +281,9 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     #endregion
 
-    // Signal + stat-provider subscription lives here (not _Ready) so it is symmetric with
-    // _ExitTree — a reparent re-enters the tree without re-running _Ready. _EnterTree fires
-    // before _Ready on first entry; SubscribeStatProvider is idempotent so the stat subscribe
-    // never double-registers. On first entry IsInitialized is still false and _statProvider null, so
-    // OnPostInitialize owns the initial stat subscribe; on reparent this restores it.
-    public override void _EnterTree()
-    {
-        SubscribeBodySignals();
-        if (IsInitialized) { SubscribeStatProvider(); }
-    }
+    // Body signals bind here (not _Ready) so the first physics tick already has them; the helper re-arms
+    // them, and the stat subscription OnPostInitialize binds, on every re-entry.
+    public override void _EnterTree() => SubscribeBodySignals();
 
     public override void _Ready()
     {
@@ -285,12 +294,6 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     public override void _ExitTree()
     {
-        BodyEntered -= OnBodyEntered;
-        BodyExited -= OnBodyExited;
-        if (_statProvider != null)
-        {
-            _statProvider.OnStatChanged -= OnStatProviderStatChanged;
-        }
         _trackedBodies.Clear();
         _visibleBodies.Clear();
         _polledBodies.Clear();
@@ -304,6 +307,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             _resyncPending = false;
             ResyncOverlaps();
         }
+
+        if (PerceptUpdated == null) { return; }
 
         // Static body polling via IntersectShape (replaces body_entered for static bodies)
         if (_staticBodyPolling)
@@ -323,9 +328,15 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
         // Re-poll all tracked bodies to update their positions
         // Use a snapshot to avoid collection modification during iteration
-        var snapshot = new List<Node3D>(_trackedBodies);
-        foreach (var body in snapshot)
+        _trackingPass.Clear();
+        _trackingPass.AddRange(_trackedBodies.Keys);
+        int count = _trackingPass.Count;
+        int checks = _sightInterval > 0f ? Mathf.Clamp(Mathf.CeilToInt(count * delta / _sightInterval), 1, count) : count;
+        int firstCheck = _sightCursor % count;
+        _sightCursor = (firstCheck + checks) % count;
+        for (int i = 0; i < count; i++)
         {
+            var body = _trackingPass[i];
             if (!body.IsValid())
             {
                 _trackedBodies.Remove(body);
@@ -334,43 +345,71 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             }
             if (_requireLineOfSight)
             {
-                ProcessSighted(body);
+                ProcessSighted(body, checkNow: (i - firstCheck + count) % count < checks);
             }
-            else
+            else if (ResolveTrackedIdentity(body) is { } identifiable)
             {
-                ProcessDetection(body, 1.0f);
+                EmitPercept(body, identifiable, 1.0f);
             }
         }
     }
 
     // LOS-gated per-frame detection: emit while visible; on visible→blocked emit one
     // confidence-0 percept (mirrors body-exit); while blocked stay silent.
-    private void ProcessSighted(Node3D body)
+    private void ProcessSighted(Node3D body, bool checkNow)
     {
-        if (HasLineOfSight(body))
+        var identifiable = ResolveTrackedIdentity(body);
+        if (identifiable == null || !AdmitsIdentity(identifiable.GetIdentity()))
+        {
+            _visibleBodies.Remove(body);
+            return;
+        }
+
+        if (checkNow ? HasLineOfSight(body) : _visibleBodies.Contains(body))
         {
             _visibleBodies.Add(body);
-            ProcessDetection(body, 1.0f);
+            EmitPercept(body, identifiable, 1.0f);
         }
         else if (_visibleBodies.Remove(body))
         {
-            ProcessDetection(body, 0.0f);
+            EmitPercept(body, identifiable, 0.0f);
         }
     }
 
+    private IIdentifiable? ResolveTrackedIdentity(Node3D body)
+    {
+        if (_trackedBodies.TryGetValue(body, out var cached) && cached != null && IsLive(cached)) { return cached; }
+        if (!SensorIdentity.TryResolve(body, out var identifiable)) { return null; }
+        _trackedBodies[body] = identifiable;
+        return identifiable;
+    }
+
+    private static bool IsLive(IIdentifiable identifiable) =>
+        identifiable is not GodotObject instance || GodotObject.IsInstanceValid(instance);
+
+    /// <summary>The body this sensor is mounted on, or null when its parent is not a collision body.</summary>
+    private CollisionObject3D? FindOwnEntity() => GetParent() as CollisionObject3D;
+
     private bool HasLineOfSight(Node3D body)
     {
+#if TOOLS
+        _sightCheckCount++;
+#endif
         var spaceState = GetWorld3D()?.DirectSpaceState;
         if (spaceState == null) { return true; }
 
         var offset = Vector3.Up * _sightHeightOffset;
-        var query = PhysicsRayQueryParameters3D.Create(
-            GlobalPosition + offset, body.GlobalPosition + offset, ResolvedOcclusionMask);
-        var exclude = new Godot.Collections.Array<Rid>();
-        if (GetParent() is CollisionObject3D self) { exclude.Add(self.GetRid()); }
+        var query = _sightQuery ??= new PhysicsRayQueryParameters3D();
+        query.From = GlobalPosition + offset;
+        query.To = body.GlobalPosition + offset;
+        query.CollisionMask = ResolvedOcclusionMask;
+        var exclude = _sightExclusions ??= new Godot.Collections.Array<Rid>();
+        exclude.Clear();
+        if (FindOwnEntity() is { } self) { exclude.Add(self.GetRid()); }
         if (body is CollisionObject3D target) { exclude.Add(target.GetRid()); }
         query.Exclude = exclude;
-        return spaceState.IntersectRay(query).Count == 0;
+        using var hit = spaceState.IntersectRay(query);
+        return hit.Count == 0;
     }
 
     /// <summary>The layers that block this sensor's sight: its own mask when overridden or when no project
@@ -410,7 +449,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         {
             if (result.TryGetValue("collider", out var collider) && collider.Obj is Node3D body)
             {
-                if (body == GetParent()) { continue; }
+                if (body == FindOwnEntity()) { continue; }
                 currentBodies.Add(body);
             }
         }
@@ -451,10 +490,15 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     #region Test Helpers
 #if TOOLS
     internal void SetDefaultDecayStrategy(MemoryDecayStrategy? strategy) => _defaultDecayStrategy = strategy;
-    internal void SetCategoryFilter(Godot.Collections.Array<Category> filter) => _categoryFilter = filter;
+    internal void SetCategoryFilter(Godot.Collections.Array<Category> filter)
+    {
+        _categoryFilter = filter;
+        _filterSnapshot = null;
+    }
     internal void SetContinuousTracking(bool enabled) => _continuousTracking = enabled;
     internal void SetStaticBodyPolling(bool enabled) => _staticBodyPolling = enabled;
     internal void SetRequireLineOfSight(bool enabled) => _requireLineOfSight = enabled;
+    internal void SetSightInterval(float seconds) => _sightInterval = seconds;
     internal void SetOcclusionMask(uint mask)
     {
         _occlusionMask = mask;
@@ -466,6 +510,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     internal int TrackedBodyCount => _trackedBodies.Count;
     internal int PolledBodyCount => _polledBodies.Count;
     internal int PollCount => _pollCount;
+    internal int SightCheckCount => _sightCheckCount;
     internal void SimulateBodyEntered(Node3D body) => OnBodyEntered(body);
     internal void SimulateBodyExited(Node3D body) => OnBodyExited(body);
     internal void SimulatePhysicsTick(double delta) => _PhysicsProcess(delta);
@@ -480,8 +525,9 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     private void OnBodyEntered(Node3D body)
     {
+        if (body == FindOwnEntity()) { return; }
         if (!_knownOverlaps.Add(body)) { return; }
-        if (_continuousTracking || _requireLineOfSight) { _trackedBodies.Add(body); }
+        if (_continuousTracking || _requireLineOfSight) { _trackedBodies.TryAdd(body, null); }
         if (_requireLineOfSight)
         {
             // No immediate emit: the space state may be locked during signal flush, and the body
@@ -506,11 +552,16 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     private void ProcessDetection(Node3D body, float confidence)
     {
-        if (_defaultDecayStrategy == null) { return; }
-        if (!TryResolveIdentity(body, out var identifiable)) { return; }
+        if (!SensorIdentity.TryResolve(body, out var identifiable)) { return; }
+        EmitPercept(body, identifiable!, confidence);
+    }
 
-        var identity = identifiable!.GetIdentity();
-        if (_categoryFilter.Count > 0 && !MatchesCategoryFilter(identity)) { return; }
+    private void EmitPercept(Node3D body, IIdentifiable identifiable, float confidence)
+    {
+        if (_defaultDecayStrategy == null) { return; }
+
+        var identity = identifiable.GetIdentity();
+        if (!AdmitsIdentity(identity)) { return; }
         var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
         var velocity = ExtractVelocity(body);
         var position = body.GlobalPosition;
@@ -527,24 +578,16 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         PerceptUpdated?.Invoke(this, percept);
     }
 
-    private bool MatchesCategoryFilter(Identity identity)
+    // The filter is authored and never changes at runtime, so it is copied out of the engine array once.
+    private bool AdmitsIdentity(Identity identity)
     {
-        foreach (var filterCat in _categoryFilter)
+        var filter = _filterSnapshot ??= System.Linq.Enumerable.ToArray(_categoryFilter);
+        if (filter.Length == 0) { return true; }
+        foreach (var category in filter)
         {
-            if (identity.HasCategory(filterCat)) { return true; }
+            if (identity.HasCategory(category)) { return true; }
         }
         return false;
-    }
-
-    private static bool TryResolveIdentity(Node3D body, out IIdentifiable? identifiable)
-    {
-        if (body is IIdentifiable directId)
-        {
-            identifiable = directId;
-            return true;
-        }
-
-        return body.TryGetFirstChildOfInterface(out identifiable);
     }
 
     private static Vector3 ExtractVelocity(Node3D body)

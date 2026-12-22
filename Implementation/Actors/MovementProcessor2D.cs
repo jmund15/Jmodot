@@ -136,9 +136,10 @@ public class MovementProcessor2D : IMovementProcessor2D
         for (int i = 0; i < body.GetSlideCollisionCount(); i++)
         {
             var collision = body.GetSlideCollision(i);
-            if (collision.GetCollider() is not Node target) { continue; }
-            var id = target.GetInstanceId();
+            // By id first: a standing contact (the floor, every tick) needs no managed wrapper for its collider.
+            var id = collision.GetColliderId();
             if (!_slideContacts.TryBeginContact(id)) { continue; }
+            if (collision.GetCollider() is not Node target) { continue; }
             var normal = collision.GetNormal();
             var impact = ImpactPhysics.ResolveEntityContact(_owner, target,
                 new Vector3(moveVelocity.X, moveVelocity.Y, 0f), new Vector3(normal.X, normal.Y, 0f),
