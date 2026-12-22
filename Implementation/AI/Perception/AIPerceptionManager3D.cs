@@ -88,6 +88,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             if (child is Timer timer)
             {
                 var capturedTimer = timer;
+                GameClock.AddPhysicsTimer(this, timer.Name, timer.OneShot);
                 timer.Timeout += () =>
                 {
                     if (IsInstanceValid(capturedTimer))
@@ -151,7 +152,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             contrib.BaseConfidence = percept.Confidence;
             contrib.Position = percept.LastKnownPosition;
             contrib.Velocity = percept.LastKnownVelocity;
-            contrib.DecayStrategy = percept.DecayStrategy;
+            contrib.DecayStrategy = percept.DecayStrategy ?? this.FallbackDecayStrategy;
             contrib.SensingActive = true;
             contrib.LastUpdateTime = percept.Timestamp;
         }
@@ -177,40 +178,33 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             return;
         }
 
-        var deadKeys = new List<IAISensor3D>();
+        List<IAISensor3D>? deadKeys = null;
+        bool sensing = false;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
             {
-                deadKeys.Add(kvp.Key);
+                (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
+                continue;
             }
+            sensing |= kvp.Value.SensingActive;
         }
 
-        foreach (var key in deadKeys)
+        if (deadKeys != null)
         {
-            contributions.Remove(key);
+            foreach (var key in deadKeys) { contributions.Remove(key); }
         }
 
         if (contributions.Count == 0)
         {
             this._sensorContributions.Remove(target);
+            this.LetMemoryDecay(target);
+            return;
+        }
 
-            if (this._memoryByTarget.TryGetValue(target, out var info))
-            {
-                this.RemoveFromCategoryCache(info);
-                var exitPercept = new Percept3D(
-                    target: target,
-                    position: info.LastKnownPosition,
-                    velocity: Vector3.Zero,
-                    identity: identity,
-                    confidence: 0f,
-                    decayStrategy: info.Identity?.ResolvePerceptionDecay() ?? this.FallbackDecayStrategy
-                );
-                info.Update(exitPercept);
-                this.AddToCategoryCache(info);
-                this.MemoryUpdatedEventHandler.Invoke(this, info);
-            }
-
+        if (!sensing)
+        {
+            this.LetMemoryDecay(target);
             return;
         }
 
@@ -229,9 +223,11 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))
         {
-            this.RemoveFromCategoryCache(existingInfo);
+            // The cache is keyed by the identity's categories, so a refresh under the same identity leaves it right.
+            bool sameIdentity = ReferenceEquals(existingInfo.Identity, identity);
+            if (!sameIdentity) { this.RemoveFromCategoryCache(existingInfo); }
             existingInfo.Update(fusedPercept);
-            this.AddToCategoryCache(existingInfo);
+            if (!sameIdentity) { this.AddToCategoryCache(existingInfo); }
             this.MemoryUpdatedEventHandler.Invoke(this, existingInfo);
         }
         else
@@ -242,6 +238,30 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             JmoLogger.Debug(this, $"[Perception] '{identity.IdentityName}' detected (confidence={fusedConfidence:F2})");
             this.MemoryAddedEventHandler.Invoke(this, newInfo);
         }
+    }
+
+    /// <summary>
+    ///     Every sensor lost the target: the memory goes to its remembered state once and decays on its own clock.
+    ///     Re-fusing the still-decaying contributions here would republish them as a fresh sighting, and with no
+    ///     later sensor event to re-fuse again, the memory would stay at that confidence for good.
+    /// </summary>
+    private void LetMemoryDecay(Node3D target)
+    {
+        if (!this._memoryByTarget.TryGetValue(target, out var info) || !info.IsSensing)
+        {
+            return;
+        }
+
+        this.RemoveFromCategoryCache(info);
+        info.Update(new Percept3D(
+            target: target,
+            position: info.LastKnownPosition,
+            velocity: Vector3.Zero,
+            identity: info.Identity!,
+            confidence: 0f,
+            decayStrategy: info.Identity?.ResolvePerceptionDecay() ?? this.FallbackDecayStrategy));
+        this.AddToCategoryCache(info);
+        this.MemoryUpdatedEventHandler.Invoke(this, info);
     }
 
     private void AddToCategoryCache(Perception3DInfo info)
@@ -389,14 +409,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         return this._memoryByTarget.Values.Where(info => info.IsActive);
     }
 
-    public IEnumerable<Perception3DInfo> GetSensedByCategory(Category category)
-    {
-        if (!this._memoryByCategory.TryGetValue(category, out var memorySet))
-        {
-            return [];
-        }
-        return memorySet.Where(info => info.IsActive);
-    }
+    /// <summary>The active memories in <paramref name="category"/>; a foreach over it allocates nothing.</summary>
+    public CategoryMemories GetSensedByCategory(Category category)
+        => new(this._memoryByCategory.TryGetValue(category, out var memorySet) ? memorySet : null);
 
     /// <summary>
     ///     Finds the most prominent (highest confidence) active memory belonging to a specific category. This is a highly

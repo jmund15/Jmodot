@@ -52,6 +52,21 @@ public static class GroundOffsetCalculator
     }
 
     /// <summary>
+    /// <see cref="CalculateFromCollisionShape"/> on <paramref name="body"/>'s first direct <see cref="CollisionShape3D"/>
+    /// child, readable before the body enters the tree. Null while that child is missing or has no shape resource, so a
+    /// caller caching the result can read again once a shape is assigned.
+    /// </summary>
+    public static float? FindFromFirstCollisionShape(CollisionObject3D body)
+    {
+        if (!body.TryGetFirstChildOfType<CollisionShape3D>(out var shape, false) || shape.Shape == null)
+        {
+            return null;
+        }
+
+        return CalculateFromCollisionShape(shape);
+    }
+
+    /// <summary>
     /// Lowest point of <paramref name="body"/>'s OWN enabled <see cref="CollisionShape3D"/> children,
     /// in body-local space. SIGNED, unlike <see cref="CalculateBottomExtent"/>: negative when the
     /// collider hangs below the body origin, positive when it sits entirely above it — a caller
@@ -64,7 +79,8 @@ public static class GroundOffsetCalculator
     /// hurtboxes, interactors) are separate collision objects the body never rests on, and measuring
     /// them lifts it into the air by their radius.
     /// </para>
-    /// Returns false when no shape of a supported type is found.
+    /// Returns false when no shape of a supported type is found. A body or shape outside the tree has no
+    /// global transform (a host mid-teardown), so it contributes nothing.
     /// </summary>
     public static bool TryCalculateLowestLocalY(CollisionObject3D body, out float lowestLocalY)
         => TryCalculateLocalYExtent(body, out lowestLocalY, out _);
@@ -80,11 +96,13 @@ public static class GroundOffsetCalculator
         lowestLocalY = 0f;
         highestLocalY = 0f;
         bool found = false;
+        if (!body.IsInsideTree()) { return false; }
         Transform3D toBody = body.GlobalTransform.AffineInverse();
 
         foreach (CollisionShape3D collisionShape in body.GetChildrenOfType<CollisionShape3D>(includeSubChildren: false))
         {
             if (collisionShape.Disabled || collisionShape.Shape == null) { continue; }
+            if (!collisionShape.IsInsideTree()) { continue; }
             if (!TryGetHalfExtents(collisionShape.Shape, out Vector3 half)) { continue; }
 
             Transform3D relative = toBody * collisionShape.GlobalTransform;

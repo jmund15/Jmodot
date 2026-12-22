@@ -9,6 +9,8 @@ using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Stats;
+using Jmodot.Core.Health;
+using Jmodot.Core.Visual.Animation.Sprite;
 using Jmodot.Implementation.Actors;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Shared;
@@ -17,8 +19,8 @@ namespace Jmodot.Implementation.Combat;
 
 /// <summary>
 /// Handles knockback application for CharacterBody3D entities. Subscribes to
-/// <see cref="CombatantComponent.CombatResultEvent"/> and applies impulses immediately via
-/// <see cref="IMovementProcessor3D"/> when a result implements <see cref="IForceCarrier"/>.
+/// <see cref="CombatantComponent.CombatResultEvent"/> and delivers resolved pushes through
+/// <see cref="IMovementProcessor3D"/>, optionally freezing the victim before launch.
 ///
 /// REQUIRED BLACKBOARD DEPENDENCIES:
 /// - BBDataSig.MovementProcessor (IMovementProcessor3D) — applies the impulse.
@@ -27,13 +29,19 @@ namespace Jmodot.Implementation.Combat;
 /// OPTIONAL BLACKBOARD DEPENDENCIES:
 /// - BBDataSig.Stats (IStatProvider) — feeds <see cref="AttributeFloatDefinition"/> resolution
 ///   for <see cref="Stability"/> / <see cref="Mass"/>. ConstantFloatDefinition users sidestep this.
-/// - BBDataSig.CombatLog (CombatLog) — receives a <see cref="KnockbackResult"/> entry every
+/// - BBDataSig.CombatLog (CombatLog) — receives a <see cref="KnockbackAppliedResult"/> entry every
 ///   time <see cref="ApplyKnockback"/> succeeds, so HSM transition conditions
 ///   (<see cref="Jmodot.Examples.AI.HSM.TransitionConditions.KnockbackCondition"/>) can gate launch/stagger/ragdoll states off post-resistance
 ///   velocity-delta magnitude. Soft dep — null is acceptable; consumers without HSM
 ///   routing simply skip the audit-log write.
+/// - BBDataSig.HealthComponent (IHealth) — a dead entity starts no hold; death during a hold
+///   releases it and applies the pending push.
+/// - BBDataSig.AnimationOrchestrator (IAnimationOrchestrator) — frozen for the hold's duration;
+///   absent, only the drive freezes.
+/// - <see cref="Hold"/>'s SuppressWhileFlagKey (bool) — read each physics tick while holding;
+///   true prevents or ends a hold.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvider, IKnockbackReceiver3D
 {
 	#region IBlackboardProvider Implementation
@@ -96,6 +104,126 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// </summary>
 	[Export] public BaseFloatValueDefinition? Mass { get; private set; }
 
+	/// <summary>Pushes closer together than this are damped by <see cref="RepeatFactor"/>. 0 = never.</summary>
+	[ExportGroup("Repeat Hits")]
+	[Export(PropertyHint.Range, "0,2,0.05,suffix:s")] public float RepeatWindowSeconds { get; private set; }
+
+	/// <summary>Force multiplier for a push inside the window (first-hit-strong). 1 = no damping; valid range (0, 1].</summary>
+	[Export(PropertyHint.Range, "0.05,1,0.05")] public float RepeatFactor { get; private set; } = 1f;
+
+	/// <summary>When true a push also lifts the body a little, in proportion to its horizontal impulse.</summary>
+	[ExportGroup("Vertical Pop")]
+	[Export] public bool VerticalPop { get; private set; }
+
+	/// <summary>Share of the horizontal velocity-delta added as lift.</summary>
+	[Export(PropertyHint.Range, "0,1,0.05")] public float PopFactor { get; private set; } = 0.25f;
+
+	/// <summary>Cap on the lift speed (m/s), whatever the push or the mass.</summary>
+	[Export(PropertyHint.Range, "0,10,0.1,suffix:m/s")] public float PopMaxSpeed { get; private set; } = 1.5f;
+
+	private KnockbackHoldConfig? _hold;
+	/// <summary>Optional victim-only pause before launch. Empty applies pushes immediately without freezing.</summary>
+	[Export] public KnockbackHoldConfig? Hold
+	{
+		get => _hold;
+		private set
+		{
+			if (ResourceExts.SetForwardedSlot(ref _hold, value, HoldForward())) { RefreshHoldWarnings(); }
+		}
+	}
+	/// <summary>True while this receiver owns a pending push and movement suspension.</summary>
+	public bool IsHolding { get; private set; }
+	/// <summary>
+	/// True while this receiver's own push has not landed: held, or queued on the movement processor and not yet
+	/// flushed by it. An impulse another system queued, and a sustained push, never make it true.
+	/// </summary>
+	public bool IsPushPending => IsHolding || (_pushStamped && _movementProcessor.ImpulseFlushCount == _pushStampFlush);
+	private bool _pushStamped;
+	private ulong _pushStampFlush;
+	private float _pushStampedAt;
+
+	/// <summary>
+	/// The push-landed evidence a consumer reads. <see cref="Seconds"/> is the combat-time look-back that reaches the
+	/// push's own log entry; <see cref="Pending"/> is <see cref="IsPushPending"/>; <see cref="IsOpen"/> stays true for
+	/// the one evaluation after the flush that reads the landed push, so branch on it and never on <see cref="Seconds"/>.
+	/// </summary>
+	public readonly record struct PushEvidence(float Seconds, bool Pending, bool IsOpen);
+
+	private bool EvidenceOpen => IsHolding || (_pushStamped && _movementProcessor.ImpulseFlushCount - _pushStampFlush < 2);
+
+	private PushEvidence Evidence()
+	{
+		if (!EvidenceOpen) { return default; }
+		float elapsed = _combatLog == null ? 0f : _combatLog.CombatTimeElapsed - _pushStampedAt;
+		return new PushEvidence(elapsed + 1f / Engine.PhysicsTicksPerSecond, IsPushPending, true);
+	}
+
+	private void OpenEvidence()
+	{
+		if (EvidenceOpen) { return; }
+		_pushStampedAt = _combatLog?.CombatTimeElapsed ?? 0f;
+	}
+
+	private void ArmFlushStamp()
+	{
+		OpenEvidence();
+		_pushStampFlush = _movementProcessor.ImpulseFlushCount;
+		_pushStamped = true;
+	}
+	private IHealth? _health;
+	private IAnimationOrchestrator? _orchestrator;
+	private IBlackboard? _blackboard;
+	private bool _warnedSuppressionType;
+	private HoldState _held = new();
+
+	private struct HoldState
+	{
+		public Vector3 Impulse;
+		public Vector3 Delta;
+		public Node? Source;
+		public double Deadline;
+		public double MaxDeadline;
+		public StringName Owner;
+
+		public void Start(Vector3 impulse, Vector3 delta, Node? source, double deadline, double maxDeadline, StringName owner)
+		{
+			Impulse = impulse;
+			Delta = delta;
+			Source = source;
+			Deadline = deadline;
+			MaxDeadline = maxDeadline;
+			Owner = owner;
+		}
+
+		public void Add(Vector3 impulse, Vector3 delta)
+		{
+			Impulse += impulse;
+			Delta += delta;
+		}
+
+		public void Extend(Node? source, double deadline)
+		{
+			Source = source;
+			Deadline = Math.Min(MaxDeadline, Math.Max(Deadline, deadline));
+		}
+
+		public void Clear() => Start(Vector3.Zero, Vector3.Zero, null, 0, 0, "");
+	}
+
+	private Callable HoldForward() => new(this, MethodName.OnHoldChanged);
+
+	private void OnHoldChanged() => RefreshHoldWarnings();
+
+	private void RefreshHoldWarnings()
+	{
+		if (Engine.IsEditorHint() && IsInsideTree()) { UpdateConfigurationWarnings(); }
+	}
+
+	// Counted in physics ticks: hitstop's time scale leaves the tick count alone, and a hold spans the same ticks at any
+	// engine speed, so a fixed-step test engine and the shipped game agree. double.NegativeInfinity makes the first push full.
+	private double _lastAppliedAt = double.NegativeInfinity;
+	private Func<double> _unscaledSeconds = static () => Engine.GetPhysicsFrames() / (double)Engine.PhysicsTicksPerSecond;
+
 	#endregion
 
 	#region COMPONENT_UPDATES
@@ -103,6 +231,8 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	public override void _Ready()
 	{
 		base._Ready();
+		SetPhysicsProcess(false);
+		if (Engine.IsEditorHint()) { return; }
 		// Component disables itself until Initialize() succeeds.
 		ProcessMode = ProcessModeEnum.Disabled;
 	}
@@ -128,7 +258,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		if (result is not IForceCarrier carrier || carrier.Force <= 0f) { return; }
 
 		var preserveVertical = (result as KnockbackResult)?.PreserveVertical ?? false;
-		ApplyKnockback(carrier.Direction, carrier.Force, result.Source, preserveVertical);
+		Apply(carrier.Direction, carrier.Force, result.Source, preserveVertical, result.Sustained);
 	}
 
 	/// <summary>
@@ -144,17 +274,16 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// <see cref="PreserveVertical"/>: false here still preserves Y if the receiver asks for it.
 	/// </param>
 	public void ApplyKnockback(Vector3 direction, float incomingForce, Node? attributedSource = null, bool preserveVertical = false)
+		=> Apply(direction, incomingForce, attributedSource, preserveVertical, sustained: false);
+
+	private void Apply(Vector3 direction, float incomingForce, Node? attributedSource, bool preserveVertical, bool sustained)
 	{
 		if (!float.IsFinite(incomingForce) || incomingForce <= 0f)
 		{
 			JmoLogger.Warning(this, $"Knockback skipped: invalid force={incomingForce:F2}.");
 			return;
 		}
-		// A suspended movement processor DISCARDS every queued impulse — applying one, or logging
-		// the KnockbackResult HSM launch conditions read, would report a launch that never happened.
-		// Suspension's only production claimant is an attached rider; a shed releases suspension
-		// BEFORE applying the fling, so genuine flings are untouched by this guard.
-		if (_movementProcessor.IsSuspended) { return; }
+		if (!IsHolding && _movementProcessor.IsSuspended) { return; }
 		var stability = Stability?.ResolveFloatValue(_statProvider) ?? 0f; // 0 = no resistance default
 		var mass = Mass?.ResolveFloatValue(_statProvider) ?? 1f;           // 1.0 preserves existing feel
 		if (mass <= 0f)
@@ -163,30 +292,132 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 			return;
 		}
 
-		var resolved = KnockbackPolicy.Resolve(direction, incomingForce, stability, PreserveVertical || preserveVertical);
+		var now = _unscaledSeconds();
+		var shaping = new KnockbackShaping(
+			Damping: sustained ? 1f : KnockbackPolicy.DampingFactor(now - _lastAppliedAt, RepeatWindowSeconds, RepeatFactor),
+			PopRatio: VerticalPop ? PopFactor : 0f,
+			PopMaxImpulse: PopMaxSpeed * mass);
+		if (!sustained) { _lastAppliedAt = now; }
+		var resolved = KnockbackPolicy.Resolve(direction, incomingForce, stability, PreserveVertical || preserveVertical, shaping);
 		// CharacterBody regime: input is N·s; manual mass-division to convert to velocity-delta (m/s).
 		var velocityDelta = resolved.Impulse / mass;
 
-		// MovementProcessor3D.ApplyImpulse expects m/s velocity-delta, not N·s impulse.
-		_movementProcessor.ApplyImpulse(velocityDelta);
-
 		var deltaMagnitude = velocityDelta.Length();
-		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, deltaMagnitude, attributedSource);
-		KnockbackPolicy.LogApplied(_combatLog, this, attributedSource, resolved.AppliedDirection, deltaMagnitude);
+		KnockbackPolicy.LogApplied(_combatLog, this, attributedSource, resolved.AppliedDirection, deltaMagnitude, sustained);
+		if (IsHolding)
+		{
+			_held.Add(resolved.Impulse, velocityDelta);
+			if (!sustained)
+			{
+				float extension = Hold == null ? 0f : KnockbackHold.Seconds(_held.Impulse.Length(), _held.Delta.Length(), Hold);
+				_held.Extend(attributedSource, now + extension);
+			}
+			return;
+		}
+		float seconds = Hold == null ? 0f : KnockbackHold.Seconds(resolved.Impulse.Length(), deltaMagnitude, Hold);
+		if (!sustained && !IsDead && !IsSuppressed() && float.IsFinite(seconds) && seconds > 0f && double.IsFinite(now)
+			&& _movementProcessor.TryClaimSuspension(Name, SuspensionVelocityPolicy.Zero))
+		{
+			OpenEvidence();
+			_held.Start(resolved.Impulse, velocityDelta, attributedSource, now + seconds, now + Hold.MaxSeconds, Name);
+			IsHolding = true;
+			SetPhysicsProcess(true);
+			SetSpriteFrozen(true);
+			return;
+		}
+
+		if (!sustained) { ArmFlushStamp(); }
+		_movementProcessor.ApplyImpulse(velocityDelta);
+		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, deltaMagnitude, ValidSource(attributedSource));
 
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={deltaMagnitude:F2}");
 	}
 
+	/// <summary>
+	/// Resolves the entity's knockback receiver from <paramref name="bb"/> and reports its push evidence. The one
+	/// lookup every push-aware consumer shares.
+	/// </summary>
+	/// <returns><c>default</c> (closed) when no valid receiver is on the blackboard or no push of its own is live.</returns>
+	public static PushEvidence GetPushEvidence(IBlackboard? bb)
+	{
+		if (bb == null
+			|| !bb.TryGet<KnockbackComponent3D>(BBDataSig.KnockbackComponent, out var receiver)
+			|| receiver == null
+			|| !GodotObject.IsInstanceValid(receiver))
+		{
+			return default;
+		}
+
+		return receiver.Evidence();
+	}
+
+	private static bool IsAlive(object? dependency) => dependency != null
+		&& (dependency is not GodotObject godot || GodotObject.IsInstanceValid(godot));
+	private bool IsDead => IsAlive(_health) && _health!.IsDead;
+	private static Node? ValidSource(Node? source) => IsAlive(source) ? source : null;
+
+	private bool IsSuppressed()
+	{
+		var key = Hold?.SuppressWhileFlagKey;
+		if (key == null || key.IsEmpty || !IsAlive(_blackboard)) { return false; }
+		if (_blackboard!.TryGet<bool>(key, out var suppressed)) { return suppressed; }
+		if (!_warnedSuppressionType && _blackboard.ContainsLocal(key))
+		{
+			_warnedSuppressionType = true;
+			JmoLogger.Warning(this, $"SuppressWhileFlagKey '{key}' is not a bool; suppression reads false.");
+		}
+		return false;
+	}
+
+	private void SetSpriteFrozen(bool frozen)
+	{
+		if (IsAlive(_orchestrator)) { _orchestrator!.SetFrozen(frozen); }
+	}
+
+	public override void _PhysicsProcess(double delta)
+	{
+		if (Engine.IsEditorHint()) { return; }
+		if (!IsHolding) { return; }
+		double remaining = _held.Deadline - _unscaledSeconds();
+		if (!double.IsFinite(remaining) || !(remaining > 0) || IsSuppressed()) { ReleaseHold(); }
+	}
+
+	private void ReleaseHold(bool exiting = false)
+	{
+		if (!IsHolding) { return; }
+		var pending = _held.Delta;
+		var source = _held.Source;
+		var owner = _held.Owner;
+		if (!exiting && IsAlive(_movementProcessor)) { ArmFlushStamp(); }
+		IsHolding = false;
+		_held.Clear();
+		SetPhysicsProcess(false);
+		if (IsAlive(_movementProcessor)) { _movementProcessor.ReleaseSuspension(owner); }
+		SetSpriteFrozen(false);
+		if (exiting)
+		{
+			Callable.From(() =>
+			{
+				if (GodotObject.IsInstanceValid(this) && IsInsideTree()) { LaunchPending(pending, source); }
+			}).CallDeferred();
+			return;
+		}
+		LaunchPending(pending, source);
+	}
+
+	private void LaunchPending(Vector3 pending, Node? source)
+	{
+		if (!IsAlive(_movementProcessor)) { return; }
+		_movementProcessor.ApplyImpulse(pending);
+		EmitSignal(SignalName.KnockbackApplied, pending.Normalized(), pending.Length(), ValidSource(source));
+	}
+
+	private void OnDied(HealthChangeEventArgs args) => ReleaseHold();
+
 	public override void _ExitTree()
 	{
-		// Disposal-race guard: CombatantComponent is a Godot Node and may be freed
-		// before this _ExitTree fires during scene teardown (sibling free-order is
-		// not guaranteed). Unsubscribing from a disposed event source throws
-		// ObjectDisposedException. See BB_Apply_Cache_Restore_Pattern (IsInstanceValid).
-		if (_combatant != null && GodotObject.IsInstanceValid(_combatant))
-		{
-			_combatant.CombatResultEvent -= OnCombatResult;
-		}
+		if (Engine.IsEditorHint()) { return; }
+		ReleaseHold(exiting: true);
 		base._ExitTree();
 	}
 
@@ -199,6 +430,10 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 
 	public bool Initialize(IBlackboard bb)
 	{
+		if (Engine.IsEditorHint()) { return false; }
+		_blackboard = bb;
+		bb.TryGet(BBDataSig.HealthComponent, out _health);
+		bb.TryGet(BBDataSig.AnimationOrchestrator, out _orchestrator);
 		if (!bb.TryGet(BBDataSig.MovementProcessor, out _movementProcessor!) || _movementProcessor == null)
 		{
 			JmoLogger.Error(this, "Required dependency BBDataSig.MovementProcessor not found");
@@ -225,8 +460,15 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 
 	public void OnPostInitialize()
 	{
+		if (Engine.IsEditorHint()) { return; }
 		ProcessMode = ProcessModeEnum.Inherit;
-		_combatant.CombatResultEvent += OnCombatResult;
+		this.BindWhileInTree<CombatantComponent, Action<CombatResult>>(_combatant, OnCombatResult,
+			static (c, h) => c.CombatResultEvent += h, static (c, h) => c.CombatResultEvent -= h);
+		if (IsAlive(_health))
+		{
+			this.BindWhileInTree<IHealth, Action<HealthChangeEventArgs>>(_health!, OnDied,
+				static (h, d) => h.OnDied += d, static (h, d) => h.OnDied -= d);
+		}
 	}
 
 	public Node GetUnderlyingNode() => this;
@@ -238,7 +480,10 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	public override string[] _GetConfigurationWarnings()
 	{
 		var warnings = new List<string>();
+		warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Hold", Hold, required: false));
 		// Dependencies are retrieved from Blackboard at runtime; no scene-time validation needed.
+		if (RepeatFactor is <= 0f or > 1f) { warnings.Add("RepeatFactor must be in (0, 1]."); }
+		if (PopMaxSpeed < 0f) { warnings.Add("PopMaxSpeed must be >= 0."); }
 		return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
 	}
 
@@ -252,11 +497,26 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	// receiver-side × producer-side PreserveVertical × stat-driven gates can be exercised
 	// without a full CombatantComponent + Blackboard fixture. Compiled out of release
 	// builds via #if TOOLS.
+	internal void SetHealthForTesting(IHealth? value) => _health = value;
+	internal void SetBlackboardForTesting(IBlackboard value) => _blackboard = value;
+	internal void SetCombatLogForTesting(CombatLog? value) => _combatLog = value;
+	internal void SetHoldDeadlineForTest_BypassEvents(double unscaledDeadline) => _held.Deadline = unscaledDeadline;
+	internal void SetHoldForTesting(KnockbackHoldConfig? value) => Hold = value;
+	internal void SetOrchestratorForTesting(IAnimationOrchestrator? value) => _orchestrator = value;
 	internal void SetMovementProcessorForTesting(IMovementProcessor3D processor) =>
 		_movementProcessor = processor;
 	internal void SetStability(BaseFloatValueDefinition? value) => Stability = value;
 	internal void SetMass(BaseFloatValueDefinition? value) => Mass = value;
 	internal void SetPreserveVertical(bool value) => PreserveVertical = value;
+	internal void SetShapingForTesting(float windowSeconds, float repeatFactor, bool verticalPop, float popFactor, float popMaxSpeed, Func<double> unscaledSeconds)
+	{
+		RepeatWindowSeconds = windowSeconds;
+		RepeatFactor = repeatFactor;
+		VerticalPop = verticalPop;
+		PopFactor = popFactor;
+		PopMaxSpeed = popMaxSpeed;
+		_unscaledSeconds = unscaledSeconds;
+	}
 
 	#endregion
 #endif
