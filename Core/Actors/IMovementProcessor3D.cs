@@ -39,17 +39,21 @@ public interface IMovementProcessor3D : IImpulseReceiver3D
     IMovementStrategy3D? ActiveStrategy { get; }
 
     /// <summary>
-    /// Set the override strategy. Replaces any prior override. Idempotent on same instance.
-    /// On conflict (different prior override) emits JmoLogger.Warning — the runtime tripwire
-    /// for accidental cross-system overlap; the slot is single-writer-at-a-time by convention.
+    /// Claims the single override slot for <paramref name="owner"/>. The same owner swaps its strategy;
+    /// a null <paramref name="strategy"/> releases that owner's claim and returns true. While another
+    /// owner holds the slot the claim is rejected (false, with a warning).
     /// </summary>
-    void SetStrategyOverride(IMovementStrategy3D strategy);
+    /// <param name="owner">
+    /// One key per claimant, from <see cref="Jmodot.Implementation.Shared.OwnedSlot.KeyFor"/>. Every claim
+    /// must be released, or it blocks all later claimants.
+    /// </param>
+    bool TryClaimStrategyOverride(StringName owner, IMovementStrategy3D? strategy);
 
     /// <summary>
-    /// Clear the override slot. ActiveStrategy falls back to Default. No-op + Warning when
-    /// slot is already empty.
+    /// Releases the override slot so ActiveStrategy falls back to Default. Silent no-op unless
+    /// <paramref name="owner"/> holds the slot.
     /// </summary>
-    void ClearStrategyOverride();
+    void ReleaseStrategyOverride(StringName owner);
 
     /// <summary>
     /// Tick the processor using ActiveStrategy. Resolves override-or-default internally.

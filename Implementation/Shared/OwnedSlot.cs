@@ -1,5 +1,15 @@
 namespace Jmodot.Implementation.Shared;
 
+/// <summary>Claimant keys for <see cref="OwnedSlot{T}"/>.</summary>
+public static class OwnedSlot
+{
+    /// <summary>
+    /// A key unique to one claimant node. A bare node name is not: a slot treats an equal key as the
+    /// same owner, so a namesake would overwrite and release another's claim.
+    /// </summary>
+    public static StringName KeyFor(Node claimant) => new($"{claimant.Name}#{claimant.GetInstanceId()}");
+}
+
 /// <summary>
 /// One reject-second-claimant discipline, shared by every exclusive-authority slot in the
 /// framework: the first owner keeps the slot; a conflicting owner is rejected (returns false

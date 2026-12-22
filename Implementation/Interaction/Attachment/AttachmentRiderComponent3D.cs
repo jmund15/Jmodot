@@ -369,6 +369,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         return false;
     }
 
+    private StringName? _claimKey;
+    private StringName ClaimKey => this._claimKey ??= OwnedSlot.KeyFor(this);
+
     /// <summary>
     /// Take exclusive positional authority over this entity, suspending its own movement pump.
     /// Idempotent for this component, which is the sole claimant for the whole ride.
@@ -387,7 +390,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         // Zero, not Preserve: the claim is taken mid-chase, and the release happens on a shed. Resuming
         // a seconds-old chase vector pointed AT the host can cancel the fling that just threw the rider off.
-        if (!this._movement.TryClaimSuspension(Name, SuspensionVelocityPolicy.Zero)) { return false; }
+        if (!this._movement.TryClaimSuspension(this.ClaimKey, SuspensionVelocityPolicy.Zero)) { return false; }
 
         this._holdsSuspension = true;
         this.SuspendBodyCollision();
@@ -418,7 +421,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         // swept and could collide mid-move, which is exactly the lottery this placement removes.
         this.PlaceClearOfHost(exitDirection);
         this.RestoreBodyCollision();
-        this._movement?.ReleaseSuspension(Name);
+        this._movement?.ReleaseSuspension(this.ClaimKey);
     }
 
     /// <summary>
