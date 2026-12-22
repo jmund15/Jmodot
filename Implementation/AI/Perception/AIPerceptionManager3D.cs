@@ -178,18 +178,21 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             return;
         }
 
-        var deadKeys = new List<IAISensor3D>();
+        List<IAISensor3D>? deadKeys = null;
+        bool sensing = false;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
             {
-                deadKeys.Add(kvp.Key);
+                (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
+                continue;
             }
+            sensing |= kvp.Value.SensingActive;
         }
 
-        foreach (var key in deadKeys)
+        if (deadKeys != null)
         {
-            contributions.Remove(key);
+            foreach (var key in deadKeys) { contributions.Remove(key); }
         }
 
         if (contributions.Count == 0)
@@ -199,7 +202,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             return;
         }
 
-        if (!contributions.Values.Any(c => c.SensingActive))
+        if (!sensing)
         {
             this.LetMemoryDecay(target);
             return;
@@ -220,9 +223,11 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))
         {
-            this.RemoveFromCategoryCache(existingInfo);
+            // The cache is keyed by the identity's categories, so a refresh under the same identity leaves it right.
+            bool sameIdentity = ReferenceEquals(existingInfo.Identity, identity);
+            if (!sameIdentity) { this.RemoveFromCategoryCache(existingInfo); }
             existingInfo.Update(fusedPercept);
-            this.AddToCategoryCache(existingInfo);
+            if (!sameIdentity) { this.AddToCategoryCache(existingInfo); }
             this.MemoryUpdatedEventHandler.Invoke(this, existingInfo);
         }
         else

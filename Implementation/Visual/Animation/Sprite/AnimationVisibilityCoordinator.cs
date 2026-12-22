@@ -89,7 +89,6 @@ public partial class AnimationVisibilityCoordinator : Node
     private Dictionary<StringName, List<Node>> _visibilityCache = new();
     private List<Node> _allManagedNodes = new();
     private IAnimComponent _targetAnimComponent = null!;
-    private bool _subscribedToParentChildEnteredTree;
 
     /// <summary>
     /// Extracts the animation lookup key from a node name by stripping the prefix
@@ -116,21 +115,6 @@ public partial class AnimationVisibilityCoordinator : Node
     public event Action VisibleNodesChanged = delegate { };
     public event Action VisualNodesChanged = delegate { };
 
-    public override void _EnterTree()
-    {
-        base._EnterTree();
-        if (Engine.IsEditorHint()) { return; }
-
-        // Re-subscribe after reparent (e.g., DetachFromParent in spell destroy flow).
-        // _Ready resolves _targetAnimComponent once; _ExitTree unsubscribes.
-        // On first entry _targetAnimComponent is null (not yet resolved), so this is a no-op.
-        if (_targetAnimComponent != null)
-        {
-            _targetAnimComponent.AnimStarted += OnAnimStarted;
-            _targetAnimComponent.AnimStopped += OnAnimStopped;
-        }
-    }
-
     public override void _Ready()
     {
         // Don't run runtime logic in the editor
@@ -138,15 +122,14 @@ public partial class AnimationVisibilityCoordinator : Node
 
         if (AutoRegisterNodes)
         {
-            RegisterChildren(GetParent());
-
-            // Connect to ChildEnteredTree to detect dynamically added nodes
             var parent = GetParent();
-            if (parent != null)
-            {
-                parent.ChildEnteredTree += OnChildEnteredTree;
-                _subscribedToParentChildEnteredTree = true;
-            }
+            RegisterChildren(parent);
+
+            // The coordinator moves with its parent (the visuals root DetachFromParent reparents), so the
+            // parent is the same object after a reparent and the binding re-arms on it.
+            this.BindWhileInTree<Node, Node.ChildEnteredTreeEventHandler>(parent, OnChildEnteredTree,
+                static (source, handler) => source.ChildEnteredTree += handler,
+                static (source, handler) => source.ChildEnteredTree -= handler);
         }
 
         // Resolved AFTER auto-registration so a dual auto+manual node is already in the managed set
@@ -154,28 +137,6 @@ public partial class AnimationVisibilityCoordinator : Node
         RegisterManualVisibilityMap();
 
         SetupAnimatorConnection();
-    }
-
-    public override void _ExitTree()
-    {
-        base._ExitTree();
-        if (!Engine.IsEditorHint())
-        {
-            if (_subscribedToParentChildEnteredTree)
-            {
-                var parent = GetParent();
-                if (parent != null && IsInstanceValid(parent))
-                {
-                    parent.ChildEnteredTree -= OnChildEnteredTree;
-                }
-                _subscribedToParentChildEnteredTree = false;
-            }
-            if (_targetAnimComponent != null)
-            {
-                _targetAnimComponent.AnimStarted -= OnAnimStarted;
-                _targetAnimComponent.AnimStopped -= OnAnimStopped;
-            }
-        }
     }
 
     // Editor configuration-warning refresh is driven by the property setters above
@@ -336,8 +297,12 @@ public partial class AnimationVisibilityCoordinator : Node
         if (target is IAnimComponent animComp)
         {
             _targetAnimComponent = animComp;
-            _targetAnimComponent.AnimStarted += OnAnimStarted;
-            _targetAnimComponent.AnimStopped += OnAnimStopped;
+            this.BindWhileInTree<IAnimComponent, Action<StringName>>(animComp, OnAnimStarted,
+                static (animator, handler) => animator.AnimStarted += handler,
+                static (animator, handler) => animator.AnimStarted -= handler);
+            this.BindWhileInTree<IAnimComponent, Action<StringName>>(animComp, OnAnimStopped,
+                static (animator, handler) => animator.AnimStopped += handler,
+                static (animator, handler) => animator.AnimStopped -= handler);
 
             // Catch up on a clip that started before this subscription existed. Native `autoplay`
             // emits its started signal while the AnimationPlayer enters the tree, which is before

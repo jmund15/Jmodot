@@ -102,8 +102,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     /// </summary>
     [Export] public AttachPose? DefaultPose { get; private set; }
 
-    /// <summary>Seconds between attack damage ticks while attached. The scheduler owns the cadence; the
-    /// per-tick amount is the rider's damage-per-second scaled by this.</summary>
+    /// <summary>Seconds between attack damage ticks while attached. A non-positive or non-finite value ticks
+    /// every physics frame. The per-tick amount is the rider's damage-per-second scaled by the time since
+    /// the last tick.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition AttackTickIntervalDefinition { get; private set; } = null!;
 
     private IBlackboard _bb = null!;
@@ -250,22 +251,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this._controller.Teleport(anchor);
     }
 
-    /// <summary>
-    /// Re-arms the death hook that <see cref="_ExitTree"/> drops. Reparenting fires both, so without
-    /// this the rider survives the move with no way to notice its own death.
-    /// </summary>
-    public override void _EnterTree()
-    {
-        if (this._health == null) { return; }
-
-        this._health.OnDied -= this.OnOwnDeath;
-        this._health.OnDied += this.OnOwnDeath;
-    }
-
     public override void _ExitTree()
     {
         this.ClearCollisionException();
-        if (this._health != null) { this._health.OnDied -= this.OnOwnDeath; }
         if (this.Host == null) { return; }
 
         var host = this.Host;
@@ -334,7 +322,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         var jitter = this.FlingUpwardAngleJitter;
         if (jitter > 0f)
         {
-            this._flingRng ??= EntityRngResolver.Resolve(this._bb, SeedKinds.Attachment, this, ref this._warnedMissingSeed);
+            this._flingRng ??= EntityRngResolver.ResolveEntityScoped(this._bb, SeedKinds.AttachmentFling, this, ref this._warnedMissingSeed);
             degrees += this._flingRng.GetRndInRange(-jitter, jitter);
         }
 
@@ -761,9 +749,10 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         if (this._health == null) { return; }
 
-        // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind.
-        this._health.OnDied -= this.OnOwnDeath;
-        this._health.OnDied += this.OnOwnDeath;
+        // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind; the helper re-arms on reparent.
+        this.BindWhileInTree<IHealth, Action<HealthChangeEventArgs>>(this._health, this.OnOwnDeath,
+            static (health, handler) => health.OnDied += handler,
+            static (health, handler) => health.OnDied -= handler);
     }
 
     public Node GetUnderlyingNode() => this;

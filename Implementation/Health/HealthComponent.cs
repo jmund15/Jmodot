@@ -170,7 +170,9 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         // Only subscribe if stats are available (ConstantFloatDefinition doesn't use stats).
         if (_statProvider != null)
         {
-            _statProvider.OnStatChanged += OnStatProviderStatChanged;
+            this.BindWhileInTree<IStatProvider, Action<Attribute, Variant>>(_statProvider, OnStatProviderStatChanged,
+                static (stats, handler) => stats.OnStatChanged += handler,
+                static (stats, handler) => stats.OnStatChanged -= handler);
         }
 
         // Emit initial values for any listeners that are set up during their own Initialize phase.
@@ -178,20 +180,6 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     }
 
     public event Action Initialized = delegate { };
-
-    #endregion
-
-    #region Godot Lifecycle
-
-    public override void _ExitTree()
-    {
-        // Always unsubscribe from events when the node is removed from the scene
-        // to prevent memory leaks and errors from the event being fired on a freed object.
-        if (_statProvider != null)
-        {
-            _statProvider.OnStatChanged -= OnStatProviderStatChanged;
-        }
-    }
 
     #endregion
 
@@ -222,12 +210,6 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         OnDamaged = delegate { };
         OnHealed = delegate { };
         OnHitSuppressed = delegate { };
-
-        // Unsubscribe from stat provider to prevent stale callbacks
-        if (_statProvider != null)
-        {
-            _statProvider.OnStatChanged -= OnStatProviderStatChanged;
-        }
 
         // Reset state
         _currentHealth = 0;
@@ -365,17 +347,34 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     }
 
     /// <summary>
-    /// Forces the entity to die by setting its health to zero.
+    /// Forces the entity to die by setting its health to zero, past the damage gates
+    /// (<see cref="IsDamageImmune"/> and <see cref="IsIndestructible"/>). The death carries
+    /// <paramref name="kind"/> on its events; a <see cref="DamageKind.Heal"/> kind is refused.
+    /// An entity already at zero health and still alive dies without a health change. Killing an entity
+    /// that is already dead, or not yet initialized, does nothing and logs nothing, so a rule-kill
+    /// needs no <see cref="IsDead"/> check before it.
     /// </summary>
     /// <param name="source">The object responsible for the kill (e.g., a debug command, kill-zone).</param>
-    public void Kill(object source)
+    /// <param name="kind">The cause of the death, carried to subscribers so feedback can filter it.</param>
+    public void Kill(object source, DamageKind kind = DamageKind.Removal)
     {
-        if (IsDead || !IsInitialized)
+        if (kind == DamageKind.Heal)
         {
-            JmoLogger.Warning(this, $"Can't kill an entity that's already dead!");
+            JmoLogger.Warning(this, $"Kill ignored a Heal kind from '{DescribeSource(source)}'.");
             return;
         }
-        SetHealth(0, source, DamageKind.Removal);
+        if (IsDead || !IsInitialized)
+        {
+            return;
+        }
+        if (_currentHealth <= 0f)
+        {
+            // SetHealth returns before its death transition when health does not change.
+            IsDead = true;
+            OnDied.Invoke(new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind));
+            return;
+        }
+        SetHealth(0, source, kind);
     }
 
     /// <summary>

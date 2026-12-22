@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
@@ -9,9 +9,9 @@
 		<CompilerVisibleProperty Include="RootNamespace" />
 		<CompilerVisibleProperty Include="ProjectDir" />
 
-		<PackageReference Include="Godot.SourceGenerators" Version="4.6.2" />
-        <PackageReference Include="GodotSharp" Version="4.6.2" />
-        <PackageReference Include="GodotSharpEditor" Version="4.6.2" />
+		<PackageReference Include="Godot.SourceGenerators" Version="4.8.0" />
+        <PackageReference Include="GodotSharp" Version="4.8.0" />
+        <PackageReference Include="GodotSharpEditor" Version="4.8.0" />
         <!-- Tracy profiler C# client — so Jmodot compiles standalone and the dep travels to other consumers. -->
         <PackageReference Include="Tracy-CSharp" Version="0.11.1" />
     </ItemGroup>

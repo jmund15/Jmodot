@@ -135,6 +135,9 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         // out around wherever the head scene happens to sit — for an encounter spawn, its container's
         // origin — and nothing afterwards moves it back.
         this._spawnProbesLeft = SpawnGroundProbeFrames;
+
+        // Laid out even while the host is asleep, so a creature built ahead of time wakes with its body.
+        if (this.ProcessMode == ProcessModeEnum.Inherit) { this.ProcessMode = ProcessModeEnum.Always; }
     }
 
     public override void _EnterTree()
@@ -167,6 +170,16 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     }
 
     /// <summary>
+    /// A head freed outright (<c>Free()</c>, not <c>QueueFree()</c>) deletes this component in the same
+    /// call, and the engine drops a deferred call whose target is gone, so the check <see cref="_ExitTree"/>
+    /// schedules never runs and the units would outlive the head. A component being deleted has no body left to drive.
+    /// </summary>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) { this.FreeSegments(); }
+    }
+
+    /// <summary>
     /// Samples the head's history and writes every unit's pose on the physics tick: units are physics
     /// bodies, so their positions must land with the tick that moves the head. Runs at
     /// <see cref="PhysicsOrder.AfterMovement"/>, after the head's own movement at the default priority.
@@ -174,6 +187,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     public override void _PhysicsProcess(double delta)
     {
         if (Engine.IsEditorHint()) { return; }
+        if (this._promotionGroundRetryPending) { this.ResolveSplits(retryDue: true); }
         if (this._head == null || this._history == null) { return; }
         if (this._spawnProbesLeft > 0) { this.TrySpawnInitialSegments(); }
         if (this._segments.Count == 0) { return; }
@@ -287,7 +301,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         {
             if (segment == null || !GodotObject.IsInstanceValid(segment)) { continue; }
             if (!this._segments.Contains(segment)) { continue; }
-            if (segment.Health is HealthComponent health && !health.IsDead) { health.Kill(source); }
+            if (segment.Health is HealthComponent health) { health.Kill(source); }
         }
     }
 
@@ -421,6 +435,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         }
 
         this._spawnProbesLeft = 0;
+        if (this.ProcessMode == ProcessModeEnum.Always) { this.ProcessMode = ProcessModeEnum.Inherit; }
         this.SpawnInitialSegments();
     }
 
@@ -563,17 +578,14 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     {
         if (this._exitHooks.ContainsKey(segment)) { return; }
 
-        Action handler = () => this.OnSegmentExiting(segment);
-        this._exitHooks[segment] = handler;
-        segment.TreeExiting += handler;
+        this._exitHooks[segment] = segment.OnRemovedFromTree(() => this.OnSegmentRemoved(segment));
     }
 
     private void UnhookSegment(BodySegment3D segment)
     {
-        if (!this._exitHooks.Remove(segment, out var handler)) { return; }
-        if (!GodotObject.IsInstanceValid(segment)) { return; }
+        if (!this._exitHooks.Remove(segment, out var stopWatching)) { return; }
 
-        segment.TreeExiting -= handler;
+        stopWatching();
     }
 
     private void OnSegmentDied(BodySegment3D segment)
@@ -644,11 +656,15 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     {
         if (this._resolutionQueued) { return; }
 
-        Callable.From(this.ResolveSplits).CallDeferred();
+        Callable.From(this.ResolveQueuedSplits).CallDeferred();
         this._resolutionQueued = true;
     }
 
-    private void ResolveSplits()
+    private void ResolveQueuedSplits() => this.ResolveSplits(retryDue: false);
+
+    // retryDue is true only from the physics tick that drains a pending ground retry. A queued resolution that lands
+    // earlier, from a second death inside the window, re-arms the wait instead of spending it.
+    private void ResolveSplits(bool retryDue)
     {
         this._resolutionQueued = false;
         if (!this._resolutionOpen) { return; }
@@ -657,14 +673,10 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         var dead = new HashSet<int>(this._deadIndices);
         var headDead = this._headDead;
         if (!headDead
-            && !this._promotionGroundRetryPending
+            && !retryDue
             && this.RequiresPromotionGroundRetry(roster, dead))
         {
             this._promotionGroundRetryPending = true;
-            this.GetTree().Connect(
-                SceneTree.SignalName.PhysicsFrame,
-                Callable.From(this.ResolveSplits),
-                (uint)GodotObject.ConnectFlags.OneShot);
             return;
         }
 
@@ -806,7 +818,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         foreach (var segment in members)
         {
             if (!GodotObject.IsInstanceValid(segment)) { continue; }
-            if (segment.Health is HealthComponent health && !health.IsDead) { health.Kill(source); }
+            if (segment.Health is HealthComponent health) { health.Kill(source); }
         }
     }
 
@@ -819,14 +831,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         return 0;
     }
 
-    private void OnSegmentExiting(BodySegment3D segment)
-        // A unit leaving the tree may be mid-reparent; only one still absent next idle frame is gone.
-        => Callable.From(() => this.DropSegmentIfRemoved(segment)).CallDeferred();
-
-    private void DropSegmentIfRemoved(BodySegment3D segment)
+    private void OnSegmentRemoved(BodySegment3D segment)
     {
-        if (GodotObject.IsInstanceValid(segment) && segment.IsInsideTree()) { return; }
-
         this.RecordLoss(segment, out _);
         this.DropSegment(segment);
     }
@@ -898,6 +904,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     #region Test Helpers
 #if TOOLS
     internal void _TestSetHead(Node3D head) => this._head = head;
+    internal bool _TestPromotionRetryPending => this._promotionGroundRetryPending;
     internal bool _TestIsFrontUnitBuried(Vector3 frontPos) => this.IsFrontUnitBuried(frontPos);
     internal void _TestSetSegmentRange(int initialMin, int initialMax, int minLength)
     {
