@@ -196,9 +196,10 @@ public class MovementProcessor3D : IMovementProcessor3D
         for (int i = 0; i < body.GetSlideCollisionCount(); i++)
         {
             var collision = body.GetSlideCollision(i);
-            if (collision.GetCollider() is not Node target) { continue; }
-            var id = target.GetInstanceId();
+            // By id first: a standing contact (the floor, every tick) needs no managed wrapper for its collider.
+            var id = collision.GetColliderId();
             if (!_slideContacts.TryBeginContact(id)) { continue; }
+            if (collision.GetCollider() is not Node target) { continue; }
             var impact = ImpactPhysics.ResolveEntityContact(
                 _owner, target, moveVelocity, collision.GetNormal(), fallbackStats: _stats, stabilityAttribute: _stabilityAttr);
             if (impact.Outcome is ImpactSolveOutcome.Separating or ImpactSolveOutcome.Inactive) { _slideContacts.CancelContact(id); }
