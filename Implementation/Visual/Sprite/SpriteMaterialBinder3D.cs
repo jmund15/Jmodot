@@ -467,7 +467,7 @@ public partial class SpriteMaterialBinder3D : Node
         _departureQueued = false;
         // The check tests ownership rather than position: a binder outside the tree keeps its bindings for
         // _EnterTree to reconnect, as _ExitTree intends, and ownership is only decidable from inside the tree.
-        if (GetTree() is not { } tree) { return; }
+        if (!IsInsideTree() || GetTree() is not { } tree) { return; }
         foreach (var sprite in _bound.ToArray())
         {
             if (!GodotObject.IsInstanceValid(sprite) || FindCovering(sprite, tree.Root) != this) { Unbind(sprite); }
