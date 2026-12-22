@@ -102,8 +102,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     /// </summary>
     [Export] public AttachPose? DefaultPose { get; private set; }
 
-    /// <summary>Seconds between attack damage ticks while attached. The scheduler owns the cadence; the
-    /// per-tick amount is the rider's damage-per-second scaled by this.</summary>
+    /// <summary>Seconds between attack damage ticks while attached. A non-positive or non-finite value ticks
+    /// every physics frame. The per-tick amount is the rider's damage-per-second scaled by the time since
+    /// the last tick.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition AttackTickIntervalDefinition { get; private set; } = null!;
 
     private IBlackboard _bb = null!;
@@ -222,53 +223,37 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     public override void _Ready()
     {
         this.ValidateRequiredExports();
+        PhysicsOrder.ApplyIfDefault(this, PhysicsOrder.AfterFollowers);
         ProcessMode = ProcessModeEnum.Disabled;
     }
 
     /// <summary>
     /// The host cannot always tell the rider it is gone: <c>QueueFree</c> raises no domain event,
     /// and a host freed outside the tree never runs <c>_ExitTree</c>. So the rider verifies every
-    /// frame that the host still holds a record for it. Runs from the RESERVATION onward, not just
-    /// while riding — a host that dies mid-approach must release the reservation too.
+    /// tick that the host still holds a record for it, from the RESERVATION onward, not just while
+    /// riding — a host that dies mid-approach must release the reservation too. A rider released by
+    /// that poll does not ride this tick. The ride is the body-follow <c>Teleport</c> to the host's
+    /// anchor, run at <see cref="PhysicsOrder.AfterFollowers"/> so it follows the host's movement by code.
     /// </summary>
     public override void _PhysicsProcess(double delta)
     {
         this.PollCollisionException();
         if (this.Host == null) { return; }
-        if (this.HostStillHoldsRecord()) { return; }
+        if (!this.HostStillHoldsRecord())
+        {
+            this.ReleaseAttachment(DetachCause.HostRemoved);
+            return;
+        }
 
-        this.ReleaseAttachment(DetachCause.HostRemoved);
-    }
-
-    /// <summary>
-    /// The ride itself. Idle-frame rather than physics-frame on purpose: <c>_Process</c> always runs
-    /// after the physics frame that moved the host, so the rider reads a settled anchor without any
-    /// cross-entity execution-order contract for a designer to get wrong.
-    /// </summary>
-    public override void _Process(double delta)
-    {
         if (!this.IsAttached) { return; }
         if (!this.TryGetRideWorldPosition(out var anchor)) { return; }
 
         this._controller.Teleport(anchor);
     }
 
-    /// <summary>
-    /// Re-arms the death hook that <see cref="_ExitTree"/> drops. Reparenting fires both, so without
-    /// this the rider survives the move with no way to notice its own death.
-    /// </summary>
-    public override void _EnterTree()
-    {
-        if (this._health == null) { return; }
-
-        this._health.OnDied -= this.OnOwnDeath;
-        this._health.OnDied += this.OnOwnDeath;
-    }
-
     public override void _ExitTree()
     {
         this.ClearCollisionException();
-        if (this._health != null) { this._health.OnDied -= this.OnOwnDeath; }
         if (this.Host == null) { return; }
 
         var host = this.Host;
@@ -337,7 +322,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         var jitter = this.FlingUpwardAngleJitter;
         if (jitter > 0f)
         {
-            this._flingRng ??= EntityRngResolver.Resolve(this._bb, SeedKinds.Attachment, this, ref this._warnedMissingSeed);
+            this._flingRng ??= EntityRngResolver.ResolveEntityScoped(this._bb, SeedKinds.AttachmentFling, this, ref this._warnedMissingSeed);
             degrees += this._flingRng.GetRndInRange(-jitter, jitter);
         }
 
@@ -459,7 +444,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
             ? bodyNode.GlobalPosition
             : this.GlobalPosition;
         var requiredDistance = this.MeasureRequiredSeparation(hostRoot, currentPosition);
-        var currentDistance = new Vector2(currentPosition.X - anchor.X, currentPosition.Z - anchor.Z).Length();
+        var currentDistance = JmoMath.HorizontalDistance(anchor, currentPosition);
         var deficit = Mathf.Max(0f, requiredDistance - currentDistance);
         this._collisionExceptionRequiredDistance = requiredDistance;
         this.BeginCollisionException(hostRoot);
@@ -532,9 +517,8 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
             return;
         }
 
-        var flatDistance = new Vector2(
-            this._body.GlobalPosition.X - this._collisionExceptionHost.GlobalPosition.X,
-            this._body.GlobalPosition.Z - this._collisionExceptionHost.GlobalPosition.Z).Length();
+        var flatDistance = JmoMath.HorizontalDistance(
+            this._body.GlobalPosition, this._collisionExceptionHost.GlobalPosition);
         var expired = GameClock.NowMsec - this._collisionExceptionStartedMsec >= CollisionExceptionBudgetMsec;
         if (flatDistance >= this._collisionExceptionRequiredDistance || expired)
         {
@@ -765,9 +749,10 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         if (this._health == null) { return; }
 
-        // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind.
-        this._health.OnDied -= this.OnOwnDeath;
-        this._health.OnDied += this.OnOwnDeath;
+        // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind; the helper re-arms on reparent.
+        this.BindWhileInTree<IHealth, Action<HealthChangeEventArgs>>(this._health, this.OnOwnDeath,
+            static (health, handler) => health.OnDied += handler,
+            static (health, handler) => health.OnDied -= handler);
     }
 
     public Node GetUnderlyingNode() => this;

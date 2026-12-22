@@ -2,6 +2,7 @@ namespace Jmodot.Core.Identification;
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Godot.Collections;
 using Implementation.AI.Perception.Strategies;
 
@@ -26,7 +27,24 @@ public partial class Category : Resource
     /// </summary>
     [ExportGroup("Identity")]
     [Export]
-    public string CategoryName { get; private set; } = "Unnamed Category";
+    public string CategoryName
+    {
+        get => _categoryName;
+        private set
+        {
+            _categoryName = value;
+            Interlocked.Increment(ref _hierarchyVersion);
+        }
+    }
+
+    private string _categoryName = "Unnamed Category";
+    private static int _hierarchyVersion;
+
+    /// <summary>
+    /// Rises whenever any category's name or parent list is assigned, so a caller that remembers the result of a
+    /// hierarchy walk can tell when to walk again. Editing a parent array in place does not raise it.
+    /// </summary>
+    public static int HierarchyVersion => Volatile.Read(ref _hierarchyVersion);
 
     /// <summary>
     /// Value equality based on CategoryName. Required because Category is used as a Dictionary key
@@ -55,7 +73,17 @@ public partial class Category : Resource
     /// </summary>
     [ExportGroup("Hierarchy")]
     [Export]
-    public Array<Category> ParentCategories { get; private set; } = new();
+    public Array<Category> ParentCategories
+    {
+        get => _parentCategories;
+        private set
+        {
+            _parentCategories = value;
+            Interlocked.Increment(ref _hierarchyVersion);
+        }
+    }
+
+    private Array<Category> _parentCategories = new();
 
     /// <summary>
     ///     Returns true if this category matches <paramref name="target"/> by name,

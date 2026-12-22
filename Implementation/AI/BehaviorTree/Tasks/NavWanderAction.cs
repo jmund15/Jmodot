@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.AI.BehaviorTree.Tasks;
 
-using System;
 using System.Collections.Generic;
 using BB;
 using Core.AI;
@@ -59,7 +58,7 @@ public partial class NavWanderAction : SteeringBehaviorAction
     public override void Init(Node agent, IBlackboard bb)
     {
         base.Init(agent, bb);
-        _rng = EntityRngResolver.Resolve(bb, SeedKinds.ZoneShape, this, ref _warnedNoSeed);
+        _rng = EntityRngResolver.Resolve(bb, SeedKinds.ZoneShape, Agent, this, this, ref _warnedNoSeed);
     }
 
     protected override void OnEnter()
@@ -83,7 +82,6 @@ public partial class NavWanderAction : SteeringBehaviorAction
 
     protected override void OnProcessSteeringPhysics(float delta)
     {
-        if (!CadenceAllowsSteering) { return; }
         if (!_navActive || _navAgent == null) { return; }
 
         if (_pendingFirstTarget)
@@ -140,7 +138,7 @@ public partial class NavWanderAction : SteeringBehaviorAction
         for (int i = 0; i < _maxTargetAttempts; i++)
         {
             Vector3 candidate = _targetZone.SampleRandomInteriorPoint(
-                _zoneCenter, _rng ??= EntityRngResolver.Resolve(BB, SeedKinds.ZoneShape, this, ref _warnedNoSeed));
+                _zoneCenter, _rng ??= EntityRngResolver.Resolve(BB, SeedKinds.ZoneShape, Agent, this, this, ref _warnedNoSeed));
             var response = _navAgent.RequestNewNavPath(candidate, overridePathCalcThresh: 0f);
             if (response == NavReqPathResponse.Success)
             {
@@ -163,18 +161,7 @@ public partial class NavWanderAction : SteeringBehaviorAction
         _navAgent = nav;
     }
 
-    private void TryClearNavPath()
-    {
-        try
-        {
-            _navAgent!.ClearPath();
-        }
-        catch (NullReferenceException)
-        {
-            // ClearPath accesses _ownerAgent which may be null in test contexts
-            // where AINavigator3D._Ready() never ran. Safe to ignore.
-        }
-    }
+    private void TryClearNavPath() => _navAgent!.ClearPath();
 
     #region Test Helpers
 #if TOOLS

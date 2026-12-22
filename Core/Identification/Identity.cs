@@ -26,7 +26,23 @@ public partial class Identity : Resource
     ///     A list of categories this identity belongs to. An "EliteGrunt" identity might belong to
     ///     the "Enemy", "Ranged", and "Armored" categories, enabling complex and flexible querying by other systems.
     /// </summary>
-    [Export] public Array<Category> Categories { get; private set; } = new();
+    [Export]
+    public Array<Category> Categories
+    {
+        get => _categories;
+        private set
+        {
+            _categories = value;
+            _resolvedDecay = null;
+            _decayResolved = false;
+            _reachableNames = null;
+        }
+    }
+
+    private Array<Category> _categories = new();
+    private HashSet<string>? _reachableNames;
+    private int _reachableNamesCount;
+    private int _reachableNamesVersion;
 
     /// <summary>
     /// Builds a synthesized identity from an owner's own name and category fields. This is THE
@@ -52,15 +68,10 @@ public partial class Identity : Resource
     internal void SetIdentityName(string value) => IdentityName = value;
 
     /// <summary>
-    /// Assigns the identity's category array and drops the memoized decay resolution.
+    /// Assigns the identity's category array and drops everything memoized from the old one.
     /// Non-public: synthesis routes through <see cref="From"/>.
     /// </summary>
-    internal void SetCategories(Array<Category> categories)
-    {
-        Categories = categories;
-        _resolvedDecay = null;
-        _decayResolved = false;
-    }
+    internal void SetCategories(Array<Category> categories) => Categories = categories;
 
     /// <summary>
     /// Checks whether this identity belongs to the specified category, hierarchically.
@@ -69,10 +80,25 @@ public partial class Identity : Resource
     /// in category "DirtGround" returns true for a query against "Ground" if DirtGround.ParentCategories
     /// includes Ground (or any ancestor chain that reaches Ground).
     /// </summary>
+    /// <remarks>
+    /// Memoized for the same reason as <see cref="ResolvePerceptionDecay"/>: sensors ask per tracked body per
+    /// tick. Assigning <see cref="Categories"/>, changing its length or reshaping any category's hierarchy drops the memo.
+    /// </remarks>
     public bool HasCategory(Category category)
     {
         if (category == null || Categories == null) { return false; }
-        return Categories.Any(c => c?.IsOrDescendsFrom(category) == true);
+
+        int count = Categories.Count;
+        int version = Category.HierarchyVersion;
+        if (_reachableNames == null || _reachableNamesCount != count || _reachableNamesVersion != version)
+        {
+            var reachable = new HashSet<Category>();
+            foreach (var own in Categories) { own?.CollectSelfAndAncestors(reachable); }
+            _reachableNames = reachable.Select(c => c.CategoryName).ToHashSet();
+            _reachableNamesCount = count;
+            _reachableNamesVersion = version;
+        }
+        return _reachableNames.Contains(category.CategoryName);
     }
 
     /// <summary>

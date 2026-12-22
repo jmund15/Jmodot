@@ -63,6 +63,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     [Export] public AnimationNamingConvention? NamingConvention { get; set; }
 
     private IAnimComponent _targetAnimator = null!;
+    private float _requestedSpeed = 1f;
+    private bool _frozen;
 
     /// <summary>
     /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
@@ -120,10 +122,19 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return;
         }
 
+        _requestedSpeed = _targetAnimator.GetSpeedScale();
+        ApplyEffectiveSpeed();
+
         // Forward events
-        _targetAnimator.AnimStarted += OnTargetAnimStarted;
-        _targetAnimator.AnimFinished += OnTargetAnimFinished;
-        _targetAnimator.AnimStopped += OnTargetAnimStopped;
+        this.BindWhileInTree<IAnimComponent, Action<StringName>>(_targetAnimator, OnTargetAnimStarted,
+            static (animator, handler) => animator.AnimStarted += handler,
+            static (animator, handler) => animator.AnimStarted -= handler);
+        this.BindWhileInTree<IAnimComponent, Action<StringName>>(_targetAnimator, OnTargetAnimFinished,
+            static (animator, handler) => animator.AnimFinished += handler,
+            static (animator, handler) => animator.AnimFinished -= handler);
+        this.BindWhileInTree<IAnimComponent, Action<StringName>>(_targetAnimator, OnTargetAnimStopped,
+            static (animator, handler) => animator.AnimStopped += handler,
+            static (animator, handler) => animator.AnimStopped -= handler);
         SubscribeTargetResolution();
 
         if (RequiresSeededRng())
@@ -156,7 +167,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
                 continue;
             }
 
-            source!.SetRng(EntityRngResolver.Resolve(bb, kind, this, ref _warnedMissingSeed));
+            source!.SetRng(EntityRngResolver.ResolveEntityScoped(bb, kind, this, ref _warnedMissingSeed));
         }
 
         _rngDistributed = true;
@@ -198,50 +209,19 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         throw new InvalidOperationException(message);
     }
 
-    public override void _EnterTree()
-    {
-        base._EnterTree();
-        if (Engine.IsEditorHint()) { return; }
-
-        // Re-subscribe after reparent (e.g., DetachFromParent in spell destroy flow).
-        // _Ready resolves _targetAnimator once; _ExitTree unsubscribes.
-        // On first entry _targetAnimator is null (not yet resolved), so this is a no-op.
-        if (_targetAnimator != null)
-        {
-            _targetAnimator.AnimStarted += OnTargetAnimStarted;
-            _targetAnimator.AnimFinished += OnTargetAnimFinished;
-            _targetAnimator.AnimStopped += OnTargetAnimStopped;
-            SubscribeTargetResolution();
-        }
-    }
-
-    public override void _ExitTree()
-    {
-        base._ExitTree();
-        if (_targetAnimator != null)
-        {
-            _targetAnimator.AnimStarted -= OnTargetAnimStarted;
-            _targetAnimator.AnimFinished -= OnTargetAnimFinished;
-            _targetAnimator.AnimStopped -= OnTargetAnimStopped;
-            if (TargetOwnsResolution(out var source))
-            {
-                source.DirectionalResolutionApplied -= OnTargetResolutionApplied;
-            }
-        }
-    }
-
     // Forwarding is gated on IDirectionalAnimTarget, not on IDirectionalResolutionSource: it must
     // pair with the UpdateAnim branch that DELEGATES resolution. A target that announces its own
     // resolution without owning it (a nested orchestrator — legal, since IAnimationOrchestrator
     // derives IAnimComponent) is still resolved by THIS class, so forwarding as well would fire
     // twice per resolution with two different facings.
-    // Idempotent: -= before += so the _Ready/_EnterTree overlap on first entry can't double-hook.
     private void SubscribeTargetResolution()
     {
         if (!TargetOwnsResolution(out var source)) { return; }
 
-        source.DirectionalResolutionApplied -= OnTargetResolutionApplied;
-        source.DirectionalResolutionApplied += OnTargetResolutionApplied;
+        this.BindWhileInTree<IDirectionalResolutionSource, Action<IAnimComponent, StringName?, DirectionalAnimRequest>>(
+            source, OnTargetResolutionApplied,
+            static (resolver, handler) => resolver.DirectionalResolutionApplied += handler,
+            static (resolver, handler) => resolver.DirectionalResolutionApplied -= handler);
     }
 
     private bool TargetOwnsResolution([NotNullWhen(true)] out IDirectionalResolutionSource? source)
@@ -448,13 +428,33 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// degradation the play path uses (exact directional → nearest directional → bare base name),
     /// not just the exact directional name. A stricter gate here would report "no animation" for a
     /// bare-named clip the play path would happily start, wrongly skipping it (e.g. a spell body's
-    /// "spawn" clip authored without directional variants).
+    /// "spawn" clip authored without directional variants). A base the entity varies through
+    /// <see cref="VariantSources"/> counts when any one of its varied names resolves, since the play
+    /// path would compose that name.
     /// </summary>
     public bool HasAnimationBase(StringName baseName)
     {
+        if (ResolvesClip(baseName)) { return true; }
+
+        var convention = ActiveNamingConvention();
+        foreach (var source in VariantSources)
+        {
+            if (source == null) { continue; }
+
+            foreach (var label in source.PossibleVariants(baseName))
+            {
+                if (ResolvesClip(convention.GetFullAnimationName(baseName, new[] { label }))) { return true; }
+            }
+        }
+
+        return false;
+    }
+
+    private bool ResolvesClip(StringName stem)
+    {
         return DirectionalClipResolver.Resolve(
             HasAnimation,
-            baseName,
+            stem,
             ActiveDirectionLabel(),
             ActiveDirection(),
             DirectionLabels,
@@ -520,8 +520,26 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         return GetAnimationLength(baseName);
     }
     public float GetCurrAnimationPosition() => _targetAnimator.GetCurrAnimationPosition();
-    public float GetSpeedScale() => _targetAnimator.GetSpeedScale();
-    public void SetSpeedScale(float speedScale) => _targetAnimator.SetSpeedScale(speedScale);
+    /// <inheritdoc />
+    public bool IsFrozen => _frozen;
+
+    /// <inheritdoc />
+    public void SetFrozen(bool frozen)
+    {
+        _frozen = frozen;
+        ApplyEffectiveSpeed();
+    }
+    public float GetSpeedScale() => _requestedSpeed;
+    public void SetSpeedScale(float speedScale)
+    {
+        _requestedSpeed = speedScale;
+        ApplyEffectiveSpeed();
+    }
+    private void ApplyEffectiveSpeed()
+    {
+        if (_targetAnimator == null || !GodotObject.IsInstanceValid(_targetAnimator.GetUnderlyingNode())) { return; }
+        _targetAnimator.SetSpeedScale(_frozen ? 0f : _requestedSpeed);
+    }
     public string[] GetAnimationList() => _targetAnimator.GetAnimationList();
 
     public bool IsAnimationLooping(StringName baseName)
@@ -537,7 +555,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     // Substitutes the animator _Ready would have resolved, so a case can drive the orchestrator's
     // own resolution and stem logic against a double without a scene. Compiler-checked, unlike the
     // reflection this replaces: renaming the field breaks the build rather than the run.
-    internal void SetTargetAnimator(IAnimComponent animator) => _targetAnimator = animator;
+    internal void SetTargetAnimator(IAnimComponent animator)
+    {
+        _targetAnimator = animator;
+        _requestedSpeed = animator.GetSpeedScale();
+        ApplyEffectiveSpeed();
+    }
 #endif
     #endregion
 }

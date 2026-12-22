@@ -1,9 +1,12 @@
 namespace Jmodot.Implementation.Shared;
 
 using System.Collections.Generic;
-using System.Reflection;
 using Core.AI.BB;
+using Core.Movement.Quirks;
+using Core.Shared;
 using Core.Shared.Attributes;
+using GodotExceptions;
+using GColl = Godot.Collections;
 
 /// <summary>
 /// Editor-time configuration checks for the dock (<c>_GetConfigurationWarnings</c>), each sharing
@@ -38,7 +41,7 @@ public static class ConfigWarnings
     {
         for (var ancestor = self.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
         {
-            if (ancestor.TryGetFirstChildOfType<T>(out found))
+            if (ancestor.TryGetFirstChildOfType<T>(out found, includeSubChildren: true))
             {
                 return true;
             }
@@ -63,60 +66,165 @@ public static class ConfigWarnings
     public static string[] RequiredExports(GodotObject obj)
     {
         var warnings = new List<string>();
-        foreach (var missing in UnassignedRequiredExports(obj))
+        foreach (var member in RequiredExportMembers.For(obj.GetType()))
         {
-            var warning = $"Required export '{missing.MemberName.Capitalize()}' is unassigned.";
-            warnings.Add(missing.Consequence == null ? warning : $"{warning} {missing.Consequence}");
+            if (member.GetValue(obj) != null) { continue; }
+
+            var warning = $"Required export '{member.Name.Capitalize()}' is unassigned.";
+            warnings.Add(member.Consequence == null ? warning : $"{warning} {member.Consequence}");
         }
 
         return warnings.ToArray();
     }
 
-    internal readonly record struct UnassignedRequiredExport(string MemberName, string? Consequence);
+    /// <summary>
+    /// Renders the configuration faults of an authored movement-quirk slot list in the
+    /// <see cref="ResourceSlotWarnings{T}(string, IList{T})"/> format, labelled "Movement Quirks".
+    /// </summary>
+    public static string[] QuirkSlotWarnings(GColl.Array<MovementQuirk3D>? quirks)
+        => ResourceSlotWarnings("Movement Quirks", quirks);
 
     /// <summary>
-    /// The one reflection walk behind <see cref="RequiredExports"/> and both
-    /// <c>ValidateRequiredExports</c> extensions: properties then fields, most-derived type first,
-    /// reading each level's declared members so private members of base classes are included.
-    /// An override and the member it overrides are one member; a <c>new</c> member and the one it
-    /// hides are two, each checked.
+    /// Renders the configuration faults of one single-slot Resource export through the same
+    /// <c>'{label} '{name}' ({type}): {fault}'</c> format as the list form, without an index.
+    /// <paramref name="required"/> states whether an empty slot is a fault: a required slot reads
+    /// <c>'{label}: empty slot — nothing is assigned here.'</c>, an optional one is a supported mode
+    /// and stays silent.
     /// </summary>
-    internal static IEnumerable<UnassignedRequiredExport> UnassignedRequiredExports(GodotObject obj)
+    public static string[] ResourceSlotWarnings<T>(string slotLabel, T? slot, bool required)
+        where T : Resource
     {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
-                                   | BindingFlags.DeclaredOnly;
-        var engineAssembly = typeof(GodotObject).Assembly;
-        var seenProperties = new HashSet<MethodInfo>();
-
-        for (var type = obj.GetType(); type != null && type.Assembly != engineAssembly; type = type.BaseType)
+        if (slot == null)
         {
-            foreach (var prop in type.GetProperties(flags))
-            {
-                var attribute = prop.GetCustomAttribute<RequiredExportAttribute>(inherit: false);
-                if (attribute == null || !seenProperties.Add(RootDeclaration(prop)) || prop.GetValue(obj) != null)
-                {
-                    continue;
-                }
-
-                yield return new UnassignedRequiredExport(prop.Name, attribute.Consequence);
-            }
+            return required
+                ? new[] { $"{slotLabel}: empty slot — nothing is assigned here." }
+                : System.Array.Empty<string>();
         }
-
-        for (var type = obj.GetType(); type != null && type.Assembly != engineAssembly; type = type.BaseType)
-        {
-            foreach (var field in type.GetFields(flags))
-            {
-                var attribute = field.GetCustomAttribute<RequiredExportAttribute>(inherit: false);
-                if (attribute == null || field.GetValue(obj) != null)
-                {
-                    continue;
-                }
-
-                yield return new UnassignedRequiredExport(field.Name, attribute.Consequence);
-            }
-        }
+        if (slot is not IResourceConfigurationWarnings source) { return System.Array.Empty<string>(); }
+        return RenderSlotWarnings(slotLabel, slot, source.GetResourceConfigurationWarnings());
     }
 
-    private static MethodInfo RootDeclaration(PropertyInfo prop)
-        => (prop.GetMethod ?? prop.SetMethod!).GetBaseDefinition();
+    /// <summary>
+    /// Renders agent-dependency faults (see <see cref="RequireEntitySibling{T}"/>) under the slot
+    /// that holds <paramref name="slot"/>, so the Inspector keeps the whole slot path and no host
+    /// authors the condition's own wording. A null slot or no faults adds nothing.
+    /// </summary>
+    public static string[] ResourceSlotWarnings<T>(string slotLabel, T? slot, string[]? faults)
+        where T : Resource
+    {
+        if (slot == null || faults == null || faults.Length == 0) { return System.Array.Empty<string>(); }
+        return RenderSlotWarnings(slotLabel, slot, faults);
+    }
+
+    /// <summary>
+    /// Renders the entity-dependent faults of one single-slot Resource export in the single-slot
+    /// format. Only a slot implementing <see cref="IAgentConfigurationWarnings"/> contributes; a null
+    /// slot adds nothing.
+    /// </summary>
+    public static string[] AgentSlotWarnings<T>(string slotLabel, T? slot, Node agent) where T : Resource
+        => slot is IAgentConfigurationWarnings source
+            ? ResourceSlotWarnings(slotLabel, slot, source.GetAgentWarnings(agent))
+            : System.Array.Empty<string>();
+
+    /// <summary>
+    /// Every fault of one single-slot Resource export: the empty-slot fault when
+    /// <paramref name="required"/>, then the slot's own configuration faults, then its faults against
+    /// <paramref name="agent"/>. The one Inspector check for a host that holds a target or goal slot.
+    /// </summary>
+    public static string[] SlotWarnings<T>(string slotLabel, T? slot, Node agent, bool required) where T : Resource
+    {
+        var own = ResourceSlotWarnings(slotLabel, slot, required);
+        var agentFaults = AgentSlotWarnings(slotLabel, slot, agent);
+        if (agentFaults.Length == 0) { return own; }
+
+        var warnings = new string[own.Length + agentFaults.Length];
+        own.CopyTo(warnings, 0);
+        agentFaults.CopyTo(warnings, own.Length);
+        return warnings;
+    }
+
+    /// <summary>
+    /// The init-time form of <see cref="SlotWarnings{T}"/> for a required slot: throws the first
+    /// rendered fault, so the throw and the Inspector never disagree.
+    /// </summary>
+    /// <exception cref="NodeConfigurationException">The slot is empty, or faults on its own or against <paramref name="agent"/>.</exception>
+    public static void RequireSlot<T>(string slotLabel, T? slot, Node agent, Node host) where T : Resource
+    {
+        var faults = SlotWarnings(slotLabel, slot, agent, required: true);
+        if (faults.Length > 0) { throw new NodeConfigurationException(faults[0], host); }
+    }
+
+    /// <summary>
+    /// Renders the entity-dependent faults of an authored Resource slot list in the list form of
+    /// <see cref="ResourceSlotWarnings{T}(string, IList{T})"/>, one line per fault. Only slots
+    /// implementing <see cref="IAgentConfigurationWarnings"/> contribute, so a host asks the capability
+    /// and never a concrete type. A null slot is already reported by the list form.
+    /// </summary>
+    public static string[] AgentSlotWarnings<T>(string slotLabel, IList<T>? slots, Node agent) where T : Resource
+    {
+        if (slots == null || slots.Count == 0) { return System.Array.Empty<string>(); }
+
+        var warnings = new List<string>();
+        for (var i = 0; i < slots.Count; i++)
+        {
+            if (slots[i] is not IAgentConfigurationWarnings source) { continue; }
+
+            var slot = slots[i];
+            var type = slot.GetType().Name;
+            var name = string.IsNullOrEmpty(slot.ResourceName) ? type : slot.ResourceName;
+            foreach (var warning in source.GetAgentWarnings(agent))
+            {
+                warnings.Add($"{slotLabel} slot {i} '{name}' ({type}): {warning}");
+            }
+        }
+        return warnings.ToArray();
+    }
+
+    private static string[] RenderSlotWarnings<T>(string slotLabel, T slot, string[] faults)
+        where T : Resource
+    {
+        if (faults.Length == 0) { return System.Array.Empty<string>(); }
+
+        var type = slot.GetType().Name;
+        var name = string.IsNullOrEmpty(slot.ResourceName) ? type : slot.ResourceName;
+        var warnings = new string[faults.Length];
+        for (var i = 0; i < faults.Length; i++)
+        {
+            warnings[i] = $"{slotLabel} '{name}' ({type}): {faults[i]}";
+        }
+        return warnings;
+    }
+
+    /// <summary>
+    /// Renders the configuration faults of an authored Resource slot list: one line per fault,
+    /// each prefixed with <paramref name="slotLabel"/>, the slot index and the resource's name and
+    /// type, so the Inspector shows one bullet per fault instead of a joined blob. A null slot is
+    /// its own warning naming the index and no resource. Only resources implementing
+    /// <see cref="IResourceConfigurationWarnings"/> contribute faults. A legal empty list yields none.
+    /// </summary>
+    public static string[] ResourceSlotWarnings<T>(string slotLabel, IList<T>? slots) where T : Resource
+    {
+        if (slots == null || slots.Count == 0) { return System.Array.Empty<string>(); }
+
+        var warnings = new List<string>();
+        for (var i = 0; i < slots.Count; i++)
+        {
+            var slot = slots[i];
+            if (slot == null)
+            {
+                warnings.Add($"{slotLabel} slot {i}: empty slot — nothing is assigned here.");
+                continue;
+            }
+
+            if (slot is not IResourceConfigurationWarnings source) { continue; }
+
+            var type = slot.GetType().Name;
+            var name = string.IsNullOrEmpty(slot.ResourceName) ? type : slot.ResourceName;
+            foreach (var warning in source.GetResourceConfigurationWarnings())
+            {
+                warnings.Add($"{slotLabel} slot {i} '{name}' ({type}): {warning}");
+            }
+        }
+        return warnings.ToArray();
+    }
 }

@@ -40,11 +40,15 @@ public partial class UtilitySelector : CompositeTask
     #endregion
 
     #region TASK_UPDATES
+    // It re-scores on an interval and can switch away from the running action, so a child that
+    // never finishes starves nobody.
+    public override string? DescribeStarvationBy(BehaviorTask? child) => null;
+
     public override void Init(Node agent, IBlackboard bb)
     {
         base.Init(agent, bb);
 
-        _rng = EntityRngResolver.Resolve(bb, SeedKinds.UtilitySelector, this, ref _warnedNoSeed);
+        _rng = EntityRngResolver.Resolve(bb, SeedKinds.UtilitySelector, Agent, this, this, ref _warnedNoSeed);
 
         // Validate that children are the correct type during initialization.
         foreach (var childTask in ChildTasks)
@@ -155,7 +159,7 @@ public partial class UtilitySelector : CompositeTask
                     bestAction = topTasks.OrderByDescending(t => t.Priority).First();
                     break;
                 case TieBreaker.Random:
-                    bestAction = topTasks[(_rng ??= EntityRngResolver.Resolve(BB, SeedKinds.UtilitySelector, this, ref _warnedNoSeed)).GetRndInt(topTasks.Count)];
+                    bestAction = topTasks[(_rng ??= EntityRngResolver.Resolve(BB, SeedKinds.UtilitySelector, Agent, this, this, ref _warnedNoSeed)).GetRndInt(topTasks.Count)];
                     break;
                 case TieBreaker.FirstInList:
                 default:

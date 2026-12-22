@@ -7,6 +7,7 @@ using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Health;
 using Jmodot.Implementation.AI.BB;
+using Jmodot.Implementation.Combat;
 using Jmodot.Implementation.Shared.GodotExceptions;
 
 /// <summary>
@@ -29,6 +30,14 @@ public partial class HealthFractionCrossedCondition : CombatLogCondition
     [Export(PropertyHint.Range, "0.01,10,0.01")]
     public float WindowSeconds { get; set; } = 0.25f;
 
+    /// <summary>
+    /// Defers the crossing while the victim's own push is pending (held, or queued and not yet applied by its
+    /// movement), so a milestone ordered after the hit-band edges does not pre-empt a hit they are about to route.
+    /// Off fires at the damage itself.
+    /// </summary>
+    [Export]
+    public bool DeferWhilePushPending { get; set; }
+
     public override bool Check(Node agent, IBlackboard bb)
     {
         if (!bb.TryGet(BBDataSig.HealthComponent, out IHealth? health) || health == null)
@@ -49,14 +58,17 @@ public partial class HealthFractionCrossedCondition : CombatLogCondition
         return base.Check(agent, bb);
     }
 
-    protected override bool CheckEvent(CombatLog log)
+    protected override bool CheckEvent(CombatLog log, IBlackboard bb)
     {
-        if (CurrentBlackboard == null
-            || !CurrentBlackboard.TryGet(BBDataSig.HealthComponent, out IHealth? health)
-            || health == null)
+        if (!bb.TryGet(BBDataSig.HealthComponent, out IHealth? health) || health == null)
         {
             throw new ResourceConfigurationException(
                 $"Required blackboard dependency '{BBDataSig.HealthComponent}' was not provided.", this);
+        }
+
+        if (DeferWhilePushPending && KnockbackComponent3D.GetPushEvidence(bb).Pending)
+        {
+            return false;
         }
 
         var current = health.CurrentHealth;

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using System;
 using System.Collections.Generic;
 using Godot;
 using Jmodot.Core.Shared.Attributes;
@@ -74,6 +75,13 @@ public partial class FacingFlipController : Node
     // spawned scene is instantiated at runtime — the same reason HostFacingMirror3D.Sprites is a field.
     [Export] public GCol.Array<Node> Sprites = new();
 
+    /// <summary>
+    /// Base clips that are one-shots by design (a hurt, a land): ending in a held pose is their intent, so
+    /// the runtime non-looping warning skips them. Matched against the resolved clip name. Never loop a
+    /// clip to silence the warning — list it here only when it is meant to end.
+    /// </summary>
+    [Export] public GCol.Array<StringName> OneShotBaseClips = new();
+
     private MirrorFacingConfig? ActiveMirror => this.FacingProfile?.Mirror;
 
     private IDirectionalResolutionSource? _source;
@@ -123,25 +131,18 @@ public partial class FacingFlipController : Node
             }
         }
 
-        // Idempotent, and paired with _ExitTree rather than _Ready: _ExitTree fires on reparent
-        // but _Ready runs once per node lifetime, so a _Ready-bound subscription dies silently
-        // the first time a visual is reparented.
-        _source.DirectionalResolutionApplied -= OnResolutionApplied;
-        _source.DirectionalResolutionApplied += OnResolutionApplied;
+        // Bound here rather than in _Ready: a dormant controller must not subscribe at all, and the
+        // helper re-arms the subscription on every re-entry.
+        this.BindWhileInTree<IDirectionalResolutionSource, Action<IAnimComponent, StringName?, DirectionalAnimRequest>>(
+            _source, OnResolutionApplied,
+            static (resolver, handler) => resolver.DirectionalResolutionApplied += handler,
+            static (resolver, handler) => resolver.DirectionalResolutionApplied -= handler);
     }
 
     public override void _Ready()
     {
         if (Engine.IsEditorHint()) { return; }
         this.ValidateRequiredExports();
-    }
-
-    public override void _ExitTree()
-    {
-        if (_source != null)
-        {
-            _source.DirectionalResolutionApplied -= OnResolutionApplied;
-        }
     }
 
     public override string[] _GetConfigurationWarnings()
@@ -283,6 +284,7 @@ public partial class FacingFlipController : Node
         // so a second offending clip freezes with no trace at all.
         if (_warnedNonLoopingBaseClips.Contains(resolvedName)) { return; }
         if (animator.IsAnimationLooping(resolvedName)) { return; }
+        if (OneShotBaseClips.Contains(resolvedName)) { return; }
 
         _warnedNonLoopingBaseClips.Add(resolvedName);
 
