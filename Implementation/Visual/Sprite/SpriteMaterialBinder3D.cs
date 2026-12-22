@@ -157,6 +157,7 @@ public partial class SpriteMaterialBinder3D : Node
     public override void _Process(double delta)
     {
         if (Engine.IsEditorHint()) { Resync(); }
+        else { SetProcess(false); }
     }
 
     public void Resync()
