@@ -84,7 +84,25 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     /// The first sync (iteration 1) processes uploaded region data but MapGetClosestPoint
     /// returns incorrect results. The second sync makes the data fully queryable.
     /// </summary>
-    public bool IsMapReady() => NavigationServer3D.MapGetIterationId(GetNavigationMap()) >= 2;
+    public bool IsMapReady() => MapIteration >= 2;
+
+    /// <summary>
+    /// Whether <see cref="RequestNewNavPath"/> would accept <paramref name="globalPosition"/>: the same test, with no path
+    /// set and nothing logged. True while the map is not ready, because nothing is refused yet. The answer can change when
+    /// <see cref="MapIteration"/> does.
+    /// </summary>
+    public virtual bool CanPathTo(Vector3 globalPosition)
+        => !IsMapReady() || TryFindNavPoint(globalPosition, out _, out _, out _);
+
+    /// <summary>Counts the synchronizations of this agent's navigation map; a new value means its mesh may have changed.</summary>
+    public virtual uint MapIteration => NavigationServer3D.MapGetIterationId(GetNavigationMap());
+
+    /// <summary>The one reachability test: the mesh point nearest to <paramref name="target"/>, and whether it is near enough.</summary>
+    private bool TryFindNavPoint(Vector3 target, out Vector3 navPoint, out float planarDelta, out float verticalDelta)
+    {
+        navPoint = NavigationServer3D.MapGetClosestPoint(GetNavigationMap(), target);
+        return NavReachability.IsReachable(target, navPoint, out planarDelta, out verticalDelta);
+    }
 
     /// <summary>
     /// Sets the target position for the navigation agent. This is the primary method
@@ -100,18 +118,12 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
             return NavReqPathResponse.TooCloseToPrevTarget;
         }
 
-        // Check if the target point is on a valid navigation mesh.
-        // Using GetNavigationMap() is more direct than iterating all maps.
-        Rid map = GetNavigationMap();
-
-        if (NavigationServer3D.MapGetIterationId(map) < 2)
+        if (!IsMapReady())
         {
             return NavReqPathResponse.MapNotReady;
         }
 
-        Vector3 closestPointOnNavmesh = NavigationServer3D.MapGetClosestPoint(map, globalPosition);
-
-        if (NavReachability.IsReachable(globalPosition, closestPointOnNavmesh, out float planarDelta, out float verticalDelta))
+        if (TryFindNavPoint(globalPosition, out Vector3 closestPointOnNavmesh, out float planarDelta, out float verticalDelta))
         {
             // Snap to the nav mesh surface for accurate path calculation and target-reached detection.
             TargetPosition = closestPointOnNavmesh;
