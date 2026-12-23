@@ -5,6 +5,7 @@ using Jmodot.Core.Health;
 using Jmodot.Core.Identification;
 using Jmodot.Core.Movement;
 using Jmodot.Core.Shared;
+using Jmodot.Implementation.Shared;
 using Jmodot.Implementation.Physics.Collision;
 
 /// <summary>
@@ -26,6 +27,12 @@ public interface ICollisionHost : ICollisionResponseHost
     /// The physics driver used to read pre-move velocity and write post-collision velocity.
     /// </summary>
     ICharacterController3D Controller { get; }
+
+    /// <summary>
+    /// The stream this body's random bounce deviation draws from. A host with a seed returns the same
+    /// instance on every call, so successive bounces advance it; the default is unseeded.
+    /// </summary>
+    JmoRng BounceRng => JmoRng.UnseededByDesign();
 
     Vector3 ICollisionResponseHost.CollisionImpactVelocity => Controller.PreMoveVelocity;
 
