@@ -44,20 +44,15 @@ public class CharacterBodyController3D : ICharacterController3D
         this._body.Velocity += additiveVelocity;
     }
 
+    public void Move() => Move(Vector3.Zero);
+
     public void Move(Vector3 current)
     {
-        var handed = _body.Velocity + current;
-        _body.Velocity = handed;
-        Move();
         PreMoveCurrent = current;
-        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, handed, current);
-    }
-
-    public void Move()
-    {
-        PreMoveCurrent = Vector3.Zero;
-        PreMoveVelocity = _body.Velocity;
+        PreMoveVelocity = _body.Velocity + current;
+        _body.Velocity = PreMoveVelocity;
         _body.MoveAndSlide();
+        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, PreMoveVelocity, current);
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;
