@@ -31,6 +31,7 @@ public partial class SpriteMaterialBinder3D : Node
     public IReadOnlyCollection<SpriteBase3D> Bound => _bound;
 
     public const string BoundMeta = "jmodot_sprite_material_binder";
+    private static readonly StringName BoundMetaName = BoundMeta;
     public const string TextureFilterMacro = "SPRITE_TEXTURE_FILTER";
 
     public static class Uniform
@@ -185,7 +186,7 @@ public partial class SpriteMaterialBinder3D : Node
     }
 
     public static bool IsBoundMaterial(Material? material)
-        => material != null && material.HasMeta(BoundMeta);
+        => material != null && material.HasMeta(BoundMetaName);
 
     /// <summary>Returns the nearest binder covering a node, stopping at the given root.</summary>
     public static SpriteMaterialBinder3D? FindCovering(Node node, Node stopAt)
@@ -353,7 +354,7 @@ public partial class SpriteMaterialBinder3D : Node
             VariantShaders[key] = shader;
         }
         var material = new ShaderMaterial { Shader = shader, RenderPriority = variant.RenderPriority };
-        material.SetMeta(BoundMeta, true);
+        material.SetMeta(BoundMetaName, true);
         var (sampled, rect, _) = SpriteFrameRect.Of(sprite);
         material.SetShaderParameter(Uniform.Texture, sampled);
         material.SetShaderParameter(Uniform.FrameRect, rect);
