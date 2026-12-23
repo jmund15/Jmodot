@@ -579,7 +579,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     {
         if (this._exitHooks.ContainsKey(segment)) { return; }
 
-        this._exitHooks[segment] = segment.OnRemovedFromTree(() => this.OnSegmentRemoved(segment));
+        this._exitHooks[segment] = segment.OnRemovedFromTree(() => this.ReleaseRemovedUnit(segment));
     }
 
     private void UnhookSegment(BodySegment3D segment)
@@ -832,7 +832,11 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         return 0;
     }
 
-    private void OnSegmentRemoved(BodySegment3D segment)
+    /// <summary>
+    /// Takes a unit that left the world without dying off the roster, and queues the split its loss causes. A unit
+    /// being deleted must call this before its deletion completes; a unit this chain no longer lists is ignored.
+    /// </summary>
+    internal void ReleaseRemovedUnit(BodySegment3D segment)
     {
         this.RecordLoss(segment, out _);
         this.DropSegment(segment);
