@@ -323,6 +323,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     /// <summary>
     /// Another prompt on the same host that this one stands outside of: each stack starts past what that prompt draws on
     /// its side, so the two never overlap, and moves with it as its elements change. Null starts both stacks at the art.
+    /// Ignored, with a configuration warning, on every prompt of a loop: one whose chain of Outside leads back to it.
     /// </summary>
     [Export]
     public WorldUiPrompt? Outside
@@ -340,6 +341,34 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
 
     /// <summary>Raised when the room this prompt takes beside the art may have changed.</summary>
     private event Action RoomChanged = delegate { };
+    private bool _announcingRoom;
+
+    /// <summary>Scratch for <see cref="OutsideLeadsBack"/>, kept so a layout during a fade allocates nothing.</summary>
+    private static readonly HashSet<WorldUiPrompt> Walked = new();
+
+    // Prompts in a loop follow each other's changes, so the second visit of one announcement stops here.
+    private void AnnounceRoomChange()
+    {
+        if (_announcingRoom) { return; }
+
+        _announcingRoom = true;
+        try { RoomChanged(); }
+        finally { _announcingRoom = false; }
+    }
+
+    /// <summary>Whether following <see cref="Outside"/> from this prompt returns to it.</summary>
+    private bool OutsideLeadsBack()
+    {
+        Walked.Clear();
+        bool back = false;
+        for (WorldUiPrompt? next = _outside; !back && next != null && IsInstanceValid(next) && Walked.Add(next); next = next._outside)
+        {
+            back = next == this;
+        }
+
+        Walked.Clear();
+        return back;
+    }
 
     /// <summary>
     /// Re-reads the host's art bounds and lays out on the next frame. Call it when the host's art changes by a
@@ -457,7 +486,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         }
 
         SetProcess(visible);
-        RoomChanged();
+        AnnounceRoomChange();
     }
 
     private void FollowInnerPrompt()
@@ -483,7 +512,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     }
 
     private float InnerRoom(bool above)
-        => _outside != null && _outside != this && IsInstanceValid(_outside) ? _outside.RoomTaken(above) : 0f;
+        => _outside != null && IsInstanceValid(_outside) && !OutsideLeadsBack() ? _outside.RoomTaken(above) : 0f;
 
     /// <summary>
     /// Subscribes to exactly the elements the prompt places now. Runs when a stack is assigned, when this
@@ -537,7 +566,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     private void OnElementLayoutChanged()
     {
         _layoutPending = true;
-        RoomChanged();
+        AnnounceRoomChange();
     }
 
     /// <summary>
@@ -548,7 +577,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         ApplyStyleToElements();
         AdoptTransition();
         _layoutPending = true;
-        RoomChanged();
+        AnnounceRoomChange();
         UpdateConfigurationWarnings();
     }
 
@@ -785,9 +814,12 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
             }
         }
 
-        if (_outside == this)
+        if (OutsideLeadsBack())
         {
-            faults.Add("Outside names this prompt itself, so it is ignored. Point it at the other prompt on this host.");
+            faults.Add(_outside == this
+                ? "Outside names this prompt itself, so it is ignored. Point it at the other prompt on this host."
+                : $"Outside names '{_outside!.Name}', whose own Outside leads back here, so every prompt in that loop ignores "
+                    + "its Outside and they draw over each other. Clear it on the one that sits nearest the art.");
         }
 
         if (_gatesClosedAtStart.Any(gate => gate == null || gate.IsEmpty))
