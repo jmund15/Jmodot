@@ -30,7 +30,8 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
         var controller = host.Controller;
 
         var normal = contact.Normal;
-        var incomingVelocity = controller.PreMoveVelocity;
+        var current = controller.PreMoveCurrent;
+        var incomingVelocity = CarryingCurrent.Strike(controller.PreMoveVelocity - current, current, normal);
 
         var selfImpactable = ImpactPhysics.FindImpactable(host.GetUnderlyingNode());
         var targetImpactable = ImpactPhysics.FindImpactable(contact.Collider);
@@ -69,7 +70,7 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
             finalVelocity = ApplyRandomnessCone(finalVelocity, normal, host.BounceRng);
         }
 
-        controller.SetVelocity(finalVelocity);
+        controller.SetVelocity(CarryingCurrent.Rebound(finalVelocity, current, normal));
         return PhysicsApplyResult.Applied;
     }
 

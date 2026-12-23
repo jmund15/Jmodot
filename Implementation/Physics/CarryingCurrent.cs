@@ -93,6 +93,26 @@ public static class CarryingCurrent
         return own;
     }
 
+    /// <summary>
+    /// The velocity a body struck a surface with: its own, and of the current only the speed square to the surface.
+    /// What the current carried along the surface struck nothing.
+    /// </summary>
+    /// <param name="own">The body's own velocity as it entered the step.</param>
+    /// <param name="current">The current added for the step.</param>
+    /// <param name="normal">The surface's unit normal, pointing out of it.</param>
+    public static Vector3 Strike(Vector3 own, Vector3 current, Vector3 normal)
+        => own + (normal * current.Dot(normal));
+
+    /// <summary>
+    /// What a body keeps of a <paramref name="rebound"/>: one the current outruns never leaves the surface, so the
+    /// body keeps only its speed along it.
+    /// </summary>
+    public static Vector3 Rebound(Vector3 rebound, Vector3 current, Vector3 normal)
+    {
+        float away = rebound.Dot(normal);
+        return away > 0f && away + current.Dot(normal) <= 0f ? rebound - (normal * away) : rebound;
+    }
+
     /// <summary>What a body owns after a surface answered the step: its own velocity less its own push into the surface.</summary>
     private static Vector3 WithoutPush(Vector3 own, Vector3 handed, Vector3 normal)
         => handed.Dot(normal) < 0f ? own - (normal * Mathf.Min(own.Dot(normal), 0f)) : own;

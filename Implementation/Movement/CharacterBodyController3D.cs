@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement;
 
 using System;
 using Core.Movement;
+using Physics;
 
 /// <summary>
 ///     An adapter that implements the ICharacterController3D interface
@@ -30,6 +31,7 @@ public class CharacterBodyController3D : ICharacterController3D
     public Vector3 GetWallNormal() => this._body.GetWallNormal();
 
     public Vector3 PreMoveVelocity { get; private set; }
+    public Vector3 PreMoveCurrent { get; private set; }
     public Vector3 LastNonZeroVelocity { get; private set; }
 
     public void SetVelocity(Vector3 newVelocity)
@@ -42,8 +44,18 @@ public class CharacterBodyController3D : ICharacterController3D
         this._body.Velocity += additiveVelocity;
     }
 
+    public void Move(Vector3 current)
+    {
+        var handed = _body.Velocity + current;
+        _body.Velocity = handed;
+        Move();
+        PreMoveCurrent = current;
+        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, handed, current);
+    }
+
     public void Move()
     {
+        PreMoveCurrent = Vector3.Zero;
         PreMoveVelocity = _body.Velocity;
         _body.MoveAndSlide();
         if (_body.Velocity.LengthSquared() > 1e-6f)
