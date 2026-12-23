@@ -637,12 +637,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         if (this.Host == null) { return false; }
         if (!GodotObject.IsInstanceValid(this._hostNode)) { return false; }
 
-        // Ancestor walk, not a single node: QueueFree stamps the flag on the node it was called on
-        // only, so a host component whose ENTITY is being freed reports false for its own queued state.
-        for (Node? ancestor = this._hostNode; ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.IsQueuedForDeletion()) { return false; }
-        }
+        if (this._hostNode!.IsQueuedWithAncestors()) { return false; }
 
         // Indexed, not foreach: Attachments is an IReadOnlyList, so foreach boxes an enumerator
         // onto the heap — this runs every physics frame, and AssignedPose runs several times more.
