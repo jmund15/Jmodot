@@ -14,6 +14,7 @@ using Jmodot.Implementation.Shared;
 /// <see cref="AtomicFileHelper"/>. The same Windows-atomicity caveat applies. A corrupted
 /// file is renamed to <c>&lt;path&gt;.corrupt.&lt;unix_ts&gt;</c> on <see cref="LoadOrCreate"/>
 /// so it can be inspected later, and a fresh empty <see cref="ConfigFile"/> is returned.
+/// <see cref="LoadOrCreate"/> first finishes a write that was interrupted after the delete.
 /// </remarks>
 public static class AtomicConfigFile
 {
@@ -22,6 +23,11 @@ public static class AtomicConfigFile
     public static ConfigFile LoadOrCreate(string userPath)
     {
         var cfg = new ConfigFile();
+
+        if (AtomicFileHelper.RecoverTemp(userPath) is { } recoveryErr)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: recovering an interrupted write of '{userPath}': {recoveryErr}");
+        }
 
         if (!FileAccess.FileExists(userPath))
         {
@@ -78,8 +84,7 @@ public static class AtomicConfigFile
         var renameErr = AtomicFileHelper.RenameWithRetry(tmpPath, userPath);
         if (renameErr != Error.Ok)
         {
-            // Preserve tmp: destination already deleted. No LoadOrCreate recovery path exists today
-            // (follow-up in worklog), so the tmp is the only manual-recovery breadcrumb.
+            // Preserve tmp: the destination is already deleted, and LoadOrCreate recovers from the tmp.
             JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: rename '{tmpPath}' -> '{userPath}' failed after {AtomicFileHelper.RenameRetryCount} retries: {renameErr}; tmp preserved at '{tmpPath}'");
             return renameErr;
         }
