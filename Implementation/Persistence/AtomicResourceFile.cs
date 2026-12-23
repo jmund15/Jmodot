@@ -15,7 +15,8 @@ using Jmodot.Implementation.Shared;
 /// <c>DirAccess.RenameAbsolute</c> wraps <c>MoveFileEx</c> without <c>MOVEFILE_REPLACE_EXISTING</c>
 /// — a crash between the delete and rename leaves the previous file deleted and the new content
 /// at <c>&lt;path&gt;.tmp</c>. <see cref="ReadIfExists{T}"/> recovers that interrupted state
-/// on the next load.
+/// on the next load. A write that keeps a backup renames the previous file to
+/// <see cref="AtomicFileHelper.MakeBackupPath"/> in place of the delete.
 /// </para>
 /// <para>
 /// Low-level path / rename / cleanup primitives live in <see cref="AtomicFileHelper"/>
@@ -29,7 +30,11 @@ public static class AtomicResourceFile
 {
     private const string LogTag = "AtomicResourceFile";
 
-    public static Error WriteAtomic<T>(T resource, string userPath) where T : Resource
+    /// <summary>
+    /// Writes <paramref name="resource"/> through a temp copy. With <paramref name="keepBackup"/> the previous file
+    /// replaces the backup unread, so the caller first moves aside a file that must not become one.
+    /// </summary>
+    public static Error WriteAtomic<T>(T resource, string userPath, bool keepBackup = false) where T : Resource
     {
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
@@ -43,19 +48,19 @@ public static class AtomicResourceFile
 
         if (FileAccess.FileExists(userPath))
         {
-            var delErr = DirAccess.RemoveAbsolute(userPath);
-            if (delErr != Error.Ok)
+            var clearErr = keepBackup ? MoveToBackup(userPath) : RemoveIfPresent(userPath);
+            if (clearErr != Error.Ok)
             {
                 AtomicFileHelper.CleanupTemp(tmpPath);
-                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: failed to delete destination '{userPath}': {delErr} (tmp cleaned)");
-                return delErr;
+                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: failed to clear destination '{userPath}': {clearErr} (tmp cleaned)");
+                return clearErr;
             }
         }
 
         var renameErr = AtomicFileHelper.RenameWithRetry(tmpPath, userPath);
         if (renameErr != Error.Ok)
         {
-            // Preserve tmp: destination is already deleted, so the tmp is the only durable
+            // Preserve tmp: the destination is already gone, so the tmp is the only durable
             // copy of the new content. ReadIfExists's recovery branch promotes it on next load.
             JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: rename '{tmpPath}' -> '{userPath}' failed after {AtomicFileHelper.RenameRetryCount} retries: {renameErr}; tmp preserved for ReadIfExists recovery");
             return renameErr;
@@ -81,21 +86,21 @@ public static class AtomicResourceFile
         string userPath,
         ResourceLoader.CacheMode cache = ResourceLoader.CacheMode.Ignore) where T : Resource
     {
-        if (!FileAccess.FileExists(userPath))
+        var recovery = AtomicFileHelper.RecoverTemp(userPath);
+        if (recovery is { } recoveryErr)
         {
-            var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
-            if (!FileAccess.FileExists(tmpPath))
+            if (recoveryErr != Error.Ok)
             {
+                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: recovery rename to '{userPath}' failed: {recoveryErr}; tmp left in place");
                 return null;
             }
 
-            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: recovering interrupted write — completing rename '{tmpPath}' -> '{userPath}'");
-            var renameErr = AtomicFileHelper.RenameWithRetry(tmpPath, userPath);
-            if (renameErr != Error.Ok)
-            {
-                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: recovery rename failed: {renameErr}; tmp left in place");
-                return null;
-            }
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: recovered an interrupted write of '{userPath}'");
+        }
+
+        if (!FileAccess.FileExists(userPath))
+        {
+            return null;
         }
 
         var loaded = ResourceLoader.Load(userPath, string.Empty, cache);
@@ -110,14 +115,19 @@ public static class AtomicResourceFile
     }
 
     /// <summary>
-    /// Removes the file and any temp copy of it, so a deleted artifact cannot be recovered by the next
-    /// <see cref="ReadIfExists{T}"/>. Returns the first error; <see cref="Error.Ok"/> when nothing exists.
+    /// Removes the file, its temp copy and its backup, so a deleted artifact cannot come back on the next load.
+    /// Files set aside stay. Returns the first error; <see cref="Error.Ok"/> when nothing exists.
     /// </summary>
     public static Error DeleteIfExists(string userPath)
     {
-        // Temp copy first: a crash between the two removals must not leave only the copy that gets promoted.
-        var tmpErr = RemoveIfPresent(AtomicFileHelper.MakeTempPath(userPath));
-        return tmpErr != Error.Ok ? tmpErr : RemoveIfPresent(userPath);
+        // The file goes last: a crash between removals must not leave only a copy that a load would promote.
+        var err = RemoveIfPresent(AtomicFileHelper.MakeTempPath(userPath));
+        if (err == Error.Ok)
+        {
+            err = RemoveIfPresent(AtomicFileHelper.MakeBackupPath(userPath));
+        }
+
+        return err != Error.Ok ? err : RemoveIfPresent(userPath);
     }
 
     /// <summary>
@@ -149,6 +159,13 @@ public static class AtomicResourceFile
         }
 
         return err;
+    }
+
+    private static Error MoveToBackup(string userPath)
+    {
+        var backupPath = AtomicFileHelper.MakeBackupPath(userPath);
+        var err = RemoveIfPresent(backupPath);
+        return err != Error.Ok ? err : AtomicFileHelper.RenameWithRetry(userPath, backupPath);
     }
 
     private static Error RemoveIfPresent(string path)

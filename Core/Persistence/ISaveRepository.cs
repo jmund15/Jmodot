@@ -16,6 +16,10 @@ using Godot;
 /// when <see cref="HasSavedData"/> is <c>false</c> is up to the implementation.
 /// </para>
 /// <para>
+/// A stored file the build cannot use is not an error to the caller: <see cref="Load"/> returns an
+/// earlier copy or the default. It may move files on disk to do so.
+/// </para>
+/// <para>
 /// <see cref="DataChanged"/> fires after a successful <see cref="Save"/> with the saved data,
 /// to let UI / autoload consumers refresh without re-reading from disk.
 /// </para>
@@ -23,10 +27,10 @@ using Godot;
 /// <typeparam name="T">The persisted payload type. Reference type only.</typeparam>
 public interface ISaveRepository<T> where T : class
 {
-    /// <summary>True when a persisted artifact exists on disk.</summary>
+    /// <summary>True when a copy of the artifact exists on disk for <see cref="Load"/> to read.</summary>
     bool HasSavedData { get; }
 
-    /// <summary>Returns the persisted payload, or a fresh default when <see cref="HasSavedData"/> is false.</summary>
+    /// <summary>Returns the persisted payload, or a fresh default when no stored copy is usable.</summary>
     T Load();
 
     /// <summary>
@@ -36,7 +40,7 @@ public interface ISaveRepository<T> where T : class
     /// </summary>
     Error Save(T data);
 
-    /// <summary>Removes the persisted artifact. No-op when none exists.</summary>
+    /// <summary>Removes every copy a later <see cref="Load"/> could read. No-op when none exists.</summary>
     void Delete();
 
     /// <summary>

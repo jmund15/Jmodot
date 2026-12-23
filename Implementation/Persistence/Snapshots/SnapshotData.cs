@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Persistence.Snapshots;
 
 using Godot;
+using Jmodot.Core.Persistence;
 
 /// <summary>
 /// The persisted payload of one capture point: a schema version, the capture point's id and an ordered list of
@@ -8,7 +9,7 @@ using Godot;
 /// inline <c>Dictionary&lt;K, Resource&gt;</c> values.
 /// </summary>
 [GlobalClass, Tool]
-public partial class SnapshotData : Resource
+public partial class SnapshotData : Resource, ISchemaVersioned
 {
     /// <summary>Drives forward migration in the owning repository; the game bumps it when any slice changes shape.</summary>
     [Export] public int SchemaVersion { get; set; } = 1;

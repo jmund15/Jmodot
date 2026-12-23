@@ -33,6 +33,42 @@ public static class AtomicFileHelper
     public static string MakeQuarantinePath(string userPath) => InsertBeforeExtension(userPath, ".corrupt");
 
     /// <summary>
+    /// Compose the path of the previous version a durable save keeps, by inserting <c>.bak</c> the way
+    /// <see cref="MakeTempPath"/> inserts <c>.tmp</c>.
+    /// </summary>
+    public static string MakeBackupPath(string userPath) => InsertBeforeExtension(userPath, ".bak");
+
+    /// <summary>
+    /// The first unused path for setting <paramref name="userPath"/> aside under <paramref name="marker"/>:
+    /// the marker itself, then the marker numbered from 2.
+    /// </summary>
+    public static string MakeSetAsidePath(string userPath, string marker)
+    {
+        var candidate = InsertBeforeExtension(userPath, marker);
+        for (var n = 2; FileAccess.FileExists(candidate); n++)
+        {
+            candidate = InsertBeforeExtension(userPath, $"{marker}.{n}");
+        }
+
+        return candidate;
+    }
+
+    /// <summary>
+    /// Finishes an interrupted write: when <paramref name="userPath"/> is missing and its temp copy exists, renames
+    /// the copy into place and returns the result. Null when there is nothing to recover.
+    /// </summary>
+    public static Error? RecoverTemp(string userPath)
+    {
+        if (FileAccess.FileExists(userPath))
+        {
+            return null;
+        }
+
+        var tmpPath = MakeTempPath(userPath);
+        return FileAccess.FileExists(tmpPath) ? RenameWithRetry(tmpPath, userPath) : null;
+    }
+
+    /// <summary>
     /// Rename <paramref name="from"/> to <paramref name="to"/> with bounded retries
     /// (<see cref="RenameRetryCount"/> attempts spaced by <see cref="RenameRetryDelayMs"/>).
     /// Returns the last observed <see cref="Error"/> on exhaustion. Caller is responsible
