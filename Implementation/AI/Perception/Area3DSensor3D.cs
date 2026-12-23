@@ -122,6 +122,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 #endif
     private CollisionShape3D? _cachedCollisionShape;
     private IStatProvider? _statProvider;
+    // Null until first read; 0 on a sensor with no sphere.
+    private float? _sightRadius;
     private bool _resyncPending;
     /// <summary>Every overlapping body, regardless of detection mode. Distinct from _trackedBodies,
     /// which stays empty unless ContinuousTracking or RequireLineOfSight is on — diffing a resize
@@ -141,6 +143,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     /// </summary>
     public bool Initialize(IBlackboard bb)
     {
+        bb.TryGet(BBDataSig.Stats, out _statProvider);
+
         if (_rangeDefinition == null)
         {
             IsInitialized = true;
@@ -156,8 +160,6 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             // for all of them.
             shapeNode.Shape = (Shape3D)sphere.Duplicate(true);
         }
-
-        bb.TryGet(BBDataSig.Stats, out _statProvider);
 
         IsInitialized = true;
         Initialized();
@@ -225,6 +227,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         if (Mathf.IsEqualApprox(sphere.Radius, range)) { return false; }
 
         sphere.Radius = range;
+        _sightRadius = range;
         // Deferred to a physics frame, not CallDeferred: the physics server only reflects the
         // resized shape after it ticks, so an idle-frame resync reads stale overlaps.
         _resyncPending = true;
@@ -365,7 +368,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             return;
         }
 
-        if (checkNow ? HasLineOfSight(body) : _visibleBodies.Contains(body))
+        if (checkNow ? CanSee(body) : _visibleBodies.Contains(body))
         {
             _visibleBodies.Add(body);
             EmitPercept(body, identifiable, 1.0f);
@@ -375,6 +378,26 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
             EmitPercept(body, identifiable, 0.0f);
         }
     }
+
+    // Reach before the ray: a body out of reach costs no physics query.
+    private bool CanSee(Node3D body) => IsWithinReach(body) && HasLineOfSight(body);
+
+    private bool IsWithinReach(Node3D body)
+    {
+        if (PerceptionDefaults.SightReach3D is not { } reach) { return true; }
+        float range = SightRadius();
+        if (!(range > 0f)) { return true; }
+        float fraction = reach(new SightCheck3D(this, body, _statProvider, range));
+        // At full sight the sphere overlap alone decides, so a body whose collider reaches in is still seen.
+        if (!(fraction < 1f)) { return true; }
+        float limit = range * Mathf.Max(fraction, 0f);
+        var offset = body.GlobalPosition - GlobalPosition;
+        offset.Y = 0f;
+        return offset.LengthSquared() <= limit * limit;
+    }
+
+    private float SightRadius() =>
+        _sightRadius ??= ResolveCollisionShape()?.Shape is SphereShape3D sphere ? sphere.Radius : 0f;
 
     private IIdentifiable? ResolveTrackedIdentity(Node3D body)
     {
