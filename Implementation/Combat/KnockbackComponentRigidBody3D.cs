@@ -1,7 +1,5 @@
 using Godot;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
@@ -32,7 +30,7 @@ namespace Jmodot.Implementation.Combat;
 /// - BBDataSig.Stats (IStatProvider) — feeds <see cref="AttributeFloatDefinition"/> resolution
 ///   for <see cref="Stability"/>. ConstantFloatDefinition users sidestep this.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackboardProvider, IKnockbackReceiver3D
 {
 	#region IBlackboardProvider Implementation
@@ -206,16 +204,7 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 	#region CONFIGURATION_WARNINGS
 
 	public override string[] _GetConfigurationWarnings()
-	{
-		var warnings = new List<string>();
-
-		if (TargetRigidBody == null)
-		{
-			warnings.Add("'TargetRigidBody' must be assigned for knockback to work.");
-		}
-
-		return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
-	}
+		=> [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
 
 	#endregion
 

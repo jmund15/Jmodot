@@ -1,7 +1,5 @@
 using Godot;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Actors;
@@ -134,16 +132,6 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
     }
 
     public Node GetUnderlyingNode() => this;
-
-    #endregion
-
-    #region CONFIGURATION_WARNINGS
-
-    public override string[] _GetConfigurationWarnings()
-    {
-        var warnings = new List<string>();
-        return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
-    }
 
     #endregion
 }
