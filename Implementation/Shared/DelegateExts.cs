@@ -3,8 +3,8 @@ namespace Jmodot.Implementation.Shared;
 using System;
 
 /// <summary>
-/// Invokes an event's subscribers one at a time. A subscriber that throws is reported through
-/// <paramref name="onFault"/> and the rest still run.
+/// Invokes an event's subscribers one at a time. A subscriber that throws is reported to the caller's
+/// fault handler and the rest still run.
 /// </summary>
 public static class DelegateExts
 {

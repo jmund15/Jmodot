@@ -74,17 +74,12 @@ public partial class SoundEffectComponent : Node, IComponent
 
     public void OnPostInitialize() => Subscribe();
 
-    public override void _ExitTree()
+    // Released on deletion, never on tree exit: a move exits the tree too.
+    public override void _Notification(int what)
     {
-        base._ExitTree();
+        if (what != NotificationPredelete) { return; }
         UnsubscribeOrchestrator();
         UnsubscribeHealth();
-        if (_cadenceTimer != null)
-        {
-            _cadenceTimer.Stop();
-            _cadenceTimer.QueueFree();
-            _cadenceTimer = null;
-        }
     }
 
     public Node GetUnderlyingNode() => this;

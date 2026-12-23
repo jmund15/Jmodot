@@ -148,10 +148,11 @@ public partial class ForceImpactDamageApplier : Node, IComponent
 
     public Node GetUnderlyingNode() => this;
 
-    public override void _ExitTree()
+    // Released on deletion, never on tree exit: a move exits the tree too.
+    public override void _Notification(int what)
     {
+        if (what != NotificationPredelete) { return; }
         Teardown();
-        base._ExitTree();
     }
 
     private void Teardown()
@@ -277,6 +278,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
             warnings.Add(missingDetector);
         }
 
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }
 
