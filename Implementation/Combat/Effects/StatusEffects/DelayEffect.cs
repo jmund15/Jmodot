@@ -22,7 +22,9 @@ public class DelayEffect : ISpreadAwareCombatEffect
     public ICombatEffect DelayedEffect { get; private init; }
     public PackedScene? PersistentVisuals { get; private init; }
     public IEnumerable<CombatTag> Tags { get; private init; }
-    public VisualEffect? Visual { get; private init; }
+    public VisualEffect? StatusVisual { get; private init; }
+
+    VisualEffect? ICombatEffect.Visual => null;
 
     public Core.Combat.Status.StatusSpreadConfig? SpreadConfig { get; set; }
     public int SpreadGeneration { get; set; } = 0;
@@ -41,7 +43,7 @@ public class DelayEffect : ISpreadAwareCombatEffect
         DelayedEffect = delayedEffect;
         PersistentVisuals = persistentVisuals;
         Tags = tags;
-        Visual = visual;
+        StatusVisual = visual;
     }
 
     /// <summary>
@@ -72,7 +74,7 @@ public class DelayEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Delay, DelayedEffect, PersistentVisuals, Tags, Visual);
+        runner.Setup(Delay, DelayedEffect, PersistentVisuals, Tags, StatusVisual);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);

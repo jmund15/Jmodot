@@ -22,5 +22,11 @@ public enum CategoryInteractionEffect
     Transform = 4,
 
     /// <summary>Increase existing effect's intensity/duration by Magnitude.</summary>
-    Amplify = 5
+    Amplify = 5,
+
+    /// <summary>
+    /// A status of IncomingCategory is held for as long as a status of ExistingCategory is active,
+    /// whichever arrived first. Only a holdable status can be held, which today is a ticking one.
+    /// </summary>
+    HoldWhileActive = 6
 }
