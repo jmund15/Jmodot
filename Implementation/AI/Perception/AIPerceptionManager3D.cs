@@ -71,15 +71,10 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
                 if (node is Node sensorNode)
                 {
-                    var capturedSensor = sensor;
-                    var capturedNode = sensorNode;
-                    sensorNode.TreeExiting += () =>
+                    sensorNode.OnRemovedFromTree(() =>
                     {
-                        if (IsInstanceValid(capturedNode))
-                        {
-                            this.HandleSensorRemoved(capturedSensor);
-                        }
-                    };
+                        if (IsInstanceValid(this)) { this.HandleSensorRemoved(sensor); }
+                    });
                 }
             }
         }
