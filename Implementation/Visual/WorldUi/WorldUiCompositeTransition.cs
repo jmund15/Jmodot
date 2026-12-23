@@ -18,7 +18,10 @@ public partial class WorldUiCompositeTransition : WorldUiTransition
 
     public override float EffectiveDuration => Present().Select(child => child.EffectiveDuration).DefaultIfEmpty(0f).Max();
 
-    public override IEnumerable<string> Faults() => Present().SelectMany(child => child.Faults());
+    public override IEnumerable<string> Faults()
+        => Present().Any()
+            ? Present().SelectMany(child => child.Faults())
+            : new[] { $"{GetType().Name} has no Children, so it snaps instead of animating." };
 
     public override void AddShowTweeners(Tween tween, WorldUiPrompt prompt)
     {
