@@ -18,6 +18,14 @@ public interface IInteractable3D
     bool CanInteract(Node3D interactor);
 
     /// <summary>
+    /// Whether a press by <paramref name="interactor"/> would do nothing right now. Unlike an ineligible target
+    /// (<see cref="CanInteract"/>), one that refuses can still be targeted, so its feedback can say why; it only gives way:
+    /// the dispatcher prefers any target that would act, and leaves the press to whatever else listens for it. Answer
+    /// with the same test <see cref="Interact"/> makes.
+    /// </summary>
+    bool RefusesPress(Node3D interactor) => false;
+
+    /// <summary>
     /// Execute the interaction. Called when the interact action is pressed while this
     /// interactable is the nearest in-range target that passes <see cref="CanInteract"/>.
     /// The interactor is the entity node (e.g., the player), resolved from the Blackboard.
