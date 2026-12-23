@@ -1,5 +1,6 @@
 namespace Jmodot.Core.Audio;
 
+using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Implementation.Audio;
 
 /// <summary>
@@ -21,6 +22,12 @@ public static class AudioDefaults
     public static SoundProfile? WallImpact;
 
     /// <summary>
+    /// Resolves an entity's voice pitch from its own stats, applied to its hit and death sounds.
+    /// Null, or a result that is not finite and above zero, plays at unit pitch.
+    /// </summary>
+    public static BaseFloatValueDefinition? VoicePitch;
+
+    /// <summary>
     /// Clears every default to null. Intended for test teardown — lets Jmodot-only suites reset
     /// shared static state without depending on a consuming project's autoload reset path.
     /// </summary>
@@ -29,5 +36,6 @@ public static class AudioDefaults
         Hit = null;
         Death = null;
         WallImpact = null;
+        VoicePitch = null;
     }
 }

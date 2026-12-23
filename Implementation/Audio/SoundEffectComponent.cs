@@ -6,6 +6,7 @@ using Jmodot.Core.AI.BB;
 using Jmodot.Core.Audio;
 using Jmodot.Core.Components;
 using Jmodot.Core.Health;
+using Jmodot.Core.Stats;
 using Jmodot.Core.Visual.Animation.Sprite;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Shared;
@@ -13,14 +14,17 @@ using Jmodot.Implementation.Shared;
 /// <summary>
 /// Plays the owning entity's audio in response to entity events. <c>AnimStarted</c> maps to a
 /// profile entry (<see cref="PlayMode.OneShot"/> once, <see cref="PlayMode.Cadence"/> re-issued
-/// while the animation runs); health hit events play the resolved hit sound behind a
-/// <see cref="DamageKind"/> filter; death plays the resolved death sound. All audio is feedback:
+/// while the animation runs); <see cref="IDamageable.OnDamaged"/> plays the resolved hit sound behind a
+/// <see cref="DamageKind"/> filter; death plays the resolved death sound. A health that is not
+/// <see cref="IDamageable"/> voices death only. Hit and death are pitched by
+/// <see cref="AudioDefaults.VoicePitch"/>; animation entries are not. All audio is feedback:
 /// a missing profile, seam, or entry sound degrades to silence with a one-time warning, never a
 /// throw.
 /// </summary>
 /// <remarks>
 /// Deps are both soft. An absent <see cref="BBDataSig.AnimationOrchestrator"/> leaves the anim side
-/// inert; an absent <see cref="BBDataSig.HealthComponent"/> leaves no health subscription.
+/// inert; an absent <see cref="BBDataSig.HealthComponent"/> leaves no health subscription; an absent
+/// <see cref="BBDataSig.Stats"/> resolves the voice pitch without stats.
 /// <see cref="Initialize"/> returns false only when NEITHER resolves — a component with nothing
 /// to drive is the one true misconfiguration. The director is read lazily from
 /// <see cref="AudioSeam"/> at play-time, never cached at init, which is what lets a test swap a spy
@@ -39,6 +43,7 @@ public partial class SoundEffectComponent : Node, IComponent
 
     private IAnimationOrchestrator? _animationOrchestrator;
     private IHealth? _health;
+    private IStatProvider? _stats;
     private Timer? _cadenceTimer;
     private StringName _cadenceAnim = new();
     private bool _warnedNullProfile;
@@ -55,6 +60,7 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             _health = health;
         }
+        bb.TryGet(BBDataSig.Stats, out _stats);
         if (_animationOrchestrator == null && _health == null)
         {
             // ENCI owns the single Error on a false return; the component supplies the which-key detail at Debug.
@@ -94,10 +100,13 @@ public partial class SoundEffectComponent : Node, IComponent
         }
         if (_health != null)
         {
-            _health.OnHealthChanged -= OnHealthChanged;
-            _health.OnHealthChanged += OnHealthChanged;
             _health.OnDied -= OnDied;
             _health.OnDied += OnDied;
+        }
+        if (_health is IDamageable damageable)
+        {
+            damageable.OnDamaged -= OnDamaged;
+            damageable.OnDamaged += OnDamaged;
         }
     }
 
@@ -119,8 +128,11 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             return;
         }
-        health.OnHealthChanged -= OnHealthChanged;
         health.OnDied -= OnDied;
+        if (health is IDamageable damageable)
+        {
+            damageable.OnDamaged -= OnDamaged;
+        }
     }
 
     private void OnAnimStarted(StringName animName)
@@ -171,10 +183,10 @@ public partial class SoundEffectComponent : Node, IComponent
 
     private void OnAnimStopped(StringName animName) => CancelCadence();
 
-    private void OnHealthChanged(HealthChangeEventArgs args)
+    private void OnDamaged(HealthChangeEventArgs args)
     {
         // Only Direct/Reaction hits play the hit sound; DOT ticks and environmental damage have
-        // their own per-tick feedback and must not stack the hit SFX. Heal is not damage.
+        // their own per-tick feedback and must not stack the hit SFX.
         if (args.Kind != DamageKind.Direct && args.Kind != DamageKind.Reaction)
         {
             return;
@@ -195,7 +207,7 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             return;
         }
-        PlaySound(director, sound);
+        PlayVoice(director, sound);
     }
 
     private void OnDied(HealthChangeEventArgs args)
@@ -216,7 +228,7 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             return;
         }
-        PlaySound(director, sound);
+        PlayVoice(director, sound);
     }
 
     /// <summary>
@@ -242,6 +254,15 @@ public partial class SoundEffectComponent : Node, IComponent
 
     private void PlaySound(IAudioDirector director, SoundProfile sound)
         => director.Play(new SoundRequest(sound, CurrentPosition()));
+
+    private void PlayVoice(IAudioDirector director, SoundProfile sound)
+        => director.Play(new SoundRequest(sound, CurrentPosition(), VoicePitch()));
+
+    private float VoicePitch()
+    {
+        float pitch = AudioDefaults.VoicePitch?.ResolveFloatValue(_stats) ?? 1f;
+        return float.IsFinite(pitch) && pitch > 0f ? pitch : 1f;
+    }
 
     private Vector3 CurrentPosition()
         => GetParent<Node3D>()?.GlobalPosition ?? Vector3.Zero;
