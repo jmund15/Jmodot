@@ -97,9 +97,10 @@ public static class AtomicFileHelper
 
     /// <summary>
     /// Finishes an interrupted write: when <paramref name="userPath"/> is missing and its temp copy exists, renames
-    /// the copy into place and returns the result. Null when there is nothing to recover.
+    /// the copy into place and returns the result. Null when there is nothing to recover. A load passes
+    /// <see cref="LoadRetryCount"/>, because the copy is the newest save and another program can hold it too.
     /// </summary>
-    public static Error? RecoverTemp(string userPath)
+    public static Error? RecoverTemp(string userPath, int attempts = RenameRetryCount)
     {
         if (Exists(userPath))
         {
@@ -107,16 +108,17 @@ public static class AtomicFileHelper
         }
 
         var tmpPath = MakeTempPath(userPath);
-        return FileAccess.FileExists(tmpPath) ? RenameWithRetry(tmpPath, userPath) : null;
+        return FileAccess.FileExists(tmpPath) ? RenameWithRetry(tmpPath, userPath, attempts) : null;
     }
 
     /// <summary>
     /// Rename <paramref name="from"/> to <paramref name="to"/> with bounded retries
-    /// (<see cref="RenameRetryCount"/> attempts spaced by <see cref="RenameRetryDelayMs"/>).
+    /// (<paramref name="attempts"/> of them, spaced by <see cref="RenameRetryDelayMs"/>).
     /// Returns the last observed <see cref="Error"/> on exhaustion. Caller is responsible
     /// for any logging or recovery on a non-OK return.
     /// </summary>
-    public static Error RenameWithRetry(string from, string to) => Retry(() => DirAccess.RenameAbsolute(from, to));
+    public static Error RenameWithRetry(string from, string to, int attempts = RenameRetryCount)
+        => Retry(() => DirAccess.RenameAbsolute(from, to), attempts);
 
     /// <summary>
     /// Removes the file at <paramref name="path"/>, retrying as <see cref="RenameWithRetry"/> does.

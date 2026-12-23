@@ -30,7 +30,7 @@ public static class AtomicConfigFile
         string marker;
         do
         {
-            if (AtomicFileHelper.RecoverTemp(userPath) is { } recoveryErr)
+            if (AtomicFileHelper.RecoverTemp(userPath, AtomicFileHelper.LoadRetryCount) is { } recoveryErr)
             {
                 JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: recovering an interrupted write of '{userPath}': {recoveryErr}");
             }

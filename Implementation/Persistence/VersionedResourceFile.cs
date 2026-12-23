@@ -10,7 +10,8 @@ using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// The one read and write path of a versioned <c>.tres</c> save. A file is usable when it opens, loads as
-/// <typeparamref name="T"/>, is not from a newer schema version and its migrations run.
+/// <typeparamref name="T"/>, is not <see cref="AtomicResourceFile.IsCutShort"/>, is not from a newer schema version
+/// and its migrations run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -167,7 +168,16 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     /// <summary>The migrated content of a usable file; otherwise null, with the marker to set the file aside under.</summary>
     private T? ReadUsable(string path, out string marker, int openAttempts = AtomicFileHelper.RenameRetryCount)
     {
-        var opened = AtomicFileHelper.CheckReadable(path, openAttempts);
+        // The temp copy of an interrupted write takes its place first, so that it gets the same wait and marker.
+        var recovery = AtomicFileHelper.RecoverTemp(path, openAttempts);
+        if (recovery == Error.Ok)
+        {
+            this.Warn($"Recovered an interrupted write of '{path}'.");
+        }
+
+        var opened = recovery is null or Error.Ok
+            ? AtomicFileHelper.CheckReadable(path, openAttempts)
+            : recovery.Value;
         if (opened is not (Error.Ok or Error.FileNotFound))
         {
             this.Warn($"Could not open '{path}': {opened}");
@@ -195,6 +205,12 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         }
 
         marker = AtomicFileHelper.CorruptMarker;
+        if (stored != null && AtomicResourceFile.IsCutShort(path))
+        {
+            this.Warn($"'{path}' is cut short; not loading it.");
+            return null;
+        }
+
         return stored != null && this.TryMigrate(stored, path) ? stored : null;
     }
 

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Persistence;
 
+using System;
 using Godot;
 using Jmodot.Implementation.Shared;
 
@@ -30,9 +31,13 @@ public static class AtomicResourceFile
 {
     private const string LogTag = "AtomicResourceFile";
 
+    // Comments to Godot. The first one tells a save cut short from a file that never had the last one.
+    private const string FirstLine = "; This save is whole only if its last line says so.";
+    private const string LastLine = "; end of save";
+
     /// <summary>
-    /// Writes <paramref name="resource"/> through a temp copy that must read back with the same content before
-    /// it replaces anything. With <paramref name="keepBackup"/> the previous file
+    /// Writes <paramref name="resource"/> as <c>.tres</c> text, through a temp copy that must read back whole and with
+    /// the same content before it replaces anything. With <paramref name="keepBackup"/> the previous file
     /// replaces the backup unread, so the caller first moves aside a file that must not become one. A backup that
     /// cannot be replaced is a warning, and the write goes on without a new one.
     /// </summary>
@@ -44,7 +49,8 @@ public static class AtomicResourceFile
         var saveErr = ResourceSaver.Save(resource, tmpPath);
         if (saveErr == Error.Ok)
         {
-            saveErr = HoldsContentOf(tmpPath, resource) ? Error.Ok : Error.FileCantWrite;
+            AddFirstAndLastLine(tmpPath);
+            saveErr = !IsCutShort(tmpPath) && HoldsContentOf(tmpPath, resource) ? Error.Ok : Error.FileCantWrite;
         }
 
         if (saveErr != Error.Ok)
@@ -89,6 +95,17 @@ public static class AtomicResourceFile
     /// </summary>
     public static bool Exists(string userPath)
         => AtomicFileHelper.Exists(userPath) || FileAccess.FileExists(AtomicFileHelper.MakeTempPath(userPath));
+
+    /// <summary>
+    /// Whether the end of a save that <see cref="WriteAtomic{T}"/> wrote is missing, as after a power cut. Such a file
+    /// can still load, with the values after the cut at their defaults. False for a file that another writer made.
+    /// </summary>
+    public static bool IsCutShort(string path)
+    {
+        var text = FileAccess.GetFileAsString(path);
+        return text.StartsWith(FirstLine, StringComparison.Ordinal)
+            && !text.TrimEnd().EndsWith($"\n{LastLine}", StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable, not a
@@ -172,6 +189,13 @@ public static class AtomicResourceFile
         }
 
         return lost == null;
+    }
+
+    private static void AddFirstAndLastLine(string path)
+    {
+        var text = FileAccess.GetFileAsString(path);
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        file?.StoreString($"{FirstLine}\n{text}{LastLine}\n");
     }
 
     private static Error MoveToBackup(string userPath)
