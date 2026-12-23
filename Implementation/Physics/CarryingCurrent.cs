@@ -15,18 +15,14 @@ using Godot;
 public static class CarryingCurrent
 {
     /// <summary>How much of the speed into a surface, in metres per second, must be gone for a contact to have stopped the body.</summary>
-    private const float BlockedSpeed = 0.01f;
+    private const float StoppedSpeed = 0.01f;
 
     /// <summary>The margin the engine adds to a walker's floor angle when it tells a floor from a wall, in radians.</summary>
     private const float FloorAngleMargin = 0.01f;
 
-    /// <summary>
-    /// The own velocity of a body the engine moves by itself: <paramref name="moved"/> less what is left of
-    /// <paramref name="current"/> after each surface that blocked it.
-    /// </summary>
+    /// <summary>The own velocity of a body the engine moves by itself.</summary>
     /// <remarks>
-    /// Blocking is read from the contacts, not from lost speed: gravity also changes the speed of such a body during
-    /// its step, and no surface did that.
+    /// Gravity and friction act inside such a step and are the body's own, so this starts from what the step left.
     /// </remarks>
     /// <param name="moved">The velocity the step left the body with.</param>
     /// <param name="handed">The velocity the step was given: the body's own with the current on top.</param>
@@ -35,10 +31,18 @@ public static class CarryingCurrent
     public static Vector3 TakeOff(
         Vector3 moved, Vector3 handed, Vector3 current, IReadOnlyList<Vector3> contactNormals)
     {
-        var left = current;
-        for (int i = 0; i < contactNormals.Count; i++) { left = LeaveAt(contactNormals[i], moved, handed, left); }
+        var before = handed - current;
+        var own = moved - current;
+        for (int i = 0; i < contactNormals.Count; i++)
+        {
+            var normal = contactNormals[i];
+            float into = handed.Dot(normal);
+            float left = moved.Dot(normal);
+            bool stopped = into < 0f && left > into + StoppedSpeed;
+            if (stopped) { own += normal * (Mathf.Max(before.Dot(normal), left) - own.Dot(normal)); }
+        }
 
-        return moved - left;
+        return own;
     }
 
     /// <summary>The own velocity of a body that has just run <c>MoveAndSlide</c>.</summary>
@@ -119,12 +123,4 @@ public static class CarryingCurrent
 
     private static Vector2 WithoutPush(Vector2 own, Vector2 handed, Vector2 normal)
         => handed.Dot(normal) < 0f ? own - (normal * Mathf.Min(own.Dot(normal), 0f)) : own;
-
-    /// <summary>What <paramref name="current"/> has left after a contact: all of it, or none of the part into a surface that blocked the body.</summary>
-    private static Vector3 LeaveAt(Vector3 normal, Vector3 moved, Vector3 handed, Vector3 current)
-    {
-        float into = handed.Dot(normal);
-        bool blocked = into < 0f && moved.Dot(normal) > into + BlockedSpeed;
-        return blocked ? current - (normal * current.Dot(normal)) : current;
-    }
 }
