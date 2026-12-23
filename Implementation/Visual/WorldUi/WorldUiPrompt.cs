@@ -113,6 +113,13 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         _ => ResolvedStyle.DepthMode,
     };
 
+    /// <summary>
+    /// Gates that are closed from the start, so the prompt stays hidden until each has been opened. List a gate here
+    /// when what drives it is not in the scene yet, or cannot close it before the first frame.
+    /// </summary>
+    [Export]
+    public GCol.Array<StringName> GatesClosedAtStart { get; set; } = new();
+
     private readonly Dictionary<StringName, bool> _gates = new();
     private bool _shown = true;
     private bool _motionSettled;
@@ -122,7 +129,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     private float _presentationScale = 1f;
     private float _hostFadeAlpha = 1f;
 
-    /// <summary>True while every gate set through <see cref="SetGate"/> is open; true with no gates.</summary>
+    /// <summary>True while every gate in <see cref="GatesClosedAtStart"/> or set through <see cref="SetGate"/> is open; true with no gates.</summary>
     public bool IsShown => _shown;
 
     /// <summary>Raised with the new <see cref="IsShown"/> when a <see cref="SetGate"/> changes it, after the show or hide has begun.</summary>
@@ -183,7 +190,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     }
 
     /// <summary>
-    /// Opens or closes the named gate. The prompt is shown while every gate that has been set is open, so any
+    /// Opens or closes the named gate. The prompt is shown while every gate it knows is open, so any
     /// number of triggers share it, each owning its own name.
     /// </summary>
     /// <remarks>
@@ -334,6 +341,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         // editor preview and the game both take the style here.
         ApplyStyleToElements();
         if (Engine.IsEditorHint()) { return; }
+
+        foreach (StringName gate in GatesClosedAtStart)
+        {
+            if (!_gates.ContainsKey(gate)) { SetGate(gate, false); }
+        }
 
         FollowVisibility();
         LogStyleFaultsOnce();
