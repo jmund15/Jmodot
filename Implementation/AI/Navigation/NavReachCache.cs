@@ -8,7 +8,8 @@ using Shared;
 
 /// <summary>
 /// Remembers which candidates one agent can path to, so a sensor may check every candidate each frame. An answer holds for
-/// <see cref="RefreshSeconds"/> of game time, whatever moves meanwhile: the agent, the candidate or the mesh. An agent with
+/// <see cref="RefreshSeconds"/> of game time, whatever moves meanwhile: the agent, the candidate or the mesh. A candidate's
+/// first answer may hold for less, so candidates seen on one tick are not all asked about again on one tick. An agent with
 /// no navigator reaches everything. One instance per agent; call <see cref="Bind"/> first and <see cref="Forget"/> when a
 /// candidate leaves.
 /// </summary>
@@ -18,9 +19,12 @@ public sealed class NavReachCache
     /// at one <see cref="AINavigator3D.CanPathTo"/> per candidate in that time.</summary>
     public const double RefreshSeconds = 0.25;
 
+    private const int FirstAnswerLengths = 15;
+
     private readonly record struct Answer(double ExpiresAt, bool Reachable);
 
     private readonly Dictionary<ulong, Answer> _answers = new();
+    private int _firstAnswers;
     private IBlackboard? _bb;
     private AINavigator3D? _navigator;
 
@@ -40,10 +44,12 @@ public sealed class NavReachCache
 
         ulong id = candidate.GetInstanceId();
         double now = GameClock.NowSeconds;
-        if (this._answers.TryGetValue(id, out var known) && now < known.ExpiresAt) { return known.Reachable; }
+        bool isKnown = this._answers.TryGetValue(id, out var known);
+        if (isKnown && now < known.ExpiresAt) { return known.Reachable; }
 
         bool reachable = this._navigator!.CanPathTo(candidate.GlobalPosition);
-        this._answers[id] = new Answer(now + RefreshSeconds, reachable);
+        double holds = isKnown ? 1.0 : 1.0 - (double)(this._firstAnswers++ % FirstAnswerLengths) / FirstAnswerLengths;
+        this._answers[id] = new Answer(now + RefreshSeconds * holds, reachable);
         return reachable;
     }
 

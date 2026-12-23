@@ -107,9 +107,9 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
 
     /// <summary>The path from the agent to <paramref name="destination"/>. When the mesh does not connect them it ends at the
     /// nearest point the agent can get to.</summary>
-    private Vector3[] QueryPath(Vector3 destination, bool optimize = true)
+    private Vector3[] QueryPath(Vector3 destination)
         => NavigationServer3D.MapGetPath(
-            GetNavigationMap(), _ownerAgent.GlobalPosition, destination, optimize, NavigationLayers);
+            GetNavigationMap(), _ownerAgent.GlobalPosition, destination, optimize: true, NavigationLayers);
 
     /// <summary>The mesh point nearest to <paramref name="target"/>, and whether it is near enough to stand in for it.</summary>
     private bool TryFindNavPoint(Vector3 target, out Vector3 navPoint, out float planarDelta, out float verticalDelta)
@@ -292,50 +292,6 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
         for (int i = currentIndex; i < pathPoints.Length - 1; i++)
         {
             distance += pathPoints[i].DistanceTo(pathPoints[i + 1]);
-        }
-        return distance;
-    }
-
-    /// <summary>
-    /// Finds the target node from a list that is closest via navigation path distance.
-    /// </summary>
-    /// <remarks>
-    /// This is a synchronous operation and a potentially expensive call.
-    /// It may cause frame hitches if the target list is large.
-    /// ONLY USE WITH SMALL TARGET LISTS OR DURING NON-REALTIME SCENARIOS.
-    /// </remarks>
-    /// <param name="targets">A list of potential target nodes.</param>
-    /// <param name="optimize">Tells the NavigationServer whether to optimize the path request</param>
-    /// <returns>The closest reachable target, or null if none are reachable.</returns>
-    public Node3D? FindNearestNavTarget(IEnumerable<Node3D> targets, bool optimize = true)
-    {
-        Node3D? closestTarget = null;
-        float shortestDistance = float.MaxValue;
-
-        foreach (var target in targets)
-        {
-            // Use the NavigationServer directly for a synchronous path query.
-            Vector3[] path = QueryPath(target.GlobalPosition, optimize);
-
-            if (path.Length > 0)
-            {
-                float distance = CalculatePathLength(path);
-                if (distance < shortestDistance)
-                {
-                    shortestDistance = distance;
-                    closestTarget = target;
-                }
-            }
-        }
-        return closestTarget;
-    }
-
-    private float CalculatePathLength(Vector3[] path)
-    {
-        float distance = 0f;
-        for (int i = 0; i < path.Length - 1; i++)
-        {
-            distance += path[i].DistanceTo(path[i + 1]);
         }
         return distance;
     }
