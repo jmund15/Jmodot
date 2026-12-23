@@ -199,12 +199,14 @@ public abstract partial class StatusRunner : Node
     
     /// <summary>
     /// Gets the child <see cref="Timer"/> named <paramref name="name"/>, or creates and adds one, then
-    /// configures it to count physics ticks rather than frames. Call from <c>_Ready</c>.
+    /// configures it to count physics ticks rather than frames and to call <paramref name="onTimeout"/>.
+    /// Call from <c>_Ready</c>.
     /// </summary>
-    protected Timer AcquireTimer(string name, bool oneShot)
+    protected Timer AcquireTimer(string name, bool oneShot, Action onTimeout)
     {
         var timer = GameClock.AddPhysicsTimer(this, name, oneShot);
         timer.Autostart = false;
+        timer.Timeout += onTimeout;
         return timer;
     }
 

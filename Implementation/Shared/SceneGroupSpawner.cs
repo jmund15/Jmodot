@@ -39,9 +39,11 @@ public sealed class SceneGroupSpawner : IGroupSpawner
         var spawned = new List<Node3D>(placements.Count);
         foreach (var placement in placements)
         {
-            // Non-Node3D scene roots can't be positioned in space — skip rather than spawn unplaceable nodes.
-            if (scene.Instantiate() is not Node3D node)
+            var instance = scene.Instantiate();
+            if (instance is not Node3D node)
             {
+                JmoLogger.Error(_host, $"Group '{groupTag}': the scene root '{instance.Name}' is a {instance.GetClass()}, not a Node3D, so it has no place to spawn.");
+                instance.Free();
                 continue;
             }
             configureBeforeParent?.Invoke(node);
