@@ -36,6 +36,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// <summary>A list of all Nodes in the scene that implement the IAISensor interface. Assign in the Godot Editor.</summary>
     [Export] private Array<Node> _sensors = new();
 
+    // Sensors that joined by themselves; the authored array is never mutated.
+    private readonly List<IAISensor3D> _joinedSensors = new();
+
     /// <summary>How multiple sensor contributions are combined into a single fused confidence value.</summary>
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
 
@@ -64,23 +67,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     {
         foreach (var node in this._sensors)
         {
-            if (node is IAISensor3D sensor)
-            {
-                sensor.PerceptUpdated += this.OnPerceptUpdated;
-
-                if (node is Node sensorNode)
-                {
-                    var capturedSensor = sensor;
-                    var capturedNode = sensorNode;
-                    sensorNode.TreeExiting += () =>
-                    {
-                        if (IsInstanceValid(capturedNode))
-                        {
-                            this.HandleSensorRemoved(capturedSensor);
-                        }
-                    };
-                }
-            }
+            if (node is IAISensor3D sensor) { this.Listen(sensor, node); }
         }
 
         foreach (var child in GetChildren())
@@ -98,6 +85,30 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 };
             }
         }
+    }
+
+    /// <summary>
+    /// Registers a sensor the authored list does not hold. Adding a registered sensor again does nothing.
+    /// </summary>
+    public void AddSensor(IAISensor3D sensor)
+    {
+        var node = sensor.GetUnderlyingNode();
+        if (this._joinedSensors.Contains(sensor) || this._sensors.Contains(node)) { return; }
+
+        this._joinedSensors.Add(sensor);
+        this.Listen(sensor, node);
+    }
+
+    private void Listen(IAISensor3D sensor, Node sensorNode)
+    {
+        sensor.PerceptUpdated += this.OnPerceptUpdated;
+        sensorNode.TreeExiting += () =>
+        {
+            if (IsInstanceValid(sensorNode))
+            {
+                this.HandleSensorRemoved(sensor);
+            }
+        };
     }
 
     internal void HandleSensorRemoved(IAISensor3D sensor)
@@ -351,11 +362,11 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     public string DebugTabName => "Perception";
     public int DebugTabOrder => 5;
-    public bool HasDebugData => _sensors.Count > 0;
+    public bool HasDebugData => _sensors.Count > 0 || _joinedSensors.Count > 0;
 
     /// <summary>The registered sensors exposed for debug visualization.</summary>
     public IReadOnlyList<IAISensor3D> RegisteredSensors =>
-        _sensors.OfType<IAISensor3D>().ToList();
+        _sensors.OfType<IAISensor3D>().Concat(_joinedSensors).ToList();
 
     /// <summary>The fusion mode currently in use.</summary>
     public FusionMode CurrentFusionMode => _fusionMode;

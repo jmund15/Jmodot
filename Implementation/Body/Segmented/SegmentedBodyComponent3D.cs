@@ -96,7 +96,9 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     public IReadOnlyList<BodySegment3D> Segments => this._segments;
 
     /// <inheritdoc />
-    public IEnumerable<Node> BodyGraphNodes => this._segments.Select(segment => segment.Body);
+    // A unit freed in the same frame as another is still listed while the first removal is reported.
+    public IEnumerable<Node> BodyGraphNodes =>
+        this._segments.Where(GodotObject.IsInstanceValid).Select(segment => segment.Body);
 
     /// <inheritdoc />
     public bool MemberHitsAreOwn => true;
@@ -211,6 +213,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         for (var k = 0; k < count; k++)
         {
             var segment = this._segments[k];
+            if (!GodotObject.IsInstanceValid(segment)) { continue; }
+
             segment.Body.GlobalPosition = results[k].position;
             segment.Facing = results[k].facing;
         }
