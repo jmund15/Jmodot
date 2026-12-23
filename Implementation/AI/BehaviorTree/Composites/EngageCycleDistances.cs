@@ -49,6 +49,23 @@ public static class EngageCycleDistances
     }
 
     /// <summary>
+    /// Warns when no part of the position ring lies inside the hold, which is the reach
+    /// [<paramref name="min"/>, <paramref name="max"/>] grown by <paramref name="clearance"/>: a creature that walks
+    /// to its ring leaves the cycle, chases in and starts over.
+    /// </summary>
+    public static string? RingVsReach(Goals.GoalDistanceBand? position, float min, float max, float clearance)
+    {
+        if (!IsMemberBand(position)) { return null; }
+        var ring = position!.Value;
+        float grow = UsableClearance(clearance) + PositionTolerance;
+        if (ring.Min <= max + grow && ring.Max >= min - grow) { return null; }
+
+        return $"its Position ring is {ring.Min:0.##} to {ring.Max:0.##} m, but its reach is {min:0.##} to {max:0.##} m. " +
+               "It gives up the attack each time it walks to the ring. Move the ring inside the reach, or give it an " +
+               "attack that reaches the ring.";
+    }
+
+    /// <summary>
     /// Warns when the Position step carries a distance gate of its own that ends before the cycle's hold
     /// (the engage band grown by <paramref name="clearance"/>): that gate ejects the creature the hold
     /// keeps, so a creature coasting past the engage edge leaves the cycle anyway.

@@ -79,6 +79,7 @@ public partial class EngageCycle : CompositeTask
     private int _transitionsThisTick;
     private bool _entering;
     private TaskStatus? _statusDuringEnter;
+    private bool _ringWarned;
 
     public EngageCycle()
     {
@@ -99,13 +100,14 @@ public partial class EngageCycle : CompositeTask
 
     /// <summary>
     /// The one rule that picks the cycle's engage gate, for the runtime hold and the warnings alike:
-    /// the first distance condition, in authored order, that has a band.
+    /// the first distance condition, in authored order, that has a limit, from its band or the creature's stats.
+    /// The editor has no stats, so there only a band counts.
     /// </summary>
     private static IDistanceBandGate? PickEngageGate(IReadOnlyList<BTCondition> conditions)
     {
         for (int i = 0; i < conditions.Count; i++)
         {
-            if (conditions[i] is IDistanceBandGate { GateBand: not null } gate) { return gate; }
+            if (conditions[i] is IDistanceBandGate { EffectiveBounds: not null } gate) { return gate; }
         }
         return null;
     }
@@ -115,21 +117,10 @@ public partial class EngageCycle : CompositeTask
         var gates = Conditions.OfType<IDistanceBandGate>().Distinct().ToList();
         if (gates.Count < 2) { return Enumerable.Empty<string>(); }
 
-        var picked = PickEngageGate(Conditions);
-        if (picked == null)
-        {
-            return new[]
-            {
-                $"Conditions holds two distance gates, '{DescribeGate(gates[0])}' and '{DescribeGate(gates[1])}', and neither has a band. " +
-                "The cycle has no engage band, so no hold on Position; give one a band and remove the other.",
-            };
-        }
-
-        var other = gates.First(g => g != picked);
         return new[]
         {
-            $"Conditions holds two distance gates, '{DescribeGate(picked)}' and '{DescribeGate(other)}'. " +
-            $"The cycle holds Position on '{DescribeGate(picked)}', the first with a band; remove the other.",
+            $"Conditions holds two distance gates, '{DescribeGate(gates[0])}' and '{DescribeGate(gates[1])}'. " +
+            "The cycle holds Position on the first that has a limit, from its band or the creature's stats; remove the other.",
         };
     }
 
@@ -271,7 +262,7 @@ public partial class EngageCycle : CompositeTask
     private IEnumerable<string> CrossSlotWarnings()
     {
         var engage = PickEngageGate(Conditions)?.GateBand;
-        var position = (Position as MoveAction)?.Goal?.DistanceBand;
+        var position = PositionRing;
         if (EngageCycleDistances.PositionVsEngage(position, engage, GateClearance) is { } positionWarning)
         {
             yield return positionWarning;
@@ -296,6 +287,19 @@ public partial class EngageCycle : CompositeTask
         {
             yield return backOutWarning;
         }
+    }
+
+    private GoalDistanceBand? PositionRing => (Position as MoveAction)?.Goal?.DistanceBand;
+
+    /// <summary>The ring is authored but the engage gate can follow a stat, so only the running creature shows a
+    /// reach that has moved off the ring.</summary>
+    private void WarnOnceIfRingIsOutOfReach()
+    {
+        if (_ringWarned || PickEngageGate(RuntimeConditions)?.EffectiveBounds is not { } reach) { return; }
+        if (EngageCycleDistances.RingVsReach(PositionRing, reach.Min, reach.Max, GateClearance) is not { } warning) { return; }
+
+        _ringWarned = true;
+        JmoLogger.Warning(this, $"[Engage] {Agent.Name}: {warning}");
     }
 
     private GoalDistanceBand? BackOutBand()
@@ -359,6 +363,7 @@ public partial class EngageCycle : CompositeTask
         {
             _phase = phase;
             _secondsInPhase = 0f;
+            if (phase == EngagePhase.Position) { WarnOnceIfRingIsOutOfReach(); }
             if (phase == EngagePhase.Position && !PositionHeld())
             {
                 Advance(PhaseOutcome.Refused);

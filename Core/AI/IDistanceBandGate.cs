@@ -10,9 +10,9 @@ public interface IDistanceBandGate
     RangeBandResource? GateBand { get; }
 
     /// <summary>
-    /// The metres this condition passes right now, or null when nothing bounds it. A gate that narrows its
-    /// authored band at runtime reports the narrowed bounds here, so a host that holds a creature in range
-    /// agrees with <c>Check()</c>.
+    /// The metres this condition passes right now, or null when nothing bounds it. A gate whose limits come
+    /// from the creature's stats, alone or on top of its band, reports them here, so a host that holds a
+    /// creature in range agrees with <c>Check()</c>.
     /// </summary>
     (float Min, float Max)? EffectiveBounds
         => GateBand is { } band ? (band.MinRange, band.MaxRange) : null;
