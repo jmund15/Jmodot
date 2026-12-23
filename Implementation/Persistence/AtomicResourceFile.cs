@@ -65,14 +65,21 @@ public static class AtomicResourceFile
     }
 
     /// <summary>
-    /// Loads the resource at <paramref name="userPath"/>, or null when absent. <see cref="WriteAtomic{T}"/> does not
-    /// refresh the loader cache, so a caller that reads after writing the same path in one process must pass
-    /// <see cref="ResourceLoader.CacheMode.Replace"/>; the default <see cref="ResourceLoader.CacheMode.Reuse"/> can return
-    /// the stale instance.
+    /// True when <see cref="ReadIfExists{T}"/> has something to read at <paramref name="userPath"/>: the file, or
+    /// the temp copy an interrupted <see cref="WriteAtomic{T}"/> left behind.
+    /// </summary>
+    public static bool Exists(string userPath)
+        => FileAccess.FileExists(userPath) || FileAccess.FileExists(AtomicFileHelper.MakeTempPath(userPath));
+
+    /// <summary>
+    /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable or not a
+    /// <typeparamref name="T"/>. The default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives
+    /// each call its own instance. <see cref="ResourceLoader.CacheMode.Reuse"/> can return an instance older than the
+    /// file, and <see cref="ResourceLoader.CacheMode.Replace"/> overwrites instances earlier calls returned.
     /// </summary>
     public static T? ReadIfExists<T>(
         string userPath,
-        ResourceLoader.CacheMode cache = ResourceLoader.CacheMode.Reuse) where T : Resource
+        ResourceLoader.CacheMode cache = ResourceLoader.CacheMode.Ignore) where T : Resource
     {
         if (!FileAccess.FileExists(userPath))
         {
@@ -102,17 +109,59 @@ public static class AtomicResourceFile
         return null;
     }
 
+    /// <summary>
+    /// Removes the file and any temp copy of it, so a deleted artifact cannot be recovered by the next
+    /// <see cref="ReadIfExists{T}"/>. Returns the first error; <see cref="Error.Ok"/> when nothing exists.
+    /// </summary>
     public static Error DeleteIfExists(string userPath)
+    {
+        // Temp copy first: a crash between the two removals must not leave only the copy that gets promoted.
+        var tmpErr = RemoveIfPresent(AtomicFileHelper.MakeTempPath(userPath));
+        return tmpErr != Error.Ok ? tmpErr : RemoveIfPresent(userPath);
+    }
+
+    /// <summary>
+    /// Sets a file the caller rejected aside under <see cref="AtomicFileHelper.MakeQuarantinePath"/>, replacing an
+    /// older quarantined file, so it stays available for inspection. No-op when <paramref name="userPath"/> is absent.
+    /// A temp copy is left in place: it is the newer content of an interrupted write.
+    /// </summary>
+    public static Error Quarantine(string userPath)
     {
         if (!FileAccess.FileExists(userPath))
         {
             return Error.Ok;
         }
 
-        var err = DirAccess.RemoveAbsolute(userPath);
+        var quarantinePath = AtomicFileHelper.MakeQuarantinePath(userPath);
+        var err = RemoveIfPresent(quarantinePath);
+        if (err == Error.Ok)
+        {
+            err = AtomicFileHelper.RenameWithRetry(userPath, quarantinePath);
+        }
+
+        if (err == Error.Ok)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] Quarantine: moved '{userPath}' to '{quarantinePath}'");
+        }
+        else
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] Quarantine: failed to move '{userPath}' to '{quarantinePath}': {err}");
+        }
+
+        return err;
+    }
+
+    private static Error RemoveIfPresent(string path)
+    {
+        if (!FileAccess.FileExists(path))
+        {
+            return Error.Ok;
+        }
+
+        var err = DirAccess.RemoveAbsolute(path);
         if (err != Error.Ok)
         {
-            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] DeleteIfExists: failed to remove '{userPath}': {err}");
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] failed to remove '{path}': {err}");
         }
 
         return err;

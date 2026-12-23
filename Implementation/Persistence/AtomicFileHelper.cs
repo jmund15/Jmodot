@@ -24,11 +24,13 @@ public static class AtomicFileHelper
     /// <c>.tmp</c> immediately before the final extension. Paths without an extension
     /// receive a trailing <c>.tmp</c> instead.
     /// </summary>
-    public static string MakeTempPath(string userPath)
-    {
-        var dot = userPath.LastIndexOf('.');
-        return dot < 0 ? userPath + ".tmp" : userPath.Substring(0, dot) + ".tmp" + userPath.Substring(dot);
-    }
+    public static string MakeTempPath(string userPath) => InsertBeforeExtension(userPath, ".tmp");
+
+    /// <summary>
+    /// Compose the path a rejected file is set aside under, by inserting <c>.corrupt</c> the way
+    /// <see cref="MakeTempPath"/> inserts <c>.tmp</c>.
+    /// </summary>
+    public static string MakeQuarantinePath(string userPath) => InsertBeforeExtension(userPath, ".corrupt");
 
     /// <summary>
     /// Rename <paramref name="from"/> to <paramref name="to"/> with bounded retries
@@ -66,5 +68,11 @@ public static class AtomicFileHelper
         {
             DirAccess.RemoveAbsolute(tmpPath);
         }
+    }
+
+    private static string InsertBeforeExtension(string userPath, string marker)
+    {
+        var dot = userPath.LastIndexOf('.');
+        return dot < 0 ? userPath + marker : userPath.Substring(0, dot) + marker + userPath.Substring(dot);
     }
 }
