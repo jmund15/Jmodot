@@ -57,11 +57,8 @@ public partial class ConditionStatusRunner : StatusRunner
         }
     }
 
-    public override void Stop(bool wasDispelled = false)
+    protected override void OnStop(bool wasDispelled)
     {
-        // Apply End Effect
-        OnEndEffect.Apply(Target, Context);
-        _checkTimer.Stop();
-        base.Stop(wasDispelled);
+        if (Target != null) { OnEndEffect.Apply(Target, Context); }
     }
 }
