@@ -27,8 +27,14 @@ public interface IImpactable : IGodotNodeInterface
     /// </summary>
     float Mass => 1f;
 
-    /// <summary>Current velocity of this entity (for relative velocity calculation).</summary>
+    /// <summary>This entity's own velocity, without a current that carries it. An impact changes this one.</summary>
     Vector3 Velocity { get; }
+
+    /// <summary>
+    /// What a current (wind, water) adds to <see cref="Velocity"/> as it carries this entity, zero where a surface
+    /// holds it. A contact closes at the sum of the two, so two bodies in one current meet as they would in still air.
+    /// </summary>
+    Vector3 CarriedVelocity => Vector3.Zero;
 
     /// <summary>
     /// Entity's material bounciness for entity-entity collisions.

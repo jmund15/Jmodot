@@ -34,6 +34,12 @@ public class CharacterBodyController3D : ICharacterController3D
     public Vector3 PreMoveCurrent { get; private set; }
     public Vector3 LastNonZeroVelocity { get; private set; }
 
+    private Vector3 _carried;
+    private ulong _movedAt;
+
+    /// <remarks>Zero for a body nothing has moved since the last frame, such as one that is held or frozen.</remarks>
+    public Vector3 CarriedVelocity => Engine.GetPhysicsFrames() - _movedAt <= 1 ? _carried : Vector3.Zero;
+
     public void SetVelocity(Vector3 newVelocity)
     {
         this._body.Velocity = newVelocity;
@@ -50,9 +56,8 @@ public class CharacterBodyController3D : ICharacterController3D
     {
         PreMoveCurrent = current;
         PreMoveVelocity = _body.Velocity + current;
-        _body.Velocity = PreMoveVelocity;
-        _body.MoveAndSlide();
-        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, PreMoveVelocity, current);
+        _carried = CarriedSlide.Move(_body, current);
+        _movedAt = Engine.GetPhysicsFrames();
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;

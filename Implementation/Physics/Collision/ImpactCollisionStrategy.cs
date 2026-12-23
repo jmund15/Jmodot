@@ -41,6 +41,7 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
 
         // Read before the solve, which pushes the target.
         var targetVelocity = targetIsElastic ? targetImpactable!.Velocity : Vector3.Zero;
+        var targetMotion = targetVelocity + (targetIsElastic ? targetImpactable!.CarriedVelocity : Vector3.Zero);
 
         ImpactSolveResult result;
 
@@ -71,7 +72,7 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
         float ownClosing = ImpactPhysics.ClosingSpeed(own, targetVelocity, normal);
         if (ownClosing <= 0f) { return PhysicsApplyResult.Applied; }
 
-        float share = ownClosing / ImpactPhysics.ClosingSpeed(struck, targetVelocity, normal);
+        float share = ownClosing / ImpactPhysics.ClosingSpeed(struck, targetMotion, normal);
         var finalVelocity = own + ((result.NewVelocityA - struck) * share);
 
         if (BounceRandomness > 0)

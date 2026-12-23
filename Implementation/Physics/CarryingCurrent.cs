@@ -10,15 +10,13 @@ using Godot;
 /// </summary>
 /// <remarks>
 /// So a body at rest owns nothing when the current ends, and a walker leaves the surface as soon as it out-runs the
-/// current. A host adds the current before its step and takes it off here after.
+/// current. A body the engine moves by itself adds the current before its step and takes it off here after; a walker
+/// moves through <see cref="CarriedSlide"/>.
 /// </remarks>
 public static class CarryingCurrent
 {
     /// <summary>How much of the speed into a surface, in metres per second, must be gone for a contact to have stopped the body.</summary>
     private const float StoppedSpeed = 0.01f;
-
-    /// <summary>The margin the engine adds to a walker's floor angle when it tells a floor or a ceiling from a wall, in radians.</summary>
-    private const float FloorAngleMargin = 0.01f;
 
     /// <summary>The own velocity of a body the engine moves by itself.</summary>
     /// <remarks>
@@ -45,79 +43,6 @@ public static class CarryingCurrent
         return own;
     }
 
-    /// <summary>The own velocity of a body that has just run <c>MoveAndSlide</c>.</summary>
-    /// <remarks>
-    /// The engine can stop a walker whole at a wall, its speed along the wall included, so in contact this starts from
-    /// what the body brought to the step, never from what the step left.
-    /// </remarks>
-    /// <param name="body">The body, still holding the slide collisions of the step.</param>
-    /// <param name="moved">The velocity the step left the body with.</param>
-    /// <param name="handed">The velocity the step was given: the body's own with the current on top.</param>
-    /// <param name="current">The current added for the step.</param>
-    public static Vector3 TakeOff(CharacterBody3D body, Vector3 moved, Vector3 handed, Vector3 current)
-    {
-        if (current == Vector3.Zero) { return moved; }
-
-        bool walks = body.MotionMode == CharacterBody3D.MotionModeEnum.Grounded;
-        // The engine can stand a walker on a floor without reporting a contact, so the floor is read from the body.
-        bool stands = walks && body.IsOnFloor();
-        int slides = body.GetSlideCollisionCount();
-        if (slides == 0 && !stands) { return moved - current; }
-
-        // As in the engine, a floor of any slope cuts a walker's velocity along its up direction and a wall of any
-        // slant cuts it level. Cutting along the slanted normal would turn a push into the wall into a climb.
-        var own = handed - current;
-        if (stands) { own = WithoutPush(own, handed, body.UpDirection); }
-        for (int i = 0; i < slides; i++)
-        {
-            var slide = body.GetSlideCollision(i);
-            for (int j = 0; j < slide.GetCollisionCount(); j++)
-            {
-                var normal = slide.GetNormal(j);
-                if (walks)
-                {
-                    float fromUp = normal.AngleTo(body.UpDirection);
-                    if (fromUp <= body.FloorMaxAngle + FloorAngleMargin) { continue; }
-                    bool isCeiling = Mathf.Pi - fromUp <= body.FloorMaxAngle + FloorAngleMargin;
-                    if (!isCeiling) { normal = normal.Slide(body.UpDirection).Normalized(); }
-                }
-
-                own = WithoutPush(own, handed, normal);
-            }
-        }
-
-        return own;
-    }
-
-    /// <inheritdoc cref="TakeOff(CharacterBody3D, Vector3, Vector3, Vector3)"/>
-    public static Vector2 TakeOff(CharacterBody2D body, Vector2 moved, Vector2 handed, Vector2 current)
-    {
-        if (current == Vector2.Zero) { return moved; }
-
-        bool walks = body.MotionMode == CharacterBody2D.MotionModeEnum.Grounded;
-        bool stands = walks && body.IsOnFloor();
-        int slides = body.GetSlideCollisionCount();
-        if (slides == 0 && !stands) { return moved - current; }
-
-        var own = handed - current;
-        if (stands) { own = WithoutPush(own, handed, body.UpDirection); }
-        for (int i = 0; i < slides; i++)
-        {
-            var normal = body.GetSlideCollision(i).GetNormal();
-            if (walks)
-            {
-                float fromUp = Mathf.Abs(normal.AngleTo(body.UpDirection));
-                if (fromUp <= body.FloorMaxAngle + FloorAngleMargin) { continue; }
-                bool isCeiling = Mathf.Pi - fromUp <= body.FloorMaxAngle + FloorAngleMargin;
-                if (!isCeiling) { normal = normal.Slide(body.UpDirection).Normalized(); }
-            }
-
-            own = WithoutPush(own, handed, normal);
-        }
-
-        return own;
-    }
-
     /// <summary>
     /// The velocity a body struck a surface with: its own, and of the current only the speed square to the surface.
     /// What the current carried along the surface struck nothing.
@@ -137,11 +62,4 @@ public static class CarryingCurrent
         float away = rebound.Dot(normal);
         return away > 0f && away + current.Dot(normal) <= 0f ? rebound - (normal * away) : rebound;
     }
-
-    /// <summary>What a body owns after a surface answered the step: its own velocity less its own push into the surface.</summary>
-    private static Vector3 WithoutPush(Vector3 own, Vector3 handed, Vector3 normal)
-        => handed.Dot(normal) < 0f ? own - (normal * Mathf.Min(own.Dot(normal), 0f)) : own;
-
-    private static Vector2 WithoutPush(Vector2 own, Vector2 handed, Vector2 normal)
-        => handed.Dot(normal) < 0f ? own - (normal * Mathf.Min(own.Dot(normal), 0f)) : own;
 }

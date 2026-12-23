@@ -50,9 +50,7 @@ public class CharacterBodyController2D : ICharacterController2D
     {
         PreMoveCurrent = current;
         PreMoveVelocity = _body.Velocity + current;
-        _body.Velocity = PreMoveVelocity;
-        _body.MoveAndSlide();
-        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, PreMoveVelocity, current);
+        CarriedSlide.Move(_body, current);
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;
