@@ -29,10 +29,11 @@ public interface ICollisionHost : ICollisionResponseHost
     ICharacterController3D Controller { get; }
 
     /// <summary>
-    /// The stream this body's random bounce deviation draws from. A host with a seed returns the same
-    /// instance on every call, so successive bounces advance it; the default is unseeded.
+    /// The stream this body's random bounce deviation draws from. It is the same instance on every read, so
+    /// successive bounces advance it: the one a spawner set, or an unseeded one until then. A pooled host drops it
+    /// on reset.
     /// </summary>
-    JmoRng BounceRng => JmoRng.UnseededByDesign();
+    JmoRng BounceRng { get; set; }
 
     Vector3 ICollisionResponseHost.CollisionImpactVelocity => Controller.PreMoveVelocity;
 
