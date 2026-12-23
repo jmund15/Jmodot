@@ -31,7 +31,7 @@ using Shared;
 /// <para>
 /// <c>[Export]</c>-resolved dependencies are exempt from the Phase-2 subscription rule: a
 /// scene-load-time reference is not subject to the sibling-ordering race, so subscribing to it in
-/// <c>_Ready</c> is correct (canonical: <c>VisualEffectController.Composer</c>).
+/// <c>_Ready</c> is correct.
 /// </para>
 /// </remarks>
 public interface IComponent : IGodotNodeInterface

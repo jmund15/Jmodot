@@ -33,7 +33,7 @@ public class MovementProcessor3D : IMovementProcessor3D
     private readonly ContinuingContactTracker _slideContacts = new();
 
     private readonly IMovementStrategy3D? _default;
-    private IMovementStrategy3D? _override;
+    private readonly OwnedSlot<IMovementStrategy3D> _overrideSlot = new("Movement");
 
     private readonly OwnedSlot<bool> _suspensionSlot = new("Movement");
 
@@ -61,27 +61,22 @@ public class MovementProcessor3D : IMovementProcessor3D
 
     public IMovementStrategy3D? Default => _default;
 
-    public IMovementStrategy3D? ActiveStrategy => _override ?? _default;
+    public IMovementStrategy3D? ActiveStrategy => _overrideSlot.Value ?? _default;
 
-    public void SetStrategyOverride(IMovementStrategy3D strategy)
+    public bool TryClaimStrategyOverride(StringName owner, IMovementStrategy3D? strategy)
     {
-        if (_override != null && !ReferenceEquals(_override, strategy))
+        if (strategy == null)
         {
-            JmoLogger.Warning(this,
-                $"SetStrategyOverride conflict: replacing {_override.GetType().Name} with {strategy.GetType().Name}. " +
-                "Slot is single-writer-at-a-time by convention; concurrent writers indicate a design smell.");
+            ReleaseStrategyOverride(owner);
+            return true;
         }
-        _override = strategy;
+
+        return _overrideSlot.TryClaim(owner, strategy, _owner, "Strategy override");
     }
 
-    public void ClearStrategyOverride()
+    public void ReleaseStrategyOverride(StringName owner)
     {
-        if (_override == null)
-        {
-            JmoLogger.Warning(this, "ClearStrategyOverride called when no override was active.");
-            return;
-        }
-        _override = null;
+        if (_overrideSlot.Owner == owner) { _overrideSlot.Clear(); }
     }
 
     public bool IsSuspended => _suspensionSlot.IsClaimed;
@@ -119,7 +114,7 @@ public class MovementProcessor3D : IMovementProcessor3D
         {
             throw new System.InvalidOperationException(
                 "MovementProcessor3D.ProcessMovement(direction, delta) called with neither override nor Default set. " +
-                "Pass a defaultStrategy at construction or call SetStrategyOverride first.");
+                "Pass a defaultStrategy at construction or call TryClaimStrategyOverride first.");
         }
         ProcessMovement(active, desiredDirection, delta);
     }
