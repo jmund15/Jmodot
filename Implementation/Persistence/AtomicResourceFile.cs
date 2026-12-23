@@ -32,7 +32,8 @@ public static class AtomicResourceFile
 
     /// <summary>
     /// Writes <paramref name="resource"/> through a temp copy. With <paramref name="keepBackup"/> the previous file
-    /// replaces the backup unread, so the caller first moves aside a file that must not become one.
+    /// replaces the backup unread, so the caller first moves aside a file that must not become one. A backup that
+    /// cannot be replaced is a warning, and the write goes on without a new one.
     /// </summary>
     public static Error WriteAtomic<T>(T resource, string userPath, bool keepBackup = false) where T : Resource
     {
@@ -46,15 +47,21 @@ public static class AtomicResourceFile
             return saveErr;
         }
 
-        if (FileAccess.FileExists(userPath))
+        if (keepBackup && FileAccess.FileExists(userPath))
         {
-            var clearErr = keepBackup ? MoveToBackup(userPath) : RemoveIfPresent(userPath);
-            if (clearErr != Error.Ok)
+            var backupErr = MoveToBackup(userPath);
+            if (backupErr != Error.Ok)
             {
-                AtomicFileHelper.CleanupTemp(tmpPath);
-                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: failed to clear destination '{userPath}': {clearErr} (tmp cleaned)");
-                return clearErr;
+                JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: could not keep the previous '{userPath}' as its backup: {backupErr}; writing without one");
             }
+        }
+
+        var clearErr = AtomicFileHelper.RemoveWithRetry(userPath);
+        if (clearErr != Error.Ok)
+        {
+            AtomicFileHelper.CleanupTemp(tmpPath);
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: failed to clear destination '{userPath}': {clearErr} (tmp cleaned)");
+            return clearErr;
         }
 
         var renameErr = AtomicFileHelper.RenameWithRetry(tmpPath, userPath);
@@ -74,11 +81,11 @@ public static class AtomicResourceFile
     /// the temp copy an interrupted <see cref="WriteAtomic{T}"/> left behind.
     /// </summary>
     public static bool Exists(string userPath)
-        => FileAccess.FileExists(userPath) || FileAccess.FileExists(AtomicFileHelper.MakeTempPath(userPath));
+        => AtomicFileHelper.Exists(userPath) || FileAccess.FileExists(AtomicFileHelper.MakeTempPath(userPath));
 
     /// <summary>
-    /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable or not a
-    /// <typeparamref name="T"/>. The default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives
+    /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable, not a
+    /// <typeparamref name="T"/>, or still not open to reading after <see cref="AtomicFileHelper.CheckReadable"/>. The default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives
     /// each call its own instance. <see cref="ResourceLoader.CacheMode.Reuse"/> can return an instance older than the
     /// file, and <see cref="ResourceLoader.CacheMode.Replace"/> overwrites instances earlier calls returned.
     /// </summary>
@@ -98,8 +105,15 @@ public static class AtomicResourceFile
             JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: recovered an interrupted write of '{userPath}'");
         }
 
-        if (!FileAccess.FileExists(userPath))
+        var readable = AtomicFileHelper.CheckReadable(userPath);
+        if (readable == Error.FileNotFound)
         {
+            return null;
+        }
+
+        if (readable != Error.Ok)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: cannot open '{userPath}': {readable}");
             return null;
         }
 
@@ -130,52 +144,16 @@ public static class AtomicResourceFile
         return err != Error.Ok ? err : RemoveIfPresent(userPath);
     }
 
-    /// <summary>
-    /// Sets a file the caller rejected aside under <see cref="AtomicFileHelper.MakeQuarantinePath"/>, replacing an
-    /// older quarantined file, so it stays available for inspection. No-op when <paramref name="userPath"/> is absent.
-    /// A temp copy is left in place: it is the newer content of an interrupted write.
-    /// </summary>
-    public static Error Quarantine(string userPath)
-    {
-        if (!FileAccess.FileExists(userPath))
-        {
-            return Error.Ok;
-        }
-
-        var quarantinePath = AtomicFileHelper.MakeQuarantinePath(userPath);
-        var err = RemoveIfPresent(quarantinePath);
-        if (err == Error.Ok)
-        {
-            err = AtomicFileHelper.RenameWithRetry(userPath, quarantinePath);
-        }
-
-        if (err == Error.Ok)
-        {
-            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] Quarantine: moved '{userPath}' to '{quarantinePath}'");
-        }
-        else
-        {
-            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] Quarantine: failed to move '{userPath}' to '{quarantinePath}': {err}");
-        }
-
-        return err;
-    }
-
     private static Error MoveToBackup(string userPath)
     {
         var backupPath = AtomicFileHelper.MakeBackupPath(userPath);
-        var err = RemoveIfPresent(backupPath);
+        var err = AtomicFileHelper.RemoveWithRetry(backupPath);
         return err != Error.Ok ? err : AtomicFileHelper.RenameWithRetry(userPath, backupPath);
     }
 
     private static Error RemoveIfPresent(string path)
     {
-        if (!FileAccess.FileExists(path))
-        {
-            return Error.Ok;
-        }
-
-        var err = DirAccess.RemoveAbsolute(path);
+        var err = AtomicFileHelper.RemoveWithRetry(path);
         if (err != Error.Ok)
         {
             JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] failed to remove '{path}': {err}");

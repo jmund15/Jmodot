@@ -1,12 +1,14 @@
 namespace Jmodot.Implementation.Persistence;
 
+using System;
 using System.Threading;
 using Godot;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Shared low-level atomic-file primitives used by <see cref="AtomicResourceFile"/> and
-/// <see cref="AtomicConfigFile"/>. Pure file-I/O — no logging side-effects; the calling
-/// public methods own their own <c>LogTag</c> for caller-discriminable Warning emissions.
+/// <see cref="AtomicConfigFile"/>. They log nothing, so the calling
+/// public methods warn under their own <c>LogTag</c>; <see cref="SetAside"/> warns under the tag it is given.
 /// <para>
 /// Memory rules pinned here: <c>arch_rule_atomic_rename_tmp_is_durable.md</c> (the rename
 /// IS the commit; on failure tmp IS the new state) and
@@ -27,30 +29,58 @@ public static class AtomicFileHelper
     public static string MakeTempPath(string userPath) => InsertBeforeExtension(userPath, ".tmp");
 
     /// <summary>
-    /// Compose the path a rejected file is set aside under, by inserting <c>.corrupt</c> the way
-    /// <see cref="MakeTempPath"/> inserts <c>.tmp</c>.
-    /// </summary>
-    public static string MakeQuarantinePath(string userPath) => InsertBeforeExtension(userPath, ".corrupt");
-
-    /// <summary>
     /// Compose the path of the previous version a durable save keeps, by inserting <c>.bak</c> the way
     /// <see cref="MakeTempPath"/> inserts <c>.tmp</c>.
     /// </summary>
     public static string MakeBackupPath(string userPath) => InsertBeforeExtension(userPath, ".bak");
 
     /// <summary>
-    /// The first unused path for setting <paramref name="userPath"/> aside under <paramref name="marker"/>:
-    /// the marker itself, then the marker numbered from 2.
+    /// True when anything is at <paramref name="path"/>, also when it cannot be opened.
     /// </summary>
-    public static string MakeSetAsidePath(string userPath, string marker)
+    public static bool Exists(string path) => OpenError(path) != Error.FileNotFound;
+
+    /// <summary>
+    /// Whether <paramref name="path"/> can be read: <see cref="Error.Ok"/>, <see cref="Error.FileNotFound"/>, or why
+    /// it cannot be opened. Retries as <see cref="RenameWithRetry"/> does, because another program can hold the file
+    /// for a moment.
+    /// </summary>
+    public static Error CheckReadable(string path) => Retry(() => OpenError(path));
+
+    /// <summary>
+    /// Moves a file the caller rejected out of the way so that a write cannot destroy it, and warns under
+    /// <paramref name="logTag"/>. The new name is <paramref name="userPath"/> with <paramref name="marker"/> before
+    /// the extension, numbered from 2 when that is taken; with <paramref name="replaceEarlier"/> the earlier file is
+    /// replaced instead. When only the temp copy of an interrupted write is left, it is that copy that moves.
+    /// Returns <see cref="Error.Ok"/> once nothing is at <paramref name="userPath"/>.
+    /// </summary>
+    public static Error SetAside(string userPath, string marker, string logTag, bool replaceEarlier = false)
     {
-        var candidate = InsertBeforeExtension(userPath, marker);
-        for (var n = 2; FileAccess.FileExists(candidate); n++)
+        var err = RecoverTemp(userPath) ?? Error.Ok;
+        if (err == Error.Ok && !Exists(userPath))
         {
-            candidate = InsertBeforeExtension(userPath, $"{marker}.{n}");
+            return Error.Ok;
         }
 
-        return candidate;
+        var asidePath = InsertBeforeExtension(userPath, marker);
+        for (var n = 2; !replaceEarlier && FileAccess.FileExists(asidePath); n++)
+        {
+            asidePath = InsertBeforeExtension(userPath, $"{marker}.{n}");
+        }
+
+        if (err == Error.Ok)
+        {
+            err = RemoveWithRetry(asidePath);
+        }
+
+        if (err == Error.Ok)
+        {
+            err = RenameWithRetry(userPath, asidePath);
+        }
+
+        JmoLogger.Warning(logTag, err == Error.Ok
+            ? $"[{logTag}] cannot use '{userPath}'; set it aside as '{asidePath}'"
+            : $"[{logTag}] cannot use '{userPath}' and could not set it aside as '{asidePath}': {err}");
+        return err;
     }
 
     /// <summary>
@@ -59,7 +89,7 @@ public static class AtomicFileHelper
     /// </summary>
     public static Error? RecoverTemp(string userPath)
     {
-        if (FileAccess.FileExists(userPath))
+        if (Exists(userPath))
         {
             return null;
         }
@@ -74,25 +104,14 @@ public static class AtomicFileHelper
     /// Returns the last observed <see cref="Error"/> on exhaustion. Caller is responsible
     /// for any logging or recovery on a non-OK return.
     /// </summary>
-    public static Error RenameWithRetry(string from, string to)
-    {
-        var lastErr = Error.Ok;
-        for (var attempt = 0; attempt < RenameRetryCount; attempt++)
-        {
-            lastErr = DirAccess.RenameAbsolute(from, to);
-            if (lastErr == Error.Ok)
-            {
-                return Error.Ok;
-            }
+    public static Error RenameWithRetry(string from, string to) => Retry(() => DirAccess.RenameAbsolute(from, to));
 
-            if (attempt < RenameRetryCount - 1)
-            {
-                Thread.Sleep(RenameRetryDelayMs);
-            }
-        }
-
-        return lastErr;
-    }
+    /// <summary>
+    /// Removes the file at <paramref name="path"/>, retrying as <see cref="RenameWithRetry"/> does.
+    /// <see cref="Error.Ok"/> when there is none.
+    /// </summary>
+    public static Error RemoveWithRetry(string path)
+        => FileAccess.FileExists(path) ? Retry(() => DirAccess.RemoveAbsolute(path)) : Error.Ok;
 
     /// <summary>
     /// Remove the temp file at <paramref name="tmpPath"/> if it exists. Silently no-ops
@@ -104,6 +123,24 @@ public static class AtomicFileHelper
         {
             DirAccess.RemoveAbsolute(tmpPath);
         }
+    }
+
+    private static Error OpenError(string path)
+    {
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+        return file == null ? FileAccess.GetOpenError() : Error.Ok;
+    }
+
+    private static Error Retry(Func<Error> attempt)
+    {
+        var err = attempt();
+        for (var n = 1; n < RenameRetryCount && err != Error.Ok && err != Error.FileNotFound; n++)
+        {
+            Thread.Sleep(RenameRetryDelayMs);
+            err = attempt();
+        }
+
+        return err;
     }
 
     private static string InsertBeforeExtension(string userPath, string marker)

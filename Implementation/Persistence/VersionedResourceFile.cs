@@ -9,141 +9,146 @@ using Jmodot.Core.Persistence;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
-/// The one read and write path of a versioned <c>.tres</c> save. A file is usable when it loads as
-/// <typeparamref name="T"/>, its schema version is from 0 to the current one and its migrations run.
+/// The one read and write path of a versioned <c>.tres</c> save. A file is usable when it opens, loads as
+/// <typeparamref name="T"/>, is not from a newer schema version and its migrations run.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A <c>durable</c> save keeps its previous version as <see cref="AtomicFileHelper.MakeBackupPath"/>. It never
-/// overwrites a file it cannot use: the file is first set aside under <c>.corrupt</c>, or under <c>.v&lt;n&gt;</c>
-/// when a newer schema version <c>n</c> wrote it, and an earlier set-aside file is never replaced. A load that
-/// cannot use the main file takes the backup and makes it the main file.
+/// A save type keeps one instance for its file for the whole session, because the instance remembers which files a
+/// load rejected. A write never overwrites, deletes or turns into the backup a file that a load rejected, whatever the
+/// file holds by then: it first sets the file aside under <c>.corrupt</c>, or under <c>.v&lt;n&gt;</c> when a newer
+/// schema version <c>n</c> wrote it. While the main file cannot be set aside, <see cref="Write"/> writes nothing and
+/// returns the error.
 /// </para>
 /// <para>
-/// A save that is not durable keeps no backup. It quarantines an unusable file when it is loaded
-/// (<see cref="AtomicResourceFile.Quarantine"/>) and leaves a newer file in place.
+/// A <c>durable</c> save keeps its previous version as <see cref="AtomicFileHelper.MakeBackupPath"/>, and a load that
+/// cannot use the main file takes that backup. A backup that cannot be replaced stays as it is and does not stop a
+/// write. An earlier set-aside file is never replaced.
+/// </para>
+/// <para>
+/// A save that is not durable keeps no backup and one set-aside file per marker. A load leaves a file from a newer
+/// schema version in place, where a newer build can still read it, until the next write.
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The payload resource.</typeparam>
 public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersioned
 {
+    private const string CorruptMarker = ".corrupt";
+
     private static readonly Regex SchemaVersionLine = new(@"^SchemaVersion = (-?\d+)\r?$", RegexOptions.Multiline);
 
     private readonly string _logTag;
+    private readonly string _backupPath;
     private readonly int _currentVersion;
     private readonly IReadOnlyDictionary<int, Action<T>> _migrations;
     private readonly bool _durable;
 
+    // Path of each rejected file that is still in place, with the marker to set it aside under. Only setting the file
+    // aside clears an entry: a later read that succeeds does not mean the session's data came from that file.
+    private readonly Dictionary<string, string> _rejected = new();
+
     /// <param name="logTag">Names the owning save in warnings.</param>
-    /// <param name="currentVersion">The newest schema version this build reads.</param>
+    /// <param name="path">The save's main file, under <c>user://</c>.</param>
+    /// <param name="currentVersion">The schema version this build writes, and the newest it reads.</param>
     /// <param name="migrations">Keyed by source version, as <see cref="SchemaMigrator"/> reads them.</param>
     /// <param name="durable">True for progress the player must not lose; see the class remarks.</param>
     public VersionedResourceFile(
         string logTag,
+        string path,
         int currentVersion,
         IReadOnlyDictionary<int, Action<T>> migrations,
         bool durable)
     {
         this._logTag = logTag;
+        this.Path = path;
+        this._backupPath = AtomicFileHelper.MakeBackupPath(path);
         this._currentVersion = currentVersion;
         this._migrations = migrations;
         this._durable = durable;
     }
 
+    /// <summary>The save's main file.</summary>
+    public string Path { get; }
+
     /// <summary>True when <see cref="TryLoad"/> has a file to read.</summary>
-    public bool Exists(string userPath)
-        => AtomicResourceFile.Exists(userPath)
-            || (this._durable && FileAccess.FileExists(AtomicFileHelper.MakeBackupPath(userPath)));
+    public bool Exists
+        => AtomicResourceFile.Exists(this.Path) || (this._durable && AtomicFileHelper.Exists(this._backupPath));
 
     /// <summary>
     /// Reads and migrates the save. False, with <paramref name="data"/> null, when no copy of it is usable. Moves
     /// files on disk as the class remarks describe.
     /// </summary>
-    public bool TryLoad(string userPath, [NotNullWhen(true)] out T? data)
+    public bool TryLoad([NotNullWhen(true)] out T? data)
     {
-        data = null;
-        if (!this.Exists(userPath))
+        // Setting a rejected main file aside can uncover the temp copy of an interrupted write, which is read next.
+        while (AtomicResourceFile.Exists(this.Path))
         {
-            return false;
-        }
-
-        if (AtomicResourceFile.Exists(userPath))
-        {
-            var (stored, version) = this.Read(userPath);
-            if (this.IsUsable(stored, version) && this.TryMigrate(stored, userPath))
+            data = this.ReadUsable(this.Path, out var marker);
+            if (data != null)
             {
-                data = stored;
                 return true;
             }
 
-            if (!this._durable)
+            this._rejected[this.Path] = marker;
+            var newerBuildCanRead = !this._durable && marker != CorruptMarker;
+            if (newerBuildCanRead || this.SetRejectedAside(this.Path) != Error.Ok)
             {
-                if (version > this._currentVersion)
-                {
-                    this.Warn($"On-disk schema version {version} is newer than supported {this._currentVersion} for '{userPath}'; not loading it.");
-                    return false;
-                }
-
-                this.Warn($"'{userPath}' is not a usable save.");
-                AtomicResourceFile.Quarantine(userPath);
-                return false;
+                break;
             }
-
-            this.SetAside(userPath, version);
         }
 
-        return this._durable && this.TryRestoreBackup(userPath, out data);
+        data = null;
+        return this._durable && this.TryRestoreBackup(out data);
     }
 
     /// <summary>
-    /// Writes <paramref name="data"/> as it stands, stamping no version. A durable save returns an error and writes
-    /// nothing when a file it cannot use cannot be set aside.
+    /// Stamps the current schema version on <paramref name="data"/> and writes it. Returns an error and writes nothing
+    /// while a main file it must not overwrite cannot be set aside.
     /// </summary>
-    public Error Write(T data, string userPath)
+    public Error Write(T data)
     {
-        if (this._durable)
+        var err = this._durable ? this.SetAsideUnlessUsable(this.Path) : this.SetRejectedAside(this.Path);
+        if (err != Error.Ok)
         {
-            foreach (var copy in new[] { userPath, AtomicFileHelper.MakeBackupPath(userPath) })
-            {
-                var err = this.SetAsideIfUnusable(copy);
-                if (err != Error.Ok)
-                {
-                    return err;
-                }
-            }
+            return err;
         }
 
-        return AtomicResourceFile.WriteAtomic(data, userPath, keepBackup: this._durable);
+        data.SchemaVersion = this._currentVersion;
+        var keepBackup = this._durable && this.SetAsideUnlessUsable(this._backupPath) == Error.Ok;
+        return AtomicResourceFile.WriteAtomic(data, this.Path, keepBackup);
     }
 
-    private bool TryRestoreBackup(string userPath, [NotNullWhen(true)] out T? data)
+    /// <summary>Removes every copy <see cref="TryLoad"/> could read. Files set aside stay.</summary>
+    public Error Delete() => AtomicResourceFile.DeleteIfExists(this.Path);
+
+    private bool TryRestoreBackup([NotNullWhen(true)] out T? data)
     {
         data = null;
-        var backupPath = AtomicFileHelper.MakeBackupPath(userPath);
-        if (!FileAccess.FileExists(backupPath))
+        if (!AtomicFileHelper.Exists(this._backupPath))
         {
             return false;
         }
 
-        var (stored, version) = this.Read(backupPath);
-        if (!this.IsUsable(stored, version) || !this.TryMigrate(stored, backupPath))
+        data = this.ReadUsable(this._backupPath, out var marker);
+        if (data == null)
         {
-            this.SetAside(backupPath, version);
+            this._rejected[this._backupPath] = marker;
+            this.SetRejectedAside(this._backupPath);
             return false;
         }
 
-        data = stored;
-        // A main file still here could not be set aside, and the backup stays where it is.
-        var err = FileAccess.FileExists(userPath)
+        // A main file or temp copy still here could not be set aside, and the backup stays where it is.
+        var err = AtomicResourceFile.Exists(this.Path)
             ? Error.AlreadyExists
-            : AtomicFileHelper.RenameWithRetry(backupPath, userPath);
+            : AtomicFileHelper.RenameWithRetry(this._backupPath, this.Path);
         this.Warn(err == Error.Ok
-            ? $"'{userPath}' was missing or unusable; restored the last good save from '{backupPath}'."
-            : $"'{userPath}' was missing or unusable; loaded '{backupPath}' but could not restore it: {err}");
+            ? $"'{this.Path}' was missing or unusable; restored the last good save from '{this._backupPath}'."
+            : $"'{this.Path}' was missing or unusable; loaded '{this._backupPath}' but could not restore it: {err}");
         return true;
     }
 
-    private (T? Stored, int Version) Read(string path)
+    /// <summary>The migrated content of a usable file; otherwise null, with the marker to set the file aside under.</summary>
+    private T? ReadUsable(string path, out string marker)
     {
         T? stored = null;
         try
@@ -156,11 +161,17 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
             this.Warn($"Load failed reading '{path}': {ex}");
         }
 
-        return (stored, stored?.SchemaVersion ?? ReadVersionFromText(path));
-    }
+        var version = stored?.SchemaVersion ?? ReadVersionFromText(path);
+        if (version > this._currentVersion)
+        {
+            this.Warn($"On-disk schema version {version} is newer than supported {this._currentVersion} for '{path}'; not loading it.");
+            marker = $".v{version}";
+            return null;
+        }
 
-    private bool IsUsable([NotNullWhen(true)] T? stored, int version)
-        => stored != null && version >= 0 && version <= this._currentVersion;
+        marker = CorruptMarker;
+        return stored != null && this.TryMigrate(stored, path) ? stored : null;
+    }
 
     private bool TryMigrate(T stored, string path)
     {
@@ -176,30 +187,32 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         }
     }
 
-    private Error SetAsideIfUnusable(string path)
+    /// <summary>Clears <paramref name="path"/> for a write that replaces it: a usable file stays, any other is set aside.</summary>
+    private Error SetAsideUnlessUsable(string path)
     {
-        if (!FileAccess.FileExists(path))
+        if (!this._rejected.ContainsKey(path)
+            && AtomicResourceFile.Exists(path)
+            && this.ReadUsable(path, out var marker) == null)
         {
-            return Error.Ok;
+            this._rejected[path] = marker;
         }
 
-        var (stored, version) = this.Read(path);
-        return this.IsUsable(stored, version) ? Error.Ok : this.SetAside(path, version);
+        return this.SetRejectedAside(path);
     }
 
-    private Error SetAside(string path, int version)
+    private Error SetRejectedAside(string path)
     {
-        if (!FileAccess.FileExists(path))
+        if (!this._rejected.TryGetValue(path, out var marker))
         {
             return Error.Ok;
         }
 
-        var marker = version > this._currentVersion ? $".v{version}" : ".corrupt";
-        var asidePath = AtomicFileHelper.MakeSetAsidePath(path, marker);
-        var err = AtomicFileHelper.RenameWithRetry(path, asidePath);
-        this.Warn(err == Error.Ok
-            ? $"This build cannot use '{path}'; set it aside as '{asidePath}'."
-            : $"This build cannot use '{path}' and could not set it aside as '{asidePath}': {err}");
+        var err = AtomicFileHelper.SetAside(path, marker, this._logTag, replaceEarlier: !this._durable);
+        if (err == Error.Ok)
+        {
+            this._rejected.Remove(path);
+        }
+
         return err;
     }
 
@@ -209,12 +222,13 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     // then read from the file's text. 0 when the text states none.
     private static int ReadVersionFromText(string path)
     {
-        if (!FileAccess.FileExists(path))
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+        if (file == null)
         {
             return 0;
         }
 
-        var match = SchemaVersionLine.Match(FileAccess.GetFileAsString(path));
+        var match = SchemaVersionLine.Match(file.GetAsText());
         return match.Success && int.TryParse(match.Groups[1].Value, out var version) ? version : 0;
     }
 }
