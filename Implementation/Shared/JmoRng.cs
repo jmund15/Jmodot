@@ -6,7 +6,8 @@ using Jmodot.Core.Shared;
 
 /// <summary>
 /// Seeded instance RNG wrapping <see cref="RandomNumberGenerator"/>. Every game
-/// randomness consumer holds its own instance; same seed → same sequence, always.
+/// randomness consumer holds its own instance. The same seed gives the same sequence on one engine
+/// version; Godot does not promise it across versions.
 /// <para>
 /// Determinism contract: <see cref="FromRawStreamName"/> derives a stream-isolated seed via
 /// <see cref="SeedManager.DeriveChild(int, string[])"/>; <see cref="NonDeterministic"/> is the
