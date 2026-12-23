@@ -17,7 +17,7 @@ public static class CarryingCurrent
     /// <summary>How much of the speed into a surface, in metres per second, must be gone for a contact to have stopped the body.</summary>
     private const float StoppedSpeed = 0.01f;
 
-    /// <summary>The margin the engine adds to a walker's floor angle when it tells a floor from a wall, in radians.</summary>
+    /// <summary>The margin the engine adds to a walker's floor angle when it tells a floor or a ceiling from a wall, in radians.</summary>
     private const float FloorAngleMargin = 0.01f;
 
     /// <summary>The own velocity of a body the engine moves by itself.</summary>
@@ -56,22 +56,33 @@ public static class CarryingCurrent
     /// <param name="current">The current added for the step.</param>
     public static Vector3 TakeOff(CharacterBody3D body, Vector3 moved, Vector3 handed, Vector3 current)
     {
-        int slides = current == Vector3.Zero ? 0 : body.GetSlideCollisionCount();
-        if (slides == 0) { return moved - current; }
+        if (current == Vector3.Zero) { return moved; }
 
         bool walks = body.MotionMode == CharacterBody3D.MotionModeEnum.Grounded;
+        // The engine can stand a walker on a floor without reporting a contact, so the floor is read from the body.
+        bool stands = walks && body.IsOnFloor();
+        int slides = body.GetSlideCollisionCount();
+        if (slides == 0 && !stands) { return moved - current; }
+
+        // As in the engine, a floor of any slope cuts a walker's velocity along its up direction and a wall of any
+        // slant cuts it level. Cutting along the slanted normal would turn a push into the wall into a climb.
         var own = handed - current;
-        // A floor of any slope cuts a walker's velocity along its up direction. The engine can stand a walker on one
-        // without reporting a contact, so the floor is read from the body.
-        if (walks && body.IsOnFloor()) { own = WithoutPush(own, handed, body.UpDirection); }
+        if (stands) { own = WithoutPush(own, handed, body.UpDirection); }
         for (int i = 0; i < slides; i++)
         {
             var slide = body.GetSlideCollision(i);
             for (int j = 0; j < slide.GetCollisionCount(); j++)
             {
                 var normal = slide.GetNormal(j);
-                bool isFloor = walks && normal.AngleTo(body.UpDirection) <= body.FloorMaxAngle + FloorAngleMargin;
-                if (!isFloor) { own = WithoutPush(own, handed, normal); }
+                if (walks)
+                {
+                    float fromUp = normal.AngleTo(body.UpDirection);
+                    if (fromUp <= body.FloorMaxAngle + FloorAngleMargin) { continue; }
+                    bool isCeiling = Mathf.Pi - fromUp <= body.FloorMaxAngle + FloorAngleMargin;
+                    if (!isCeiling) { normal = normal.Slide(body.UpDirection).Normalized(); }
+                }
+
+                own = WithoutPush(own, handed, normal);
             }
         }
 
@@ -81,17 +92,27 @@ public static class CarryingCurrent
     /// <inheritdoc cref="TakeOff(CharacterBody3D, Vector3, Vector3, Vector3)"/>
     public static Vector2 TakeOff(CharacterBody2D body, Vector2 moved, Vector2 handed, Vector2 current)
     {
-        int slides = current == Vector2.Zero ? 0 : body.GetSlideCollisionCount();
-        if (slides == 0) { return moved - current; }
+        if (current == Vector2.Zero) { return moved; }
 
         bool walks = body.MotionMode == CharacterBody2D.MotionModeEnum.Grounded;
+        bool stands = walks && body.IsOnFloor();
+        int slides = body.GetSlideCollisionCount();
+        if (slides == 0 && !stands) { return moved - current; }
+
         var own = handed - current;
-        if (walks && body.IsOnFloor()) { own = WithoutPush(own, handed, body.UpDirection); }
+        if (stands) { own = WithoutPush(own, handed, body.UpDirection); }
         for (int i = 0; i < slides; i++)
         {
             var normal = body.GetSlideCollision(i).GetNormal();
-            bool isFloor = walks && Mathf.Abs(normal.AngleTo(body.UpDirection)) <= body.FloorMaxAngle + FloorAngleMargin;
-            if (!isFloor) { own = WithoutPush(own, handed, normal); }
+            if (walks)
+            {
+                float fromUp = Mathf.Abs(normal.AngleTo(body.UpDirection));
+                if (fromUp <= body.FloorMaxAngle + FloorAngleMargin) { continue; }
+                bool isCeiling = Mathf.Pi - fromUp <= body.FloorMaxAngle + FloorAngleMargin;
+                if (!isCeiling) { normal = normal.Slide(body.UpDirection).Normalized(); }
+            }
+
+            own = WithoutPush(own, handed, normal);
         }
 
         return own;
