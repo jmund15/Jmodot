@@ -13,7 +13,7 @@ using Effects.StatusEffects;
 using Shared;
 
 [GlobalClass, Tool]
-public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IHeldEffectFactory
+public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IEndlessEffectFactory
 {
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     [Export, RequiredExport] public BaseFloatValueDefinition Duration { get; set; } = null!;
@@ -26,21 +26,21 @@ public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IHel
     {
         this.ValidateRequiredExports();
 
-        var revertEffect = Build(Duration.ResolveFloatValue(stats), held: false, stats, seed);
+        var revertEffect = Build(Duration.ResolveFloatValue(stats), endless: false, stats, seed);
         revertEffect.SpreadConfig = Spread;
         return revertEffect;
     }
 
     /// <inheritdoc />
-    public ICombatEffect CreateHeld(Jmodot.Core.Stats.IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    public ICombatEffect CreateEndless(Jmodot.Core.Stats.IStatProvider? stats = null, EffectCreationSeed? seed = null)
     {
         this.ValidateRequiredExports();
 
-        return Build(0f, held: true, stats, seed);
+        return Build(0f, endless: true, stats, seed);
     }
 
     private DurationRevertEffect Build(
-        float duration, bool held, Jmodot.Core.Stats.IStatProvider? stats, EffectCreationSeed? seed)
+        float duration, bool endless, Jmodot.Core.Stats.IStatProvider? stats, EffectCreationSeed? seed)
     {
         var effect = RevertibleEffect.Create(stats, seed);
         if (effect is not IRevertibleCombatEffect revertibleEffect)
@@ -57,7 +57,7 @@ public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IHel
             TargetVisualEffect
         )
         {
-            IsHeld = held,
+            IsEndless = endless,
         };
     }
 }

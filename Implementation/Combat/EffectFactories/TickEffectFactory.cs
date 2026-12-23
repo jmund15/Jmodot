@@ -15,7 +15,7 @@ using Effects.StatusEffects;
 using Shared;
 
 [GlobalClass, Tool]
-public partial class TickEffectFactory : CombatEffectFactory, IHeldEffectFactory
+public partial class TickEffectFactory : CombatEffectFactory, IEndlessEffectFactory
 {
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     [Export] public BaseFloatValueDefinition Duration { get; set; } = new ConstantFloatDefinition(1.0f);
@@ -37,7 +37,7 @@ public partial class TickEffectFactory : CombatEffectFactory, IHeldEffectFactory
     }
 
     /// <inheritdoc />
-    public ICombatEffect CreateHeld(IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    public ICombatEffect CreateEndless(IStatProvider? stats = null, EffectCreationSeed? seed = null)
     {
         this.ValidateRequiredExports();
 
