@@ -1,6 +1,6 @@
 namespace Jmodot.Implementation.Physics;
 
-using System.Collections.Generic;
+using System;
 using Godot;
 
 /// <summary>
@@ -26,10 +26,13 @@ public static class CarriedSlide
     /// <summary>The share of a speed that counts as a push. The engine's normals are off by a few ten-thousandths, which a fast body would feel.</summary>
     private const float GrazingShare = 0.002f;
 
+    /// <summary>The most contacts <c>CharacterBody3D</c> asks for in one collision.</summary>
+    private const int MostContacts = 6;
+
     /// <summary>
     /// Moves <paramref name="body"/> by its velocity with <paramref name="current"/> on top and leaves it its own
-    /// velocity. Returns what the current added to that velocity in the end: the whole current in the open, nothing of
-    /// it into a surface that held the body.
+    /// velocity. Returns how fast the current carries the body: the whole current in the open, nothing of it into a
+    /// fixed surface. A loose body in the way takes nothing off, because the same current may carry that one too.
     /// </summary>
     public static Vector3 Move(CharacterBody3D body, Vector3 current)
     {
@@ -48,7 +51,24 @@ public static class CarriedSlide
         bool answered = body.MotionMode == CharacterBody3D.MotionModeEnum.Grounded
             && (body.GetSlideCollisionCount() > 0 || body.IsOnFloor());
         body.Velocity = answered ? Answer(body, own, own + current, moved, wasOnFloor) : moved - current;
-        return moved - body.Velocity;
+        return LessWhatIsHeld(body, current);
+    }
+
+    private static Vector3 LessWhatIsHeld(CharacterBody3D body, Vector3 current)
+    {
+        if (body.IsOnFloor() && Pushes(current, body.GetFloorNormal())) { current = current.Slide(body.GetFloorNormal()); }
+
+        for (int i = 0; i < body.GetSlideCollisionCount(); i++)
+        {
+            var slide = body.GetSlideCollision(i);
+            var normal = slide.GetNormal();
+            if (!Pushes(current, normal)) { continue; }
+
+            bool isFixed = PhysicsServer3D.BodyGetMode(slide.GetColliderRid()) == PhysicsServer3D.BodyMode.Static;
+            if (isFixed) { current = current.Slide(normal); }
+        }
+
+        return current;
     }
 
     /// <summary>
@@ -82,12 +102,13 @@ public static class CarriedSlide
         if (lands && body.IsOnFloor() && handed.Dot(up) <= 0f) { own = own.Slide(up); }
 
         bool metWall = false;
+        Span<Vector3> walls = stackalloc Vector3[MostContacts];
         for (int i = 0; i < body.GetSlideCollisionCount(); i++)
         {
             var slide = body.GetSlideCollision(i);
-            var (walls, hasCeiling) = Sort(body, slide);
+            int wallCount = SortWalls(body, slide, walls, out bool hasCeiling);
             bool answered = false;
-            foreach (var wall in walls)
+            foreach (var wall in walls[..wallCount])
             {
                 // A wall the body only touches while the step leads away from it answers nothing.
                 if (!Pushes(handed, wall) && Pushes(-moved.Slide(up), wall)) { continue; }
@@ -145,32 +166,43 @@ public static class CarriedSlide
         => velocity.Dot(normal) < -Mathf.Max(SlowestPush, velocity.Length() * GrazingShare);
 
     /// <summary>
-    /// The walls one collision holds, deepest first as the engine lists them, and whether it holds a ceiling. Walls that
-    /// together carry the body are a floor.
+    /// Fills <paramref name="walls"/> with the walls one collision holds, deepest first as the engine lists them, and
+    /// returns how many. Walls that together carry the body are a floor.
     /// </summary>
-    private static (List<Vector3> Walls, bool HasCeiling) Sort(CharacterBody3D body, KinematicCollision3D slide)
+    private static int SortWalls(CharacterBody3D body, KinematicCollision3D slide, Span<Vector3> walls, out bool hasCeiling)
     {
         var up = body.UpDirection;
         float floorAngle = body.FloorMaxAngle + FloorAngleMargin;
-        var walls = new List<Vector3>();
-        bool hasFloor = false, hasCeiling = false;
+        int count = 0;
+        bool hasFloor = false;
+        hasCeiling = false;
         for (int i = 0; i < slide.GetCollisionCount(); i++)
         {
             var normal = slide.GetNormal(i);
             float fromUp = normal.AngleTo(up);
             if (fromUp <= floorAngle) { hasFloor = true; }
             else if (Mathf.Pi - fromUp <= floorAngle) { hasCeiling = true; }
-            else if (!walls.Exists(wall => wall.IsEqualApprox(normal))) { walls.Add(normal); }
+            else if (count < walls.Length && !Holds(walls[..count], normal)) { walls[count++] = normal; }
         }
 
-        if (walls.Count > 1 && !hasFloor)
+        if (count > 1 && !hasFloor)
         {
             var sum = Vector3.Zero;
-            foreach (var wall in walls) { sum += wall; }
-            if (sum.Normalized().AngleTo(up) <= floorAngle) { walls.Clear(); }
+            foreach (var wall in walls[..count]) { sum += wall; }
+            if (sum.Normalized().AngleTo(up) <= floorAngle) { return 0; }
         }
 
-        return (walls, hasCeiling);
+        return count;
+    }
+
+    private static bool Holds(ReadOnlySpan<Vector3> walls, Vector3 normal)
+    {
+        foreach (var wall in walls)
+        {
+            if (wall.IsEqualApprox(normal)) { return true; }
+        }
+
+        return false;
     }
 
     private static Vector2 Answer(CharacterBody2D body, Vector2 own, Vector2 handed, bool wasOnFloor)

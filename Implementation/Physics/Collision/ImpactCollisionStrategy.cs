@@ -41,7 +41,8 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
 
         // Read before the solve, which pushes the target.
         var targetVelocity = targetIsElastic ? targetImpactable!.Velocity : Vector3.Zero;
-        var targetMotion = targetVelocity + (targetIsElastic ? targetImpactable!.CarriedVelocity : Vector3.Zero);
+        var targetCarried = targetIsElastic ? targetImpactable!.CarriedVelocity : Vector3.Zero;
+        var targetMotion = targetVelocity + targetCarried;
 
         ImpactSolveResult result;
 
@@ -68,8 +69,10 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
         }
 
         // The contact answers the whole strike, and the body keeps the share its own speed earned. A body the current
-        // slams into a surface it is already leaving earned none, and keeps what it has built up.
-        float ownClosing = ImpactPhysics.ClosingSpeed(own, targetVelocity, normal);
+        // slams into a surface it is already leaving earned none, and keeps what it has built up. What carries the
+        // target off faster than the body's own current follows is speed the body never struck with.
+        float carriedOff = Mathf.Max(0f, targetCarried.Dot(-normal)) - Mathf.Max(0f, current.Dot(-normal));
+        float ownClosing = ImpactPhysics.ClosingSpeed(own, targetVelocity, normal) - Mathf.Max(0f, carriedOff);
         if (ownClosing <= 0f) { return PhysicsApplyResult.Applied; }
 
         float share = ownClosing / ImpactPhysics.ClosingSpeed(struck, targetMotion, normal);

@@ -59,7 +59,11 @@ public static class ImpactPhysics
             stability, other.Stability, normal,
             CombineRestitution(self?.BounceRestitution ?? DefaultRestitution, other.BounceRestitution),
             ClampMass(self?.Mass ?? 1f), ClampMass(other.Mass));
-        if (!result.IsValid) { return result; }
+        if (!result.IsValid)
+        {
+            ImpactFrameTracker.ReleasePair(source.GetInstanceId(), target.GetInstanceId());
+            return result;
+        }
         result = result.WithNewVelocities(
             incomingVelocity + Lift(result.NewVelocityA - incomingVelocity, self?.LaunchLiftDegrees ?? 0f),
             other.Velocity + Lift(result.NewVelocityB - targetMotion, other.LaunchLiftDegrees));

@@ -176,9 +176,15 @@ public class MovementProcessor3D : IMovementProcessor3D
         var handed = _controller.Velocity + current;
         _controller.Move(current);
         var moved = _controller.Velocity + current;
-        this.ResolveSlideImpacts(handed);
+        // On a current's first step the bodies that have yet to move do not show that it carries them too, so only the
+        // body's own speed strikes. A contact that leaves open is asked again on the next step.
+        bool begins = current != Vector3.Zero && !_wasCarried;
+        _wasCarried = current != Vector3.Zero;
+        this.ResolveSlideImpacts(begins ? handed - current : handed);
         return (handed, moved);
     }
+
+    private bool _wasCarried;
 
     private void ResolveSlideImpacts(Vector3 moveVelocity)
     {

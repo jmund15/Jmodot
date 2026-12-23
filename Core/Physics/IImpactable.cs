@@ -31,8 +31,8 @@ public interface IImpactable : IGodotNodeInterface
     Vector3 Velocity { get; }
 
     /// <summary>
-    /// What a current (wind, water) adds to <see cref="Velocity"/> as it carries this entity, zero where a surface
-    /// holds it. A contact closes at the sum of the two, so two bodies in one current meet as they would in still air.
+    /// What a current (wind, water) adds to <see cref="Velocity"/> as it carries this entity, zero where a fixed
+    /// surface holds it. A contact closes at the sum of the two, so two bodies in one current meet as they would in still air.
     /// </summary>
     Vector3 CarriedVelocity => Vector3.Zero;
 

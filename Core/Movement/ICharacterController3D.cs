@@ -49,11 +49,12 @@ public interface ICharacterController3D : IGodotNodeInterface, IVelocityProvider
     Vector3 PreMoveCurrent { get; }
 
     /// <summary>
-    /// What the current added to <see cref="Velocity"/> on the last move: the body moves through the world at the sum
-    /// of the two. Unlike <see cref="PreMoveCurrent"/> it leaves out what a surface held back, so a body pinned on a
-    /// wall is carried at zero.
+    /// How fast the current carried the body on the last move, on top of <see cref="Velocity"/>. Unlike
+    /// <see cref="PreMoveCurrent"/> it leaves out what a fixed surface held back, so a body pinned on a wall is carried
+    /// at zero. Another body in the way holds nothing back: the same current may carry that one too. Only an elastic
+    /// contact reads it, so a body that answers none need not say.
     /// </summary>
-    Vector3 CarriedVelocity { get; }
+    Vector3 CarriedVelocity => Vector3.Zero;
 
     /// <summary>
     ///  Get's the last velocity of the character that was NOT zero. Useful for calculations needing a non-zero value (movement, aiming, etc.)
