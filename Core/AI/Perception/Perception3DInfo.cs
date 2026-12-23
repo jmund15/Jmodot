@@ -14,7 +14,7 @@ public class Perception3DInfo
     private float _baseConfidence;
     private MemoryDecayStrategy? _decayStrategy;
     private bool _sensingActive = true;
-    private ulong _exitTime;
+    private double _exitTime;
 
     public Perception3DInfo(Percept3D initialPercept3D)
     {
@@ -28,14 +28,14 @@ public class Perception3DInfo
     public Vector3 LastKnownPosition { get; private set; }
     public Vector3 LastKnownVelocity { get; private set; }
     public Identity Identity { get; private set; }
-    public ulong LastUpdateTime { get; private set; }
+    public double LastUpdateTime { get; private set; }
 
     /// <summary>
     ///     Calculates and returns the current confidence for this memory.
     ///     While actively sensed, returns the raw sensor confidence.
     ///     After exit, delegates to the decay strategy.
     /// </summary>
-    public float CurrentConfidence => GetConfidenceAt(GameClock.NowMsec);
+    public float CurrentConfidence => GetConfidenceAt(GameClock.NowSeconds);
 
     /// <summary>True while a sensor still reports the target; false once every sensor lost it and the memory decays on its own clock.</summary>
     public bool IsSensing => _sensingActive;
@@ -48,10 +48,10 @@ public class Perception3DInfo
     ///     While actively sensed, returns the raw sensor confidence regardless of time.
     ///     After exit, applies the decay strategy using elapsed time since exit; a null strategy never fades.
     /// </summary>
-    public float GetConfidenceAt(ulong currentTimeMs)
+    public float GetConfidenceAt(double nowSeconds)
     {
         if (_sensingActive) { return _baseConfidence; }
-        var elapsed = (currentTimeMs - _exitTime) / 1000f;
+        var elapsed = (float)(nowSeconds - _exitTime);
         return _decayStrategy?.CalculateConfidence(_baseConfidence, elapsed) ?? _baseConfidence;
     }
 
@@ -64,25 +64,25 @@ public class Perception3DInfo
     /// <param name="projectionInfluence">0.0 = no projection (raw position), 1.0 = full projection.
     /// Gives consumers (considerations, escape checks) control over how much velocity prediction to use.</param>
     public Vector3 GetProjectedPosition(float projectionInfluence = 1f)
-        => GetProjectedPosition(GameClock.NowMsec, projectionInfluence);
+        => GetProjectedPosition(GameClock.NowSeconds, projectionInfluence);
 
     /// <summary>
     ///     Test-friendly overload that accepts an explicit timestamp for deterministic testing.
     /// </summary>
-    public Vector3 GetProjectedPosition(ulong currentTimeMs, float projectionInfluence = 1f)
+    public Vector3 GetProjectedPosition(double nowSeconds, float projectionInfluence = 1f)
     {
         if (projectionInfluence < 0.0001f || LastKnownVelocity.LengthSquared() < 0.0001f)
         {
             return LastKnownPosition;
         }
 
-        float timeSinceUpdate = (currentTimeMs - LastUpdateTime) / 1000f;
+        float timeSinceUpdate = (float)(nowSeconds - LastUpdateTime);
         if (timeSinceUpdate <= 0f)
         {
             return LastKnownPosition;
         }
 
-        float confidence = GetConfidenceAt(currentTimeMs);
+        float confidence = GetConfidenceAt(nowSeconds);
         return LastKnownPosition + LastKnownVelocity * timeSinceUpdate * confidence * projectionInfluence;
     }
 

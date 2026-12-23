@@ -26,7 +26,7 @@ public class Perception2DInfo
     public Vector2 LastKnownPosition { get; private set; }
     public Vector2 LastKnownVelocity { get; private set; }
     public Identity Identity { get; private set; }
-    public ulong LastUpdateTime { get; private set; }
+    public double LastUpdateTime { get; private set; }
 
     /// <summary>
     ///     Calculates and returns the current, time-decayed confidence for this memory. This is an
@@ -34,7 +34,7 @@ public class Perception2DInfo
     /// </summary>
     public float CurrentConfidence =>
         this._decayStrategy?.CalculateConfidence(this._baseConfidence,
-            (GameClock.NowMsec - this.LastUpdateTime) / 1000.0f) ?? this._baseConfidence;
+            (float)(GameClock.NowSeconds - this.LastUpdateTime)) ?? this._baseConfidence;
 
     /// <summary>Returns true if the memory is still considered active (confidence is above zero).</summary>
     public bool IsActive => this.CurrentConfidence > 0.001f; // Use a small epsilon to avoid floating point issues.

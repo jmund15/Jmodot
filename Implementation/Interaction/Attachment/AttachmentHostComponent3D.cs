@@ -578,12 +578,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (rider.GetUnderlyingNode() is not Node node) { return false; }
         if (!GodotObject.IsInstanceValid(node)) { return false; }
 
-        for (Node? ancestor = node; ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.IsQueuedForDeletion()) { return false; }
-        }
-
-        return true;
+        return !node.IsQueuedWithAncestors();
     }
 
     private HurtboxComponent3D? _hurtbox;

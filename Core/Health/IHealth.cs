@@ -105,6 +105,10 @@ public interface IHealth
 {
     event Action<HealthChangeEventArgs> OnHealthChanged;
     event Action<float> OnMaxHealthChanged;
+    /// <remarks>
+    /// Subscribers run in subscription order and each is isolated: a subscriber that throws is logged
+    /// and the rest still run. No subscriber may depend on another having succeeded.
+    /// </remarks>
     event Action<HealthChangeEventArgs> OnDied;
     event Action<HealthChangeEventArgs> OnResurrected;
 

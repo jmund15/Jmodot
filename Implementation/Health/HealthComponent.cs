@@ -5,6 +5,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using Jmodot.Core.Combat;
+using Jmodot.Implementation.Shared;
 using AI.BB;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Components;
@@ -375,7 +376,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         {
             // SetHealth returns before its death transition when health does not change.
             IsDead = true;
-            OnDied.Invoke(new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind));
+            OnDied.InvokeIsolated(new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind), OnDiedSubscriberFault);
             return;
         }
         SetHealth(0, source, kind);
@@ -500,9 +501,12 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         if (_currentHealth <= 0 && !IsDead)
         {
             IsDead = true;
-            OnDied.Invoke(eventArgs);
+            OnDied.InvokeIsolated(eventArgs, OnDiedSubscriberFault);
         }
     }
+
+    private void OnDiedSubscriberFault(Delegate sub, Exception ex) =>
+        JmoLogger.Error(this, $"OnDied subscriber {sub.Target?.GetType().FullName ?? "<static>"} threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
 
     /// <summary>Best-effort display name for a damage/heal source: its node name when it is a live
     /// Node, otherwise its type name. Never throws and never returns null.</summary>

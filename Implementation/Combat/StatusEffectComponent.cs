@@ -75,6 +75,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     /// cost (most NPCs / non-burning entities). Toggled on AddStatus / HandleStatusFinished.
     /// </summary>
     private int _spreadableRunnerCount;
+    private readonly HashSet<(CategoryInteraction Row, Type RunnerType)> _warnedHoldRows = new();
     #endregion
 
     #region IComponent Implementation
@@ -182,6 +183,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         }
 
         runner.Start(combatant, context);
+        RefreshHolds();
 
         StatusAdded?.Invoke(runner);
         return true;
@@ -343,14 +345,66 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     #region Category Interaction Processing
 
     /// <summary>
+    /// Per-entity export wins; falls back to the project-wide seam (wired from the consuming game's autoload).
+    /// </summary>
+    private CategoryInteractionRegistry? ActiveInteractionRegistry => InteractionRegistry ?? StatusDefaults.InteractionRegistry;
+
+    /// <summary>
+    /// Sets each holdable status held while another active status holds it under a HoldWhileActive row.
+    /// Warns once per (row, runner type) when a hold row names a status that cannot be held.
+    /// </summary>
+    private void RefreshHolds()
+    {
+        var registry = ActiveInteractionRegistry;
+        if (registry == null)
+        {
+            return;
+        }
+
+        foreach (var runner in _activeRunners)
+        {
+            if (runner is not IHoldable holdable)
+            {
+                WarnUnholdableHoldRows(runner, registry);
+                continue;
+            }
+
+            bool held = _activeRunners.Any(other => other != runner && runner.Tags.Any(mine =>
+                other.Tags.Any(theirs => registry.IsHeldBy(mine, theirs))));
+            if (holdable.IsHeld != held)
+            {
+                holdable.SetHeld(held);
+            }
+        }
+    }
+
+    private void WarnUnholdableHoldRows(StatusRunner runner, CategoryInteractionRegistry registry)
+    {
+        foreach (var row in registry.Interactions)
+        {
+            if (row.Effect != CategoryInteractionEffect.HoldWhileActive)
+            {
+                continue;
+            }
+
+            bool matches = runner.Tags.Any(mine => _activeRunners.Any(other => other != runner &&
+                other.Tags.Any(theirs => row.Matches(mine, theirs))));
+            if (matches && _warnedHoldRows.Add((row, runner.GetType())))
+            {
+                JmoLogger.Warning(this, $"[Status] HoldWhileActive row {row.IncomingCategory?.CategoryName} while {row.ExistingCategory?.CategoryName} " +
+                    $"matched {runner.GetType().Name}, which cannot be held; the row does nothing for it.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Processes category interactions for an incoming runner.
     /// Returns false if the incoming runner should be rejected (CancelIncoming/CancelBoth).
     /// CombatTag IS a Category now, so we query the registry with the tags directly.
     /// </summary>
     private bool ProcessCategoryInteractions(StatusRunner incomingRunner)
     {
-        // Per-entity export wins; fall back to the project-wide seam (wired from the consuming game's autoload).
-        var registry = InteractionRegistry ?? StatusDefaults.InteractionRegistry;
+        var registry = ActiveInteractionRegistry;
         if (registry == null)
         {
             return true;
@@ -433,6 +487,10 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             case CategoryInteractionEffect.Transform:
                 JmoLogger.Warning(this, "Transform interaction not yet implemented");
                 break;
+
+            // Held state is set by RefreshHolds, not on arrival.
+            case CategoryInteractionEffect.HoldWhileActive:
+                break;
         }
     }
 
@@ -454,6 +512,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         }
 
         UnregisterTags(runner.Tags);
+        RefreshHolds();
 
         // This will notify the combatant
         StatusRemoved?.Invoke(runner, wasDispelled);
@@ -541,6 +600,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         {
             var cfg = runner.SpreadConfig;
             if (cfg == null) { continue; }
+            if (runner is IHoldable { IsHeld: true }) { continue; }
             // Defensive: an interval of 0 or negative would make the drain loop never decrement
             // and spin forever (or until MaxEvaluations clamps it). PropertyHint clamps in the
             // editor, but SetTestValues / programmatic Resource construction can bypass that.

@@ -16,13 +16,13 @@ internal class SensorContribution
     public Vector3 Velocity;
     public MemoryDecayStrategy DecayStrategy = null!;
     public bool SensingActive;
-    public ulong LastUpdateTime;
-    public ulong ExitTime;
+    public double LastUpdateTime;
+    public double ExitTime;
 
     public float CurrentConfidence => SensingActive
         ? BaseConfidence
         : DecayStrategy?.CalculateConfidence(BaseConfidence,
-            (GameClock.NowMsec - ExitTime) / 1000f) ?? 0f;
+            (float)(GameClock.NowSeconds - ExitTime)) ?? 0f;
 
     public bool IsAlive => CurrentConfidence > 0.001f;
 }
