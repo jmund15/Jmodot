@@ -75,6 +75,11 @@ public partial class SeedManager : Node
         return (rollRandom(), RootSeedSource.Random);
     }
 
+    public override void _EnterTree()
+    {
+        if (IsNodeReady()) { Instance = this; }
+    }
+
     public override void _ExitTree()
     {
         if (Instance == this) { Instance = null; }

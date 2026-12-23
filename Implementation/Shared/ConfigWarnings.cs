@@ -15,6 +15,26 @@ using GColl = Godot.Collections;
 public static class ConfigWarnings
 {
     /// <summary>
+    /// One dock warning per unassigned <see cref="Core.Shared.Attributes.RequiredExportAttribute"/>
+    /// member of <paramref name="obj"/>, naming its Inspector name and, when authored, the attribute's
+    /// consequence. Empty when every required member is set. Append it from
+    /// <c>_GetConfigurationWarnings</c>; it reports the members <c>ValidateRequiredExports</c> throws
+    /// for at runtime.
+    /// </summary>
+    public static string[] RequiredExports(GodotObject obj)
+    {
+        var warnings = new List<string>();
+        foreach (var member in RequiredExportMembers.For(obj.GetType()))
+        {
+            if (member.GetValue(obj) != null) { continue; }
+
+            var warning = $"Required export '{member.Name.Capitalize()}' is unassigned.";
+            warnings.Add(member.Consequence == null ? warning : $"{warning} {member.Consequence}");
+        }
+        return warnings.ToArray();
+    }
+
+    /// <summary>
     /// Returns <paramref name="warning"/> when no node of type <typeparamref name="T"/> lives
     /// under the entity that owns <paramref name="self"/>, otherwise null.
     /// </summary>

@@ -70,11 +70,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>
     /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
     /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
-    /// varied name instead of composing a variant on top of a variant.
-    /// </summary>
-    /// <summary>
-    /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
-    /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
     /// varied name instead of composing a variant on top of a variant. Null until some caller
     /// actually starts a clip: a direction update that arrives before any StartAnim (an overlay
     /// whose library carries only directional clips, facing its first SetDirection) has no stem to
@@ -107,7 +102,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// event per animator in both topologies.
     /// </remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
-
 
     public override void _Ready()
     {
@@ -427,8 +421,11 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void HandleMissingAnimation(StringName finalName)
     {
         WarnMissingAnimationOnce(finalName, BaseAnimName);
-        Callable.From(() => AnimFinished.Invoke(finalName)).CallDeferred();
+        // A method call, not a lambda: Godot drops it when this node is freed first.
+        CallDeferred(MethodName.FinishMissingAnimation, finalName);
     }
+
+    private void FinishMissingAnimation(StringName finalName) => AnimFinished.Invoke(finalName);
 
     private void WarnMissingAnimationOnce(StringName finalName, StringName baseName)
     {
@@ -571,6 +568,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     }
 
     public Node GetUnderlyingNode() => this;
+
+    public override string[] _GetConfigurationWarnings()
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
 
     #region Test Helpers
 #if TOOLS
