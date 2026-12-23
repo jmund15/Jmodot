@@ -190,7 +190,7 @@ public sealed class SnapshotCoordinator
         }
         catch (Exception ex)
         {
-            JmoLogger.Warning(this, $"[Snapshot] restore delegate for '{participant.Key}' threw: {ex.Message}");
+            JmoLogger.Warning(this, $"[Snapshot] restore delegate for '{participant.Key}' threw: {ex}");
             return false;
         }
     }
