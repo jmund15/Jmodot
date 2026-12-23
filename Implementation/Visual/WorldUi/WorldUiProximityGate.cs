@@ -21,7 +21,7 @@ public partial class WorldUiProximityGate : Area3D
     private StringName _gateName = "proximity";
 
     /// <summary>The prompt this gate opens and closes. Required: with none, the gate throws at ready.</summary>
-    [Export, RequiredExport]
+    [Export, RequiredExport("This gate has nothing to open and throws at ready. Point it at the host's WorldUiPrompt.")]
     public WorldUiPrompt Prompt
     {
         get => _prompt;
@@ -66,11 +66,7 @@ public partial class WorldUiProximityGate : Area3D
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (Prompt == null)
-        {
-            warnings.Add("Prompt is unset, so this gate has nothing to open and throws at ready. Point it at the host's WorldUiPrompt.");
-        }
-
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         warnings.AddRange(GatesSharingTheName().Select(other =>
             $"'{other.Name}' drives the same Prompt under the Gate Name '{GateName}', so a body leaving one area closes " +
             "the prompt for a body still in the other. For either area to open the prompt, put both shapes under one gate; " +
