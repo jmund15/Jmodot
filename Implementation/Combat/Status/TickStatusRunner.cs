@@ -43,7 +43,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     }
     public override void _Ready()
     {
-        _durationTimer = AcquireTimer("DurationTimer", oneShot: true);
+        _durationTimer = AcquireTimer("DurationTimer", oneShot: true, OnDurationExpired);
         SetPhysicsProcess(false);
     }
 
@@ -62,7 +62,6 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         if (Duration > 0)
         {
             _durationTimer.WaitTime = Duration;
-            _durationTimer.Timeout += OnDurationExpired;
             _durationTimer.Start();
         }
 
@@ -123,19 +122,6 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     }
 
     private void OnDurationExpired() => Stop();
-
-    public override void Stop(bool wasDispelled = false)
-    {
-        // Timers are nullable until _Ready fires. Defensive guards against pre-Ready Stop
-        // (factory rejection cleanup, externally-driven dispel before AddChild completes).
-        SetPhysicsProcess(false);
-        if (_durationTimer != null)
-        {
-            _durationTimer.Timeout -= OnDurationExpired;
-            _durationTimer.Stop();
-        }
-        base.Stop(wasDispelled);
-    }
 
     #region IDurationModifiable Implementation
 

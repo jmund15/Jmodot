@@ -103,11 +103,23 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     {
         this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
             static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
-        sensorNode.OnRemovedFromTree(() =>
-        {
-            if (IsInstanceValid(this)) { this.HandleSensorRemoved(sensor); }
-        });
+        this.WatchForRemoval(sensor, sensorNode);
     }
+
+    private void WatchForRemoval(IAISensor3D sensor, Node sensorNode)
+        => sensorNode.OnRemovedFromTree(() =>
+        {
+            if (!IsInstanceValid(this)) { return; }
+
+            this.HandleSensorRemoved(sensor);
+            if (!IsInstanceValid(sensorNode)) { return; }
+
+            // The watch is spent, and a sensor kept alive outside the tree can come back.
+            sensorNode.Connect(Node.SignalName.TreeEntered, Callable.From(() =>
+            {
+                if (IsInstanceValid(this)) { this.WatchForRemoval(sensor, sensorNode); }
+            }), (uint)ConnectFlags.OneShot);
+        });
 
     internal void HandleSensorRemoved(IAISensor3D sensor)
     {
