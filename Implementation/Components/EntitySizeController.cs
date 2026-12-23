@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Godot;
 using AI.BB;
 using Core.AI.BB;
+using Core.AI.Perception;
 using Core.Components;
 using Core.Pooling;
 using Core.Shared.Attributes;
@@ -16,7 +17,8 @@ using StatAttribute = Core.Stats.Attribute;
 /// <summary>
 /// Generic size controller for any entity (spells, wizards, etc.).
 /// Automatically discovers collision shapes, subscribes to size stat changes,
-/// and scales all shapes + optional visual root.
+/// and scales all shapes + optional visual root. A shape below an <see cref="IAISensor3D"/> is what the entity
+/// perceives, not its body, and keeps its own range.
 ///
 /// CONFIGURATION:
 /// - SizeAttribute: REQUIRED - must be set in editor (no default fallback)
@@ -54,6 +56,12 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     [Export] public float MaxSize { get; set; } = DEFAULT_MAX_SIZE;
 
     /// <summary>
+    /// If true, the whole body grows about its own origin: each shape and the visual root also move out in step with
+    /// their scale, so feet that stand on the origin stay on the floor. If false, each shape grows about its own centre.
+    /// </summary>
+    [Export] public bool GrowFromOrigin { get; set; }
+
+    /// <summary>
     /// Parent nodes whose descendants should NOT be scaled.
     /// Use this to exclude entire branches (e.g., a detection or interaction sub-area).
     /// </summary>
@@ -73,13 +81,14 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     private StatController? _stats;
     private List<ScalableShapeEntry> _scalableShapes = new();
     private Vector3 _baseVisualScale = Vector3.One;
+    private Vector3 _baseVisualPosition;
     private float _runtimeScaleMultiplier = 1f;
     private float _appliedScale = 1f;
 
     /// <summary>
-    /// Represents a collision shape and its cached base scale for efficient scaling operations.
+    /// Represents a collision shape and its cached base scale and position.
     /// </summary>
-    public readonly record struct ScalableShapeEntry(CollisionShape3D Shape, Vector3 BaseScale);
+    public readonly record struct ScalableShapeEntry(CollisionShape3D Shape, Vector3 BaseScale, Vector3 BasePosition);
 
     public bool IsInitialized { get; private set; }
     public event Action Initialized = delegate { };
@@ -133,6 +142,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         if (VisualRoot != null)
         {
             _baseVisualScale = VisualRoot.Scale;
+            _baseVisualPosition = VisualRoot.Position;
         }
 
         // Subscribe to size changes
@@ -211,13 +221,23 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
                 continue;
             }
             entry.Shape.Scale = SizeScalingUtils.ApplyScale(entry.BaseScale, clampedSize);
+            MoveOut(entry.Shape, entry.BasePosition, clampedSize);
         }
 
         // Scale visual root
         if (VisualRoot != null)
         {
             VisualRoot.Scale = SizeScalingUtils.ApplyScale(_baseVisualScale, clampedSize);
+            MoveOut(VisualRoot, _baseVisualPosition, clampedSize);
         }
+    }
+
+    // A node on the origin does not move, so its position stays free for whoever else drives it.
+    private void MoveOut(Node3D node, Vector3 basePosition, float size)
+    {
+        if (!GrowFromOrigin || basePosition.IsZeroApprox()) { return; }
+
+        node.Position = SizeScalingUtils.ApplyScale(basePosition, size);
     }
 
     // --- Cleanup ---
@@ -250,17 +270,21 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
             if (GodotObject.IsInstanceValid(entry.Shape))
             {
                 entry.Shape.Scale = entry.BaseScale;
+                MoveOut(entry.Shape, entry.BasePosition, 1f);
             }
         }
         if (VisualRoot != null && GodotObject.IsInstanceValid(VisualRoot))
         {
             VisualRoot.Scale = _baseVisualScale;
+            MoveOut(VisualRoot, _baseVisualPosition, 1f);
         }
 
         // 3. Clear cached state
         _scalableShapes.Clear();
         _baseVisualScale = Vector3.One;
+        _baseVisualPosition = Vector3.Zero;
         _runtimeScaleMultiplier = 1f;
+        _appliedScale = 1f;
 
         // 4. Clear references
         _stats = null;
@@ -276,7 +300,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
 
     /// <summary>
     /// Discovers all CollisionShape3D nodes in the hierarchy that should be scaled.
-    /// Filters out shapes based on ExcludedParents (entire branches) and ExcludedShapes (individual shapes).
+    /// Filters out sensor ranges, ExcludedParents (entire branches) and ExcludedShapes (individual shapes).
     /// </summary>
     /// <param name="root">The root node to search from.</param>
     /// <param name="excludedParents">Parent nodes whose descendants should be excluded.</param>
@@ -307,8 +331,8 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
                 continue;
             }
 
-            // Skip if any ancestor is in ExcludedParents
-            if (IsDescendantOfExcluded(shape, excludedParents))
+            // Skip if any ancestor is a sensor or in ExcludedParents
+            if (IsOutsideTheBody(shape, excludedParents))
             {
                 continue;
             }
@@ -336,31 +360,23 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
 
         foreach (var shape in shapes)
         {
-            result.Add(new ScalableShapeEntry(shape, shape.Scale));
+            result.Add(new ScalableShapeEntry(shape, shape.Scale, shape.Position));
         }
 
         return result;
     }
 
     /// <summary>
-    /// Checks if a node is a descendant of any node in the excluded parents list.
+    /// Whether <paramref name="node"/> sits below a sensor or below one of the excluded parents.
     /// </summary>
-    private static bool IsDescendantOfExcluded(Node node, GCol.Array<Node>? excludedParents)
+    private static bool IsOutsideTheBody(Node node, GCol.Array<Node>? excludedParents)
     {
-        if (excludedParents == null || excludedParents.Count == 0)
+        for (var ancestor = node.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
         {
-            return false;
-        }
-
-        // Walk up the tree checking each ancestor
-        var current = node.GetParent();
-        while (current != null)
-        {
-            if (excludedParents.Contains(current))
+            if (ancestor is IAISensor3D || excludedParents?.Contains(ancestor) == true)
             {
                 return true;
             }
-            current = current.GetParent();
         }
 
         return false;
