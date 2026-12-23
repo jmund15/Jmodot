@@ -84,20 +84,34 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     /// The first sync (iteration 1) processes uploaded region data but MapGetClosestPoint
     /// returns incorrect results. The second sync makes the data fully queryable.
     /// </summary>
-    public bool IsMapReady() => MapIteration >= 2;
+    public bool IsMapReady() => NavigationServer3D.MapGetIterationId(GetNavigationMap()) >= 2;
 
     /// <summary>
-    /// Whether <see cref="RequestNewNavPath"/> would accept <paramref name="globalPosition"/>: the same test, with no path
-    /// set and nothing logged. True while the map is not ready, because nothing is refused yet. The answer can change when
-    /// <see cref="MapIteration"/> does.
+    /// Whether the agent can walk to <paramref name="globalPosition"/> from where it stands: a path over the mesh, links
+    /// included, ends near enough to it. Stricter than <see cref="RequestNewNavPath"/>, which also accepts a point on a
+    /// piece of mesh the agent cannot get to and then walks as close as it can. Sets no path and logs nothing. True while
+    /// the map is not ready, because nothing is refused yet.
     /// </summary>
+    /// <remarks>
+    /// Runs a synchronous path query for every point that lies near the mesh, and the answer changes as the agent moves.
+    /// To ask about several candidates every frame, go through <see cref="NavReachCache"/>.
+    /// </remarks>
     public virtual bool CanPathTo(Vector3 globalPosition)
-        => !IsMapReady() || TryFindNavPoint(globalPosition, out _, out _, out _);
+    {
+        if (!IsMapReady()) { return true; }
+        if (!TryFindNavPoint(globalPosition, out Vector3 navPoint, out _, out _)) { return false; }
 
-    /// <summary>Counts the synchronizations of this agent's navigation map; a new value means its mesh may have changed.</summary>
-    public virtual uint MapIteration => NavigationServer3D.MapGetIterationId(GetNavigationMap());
+        Vector3[] path = QueryPath(navPoint);
+        return path.Length > 0 && NavReachability.IsReachable(globalPosition, path[^1], out _, out _);
+    }
 
-    /// <summary>The one reachability test: the mesh point nearest to <paramref name="target"/>, and whether it is near enough.</summary>
+    /// <summary>The path from the agent to <paramref name="destination"/>. When the mesh does not connect them it ends at the
+    /// nearest point the agent can get to.</summary>
+    private Vector3[] QueryPath(Vector3 destination, bool optimize = true)
+        => NavigationServer3D.MapGetPath(
+            GetNavigationMap(), _ownerAgent.GlobalPosition, destination, optimize, NavigationLayers);
+
+    /// <summary>The mesh point nearest to <paramref name="target"/>, and whether it is near enough to stand in for it.</summary>
     private bool TryFindNavPoint(Vector3 target, out Vector3 navPoint, out float planarDelta, out float verticalDelta)
     {
         navPoint = NavigationServer3D.MapGetClosestPoint(GetNavigationMap(), target);
@@ -297,12 +311,11 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     {
         Node3D? closestTarget = null;
         float shortestDistance = float.MaxValue;
-        Rid map = GetNavigationMap();
 
         foreach (var target in targets)
         {
             // Use the NavigationServer directly for a synchronous path query.
-            Vector3[] path = NavigationServer3D.MapGetPath(map, _ownerAgent.GlobalPosition, target.GlobalPosition, optimize, _activeProfile?.NavigationLayers ?? 1);
+            Vector3[] path = QueryPath(target.GlobalPosition, optimize);
 
             if (path.Length > 0)
             {

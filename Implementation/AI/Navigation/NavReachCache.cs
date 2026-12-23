@@ -4,15 +4,21 @@ using System.Collections.Generic;
 using Core.AI.BB;
 using Godot;
 using Implementation.AI.BB;
+using Shared;
 
 /// <summary>
-/// Remembers which candidates one agent can path to, so a sensor may check every candidate each frame. The navigator is
-/// asked again only when a candidate has moved or the nav map has changed. An agent with no navigator reaches everything.
-/// One instance per agent; call <see cref="Bind"/> first and <see cref="Forget"/> when a candidate leaves.
+/// Remembers which candidates one agent can path to, so a sensor may check every candidate each frame. An answer holds for
+/// <see cref="RefreshSeconds"/> of game time, whatever moves meanwhile: the agent, the candidate or the mesh. An agent with
+/// no navigator reaches everything. One instance per agent; call <see cref="Bind"/> first and <see cref="Forget"/> when a
+/// candidate leaves.
 /// </summary>
 public sealed class NavReachCache
 {
-    private readonly record struct Answer(Vector3 Position, uint MapIteration, bool Reachable);
+    /// <summary>How long an answer holds, in seconds. It is the longest a sensor lags behind a change, and it caps the cost
+    /// at one <see cref="AINavigator3D.CanPathTo"/> per candidate in that time.</summary>
+    public const double RefreshSeconds = 0.25;
+
+    private readonly record struct Answer(double ExpiresAt, bool Reachable);
 
     private readonly Dictionary<ulong, Answer> _answers = new();
     private IBlackboard? _bb;
@@ -33,16 +39,11 @@ public sealed class NavReachCache
         if (!GodotObject.IsInstanceValid(this._navigator)) { return true; }
 
         ulong id = candidate.GetInstanceId();
-        Vector3 position = candidate.GlobalPosition;
-        uint iteration = this._navigator!.MapIteration;
-        if (this._answers.TryGetValue(id, out var known)
-            && known.MapIteration == iteration && known.Position.IsEqualApprox(position))
-        {
-            return known.Reachable;
-        }
+        double now = GameClock.NowSeconds;
+        if (this._answers.TryGetValue(id, out var known) && now < known.ExpiresAt) { return known.Reachable; }
 
-        bool reachable = this._navigator.CanPathTo(position);
-        this._answers[id] = new Answer(position, iteration, reachable);
+        bool reachable = this._navigator!.CanPathTo(candidate.GlobalPosition);
+        this._answers[id] = new Answer(now + RefreshSeconds, reachable);
         return reachable;
     }
 
