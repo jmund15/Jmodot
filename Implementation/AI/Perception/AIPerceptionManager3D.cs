@@ -71,10 +71,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
                 if (node is Node sensorNode)
                 {
-                    sensorNode.OnRemovedFromTree(() =>
-                    {
-                        if (IsInstanceValid(this)) { this.HandleSensorRemoved(sensor); }
-                    });
+                    this.WatchForRemoval(sensor, sensorNode);
                 }
             }
         }
@@ -95,6 +92,21 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             }
         }
     }
+
+    private void WatchForRemoval(IAISensor3D sensor, Node sensorNode)
+        => sensorNode.OnRemovedFromTree(() =>
+        {
+            if (!IsInstanceValid(this)) { return; }
+
+            this.HandleSensorRemoved(sensor);
+            if (!IsInstanceValid(sensorNode)) { return; }
+
+            // The watch is spent, and a sensor kept alive outside the tree can come back.
+            sensorNode.Connect(Node.SignalName.TreeEntered, Callable.From(() =>
+            {
+                if (IsInstanceValid(this)) { this.WatchForRemoval(sensor, sensorNode); }
+            }), (uint)ConnectFlags.OneShot);
+        });
 
     internal void HandleSensorRemoved(IAISensor3D sensor)
     {

@@ -27,7 +27,7 @@ public partial class DelayedStatusRunner : StatusRunner
 
     public override void _Ready()
     {
-        _delayTimer = AcquireTimer("DelayTimer", oneShot: true);
+        _delayTimer = AcquireTimer("DelayTimer", oneShot: true, OnDelayFinished);
     }
 
     public override void Start(ICombatant target, HitContext context)
@@ -37,7 +37,6 @@ public partial class DelayedStatusRunner : StatusRunner
         if (Delay > 0)
         {
             _delayTimer.WaitTime = Delay;
-            _delayTimer.Timeout += OnDelayFinished;
             _delayTimer.Start();
         }
         else
@@ -54,7 +53,6 @@ public partial class DelayedStatusRunner : StatusRunner
 
     public override void Stop(bool wasDispelled = false)
     {
-        _delayTimer.Timeout -= OnDelayFinished;
         _delayTimer.Stop();
         base.Stop(wasDispelled);
     }
