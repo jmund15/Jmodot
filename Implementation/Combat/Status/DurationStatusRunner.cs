@@ -31,7 +31,7 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
 
     public override void _Ready()
     {
-        _durationTimer = AcquireTimer("DurationTimer", oneShot: true);
+        _durationTimer = AcquireTimer("DurationTimer", oneShot: true, OnDurationExpired);
     }
 
     public override void Start(ICombatant target, HitContext context)
@@ -47,7 +47,6 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
         if (Duration > 0)
         {
             _durationTimer.WaitTime = Duration;
-            _durationTimer.Timeout += OnDurationExpired;
             _durationTimer.Start();
         }
         else
@@ -59,17 +58,12 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
 
     private void OnDurationExpired() => Stop();
 
-    public override void Stop(bool wasDispelled = false)
+    protected override void OnStop(bool wasDispelled)
     {
-        // Apply End Effect
-        if (OnEndEffect != null)
+        if (OnEndEffect != null && Target != null)
         {
             Target.ApplyEffect(OnEndEffect, Context);
         }
-        _durationTimer.Timeout -= OnDurationExpired;
-        _durationTimer.Stop();
-
-        base.Stop(wasDispelled);
     }
 
     #region IDurationModifiable Implementation

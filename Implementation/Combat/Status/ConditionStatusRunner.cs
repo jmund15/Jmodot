@@ -14,7 +14,7 @@ public partial class ConditionStatusRunner : StatusRunner
 
     public override void _Ready()
     {
-        _checkTimer = AcquireTimer("CheckTimer", oneShot: true);
+        _checkTimer = AcquireTimer("CheckTimer", oneShot: false, OnCheck);
     }
     public override void Start(ICombatant target, HitContext context)
     {
@@ -23,7 +23,6 @@ public partial class ConditionStatusRunner : StatusRunner
         if (CheckInterval > 0)
         {
             _checkTimer.WaitTime = CheckInterval;
-            _checkTimer.Timeout += OnCheck;
             _checkTimer.Start();
         }
         else
@@ -58,12 +57,8 @@ public partial class ConditionStatusRunner : StatusRunner
         }
     }
 
-    public override void Stop(bool wasDispelled = false)
+    protected override void OnStop(bool wasDispelled)
     {
-        // Apply End Effect
-        OnEndEffect.Apply(Target, Context);
-        _checkTimer.Timeout -= OnCheck;
-        _checkTimer.Stop();
-        base.Stop(wasDispelled);
+        if (Target != null) { OnEndEffect.Apply(Target, Context); }
     }
 }

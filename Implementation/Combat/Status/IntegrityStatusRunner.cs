@@ -28,8 +28,6 @@ public abstract partial class IntegrityStatusRunner : StatusRunner
     public float CurrentIntegrity { get; private set; }
     public float DecayDps { get; private set; }
 
-    protected bool IsEnded { get; private set; }
-
     /// <summary>Sets the pool. The authored value IS the integrity — nothing derives it.</summary>
     protected void SetupIntegrity(float integrity)
     {
@@ -71,7 +69,7 @@ public abstract partial class IntegrityStatusRunner : StatusRunner
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsEnded) { return; }
+        if (IsStopped) { return; }
 
         CurrentIntegrity -= DecayDps * (float)delta;
         if (CurrentIntegrity <= 0f)
@@ -84,17 +82,6 @@ public abstract partial class IntegrityStatusRunner : StatusRunner
     /// Decay drained the pool. Implementors end the status with whatever reason fits their domain.
     /// </summary>
     protected abstract void OnIntegrityDepleted();
-
-    /// <summary>
-    /// Latches termination, returning true exactly once. Routing every termination path through this
-    /// is what lets a subclass fire its end event once regardless of which path arrived first.
-    /// </summary>
-    protected bool TryLatchEnd()
-    {
-        if (IsEnded) { return false; }
-        IsEnded = true;
-        return true;
-    }
 
     #region Test Helpers
 #if TOOLS
