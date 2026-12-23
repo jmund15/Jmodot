@@ -27,6 +27,7 @@ public static class AtomicConfigFile
     public static ConfigFile LoadOrCreate(string userPath)
     {
         // Setting an unreadable file aside can uncover the temp copy of an interrupted write, which is read next.
+        string marker;
         do
         {
             if (AtomicFileHelper.RecoverTemp(userPath) is { } recoveryErr)
@@ -34,11 +35,13 @@ public static class AtomicConfigFile
                 JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: recovering an interrupted write of '{userPath}': {recoveryErr}");
             }
 
-            var err = AtomicFileHelper.CheckReadable(userPath);
+            var err = AtomicFileHelper.CheckReadable(userPath, AtomicFileHelper.LoadRetryCount);
             if (err == Error.FileNotFound)
             {
                 break;
             }
+
+            marker = err == Error.Ok ? AtomicFileHelper.CorruptMarker : AtomicFileHelper.UnopenedMarker;
 
             // One instance per attempt, because a failed Load can leave partial values behind.
             var cfg = new ConfigFile();
@@ -54,7 +57,7 @@ public static class AtomicConfigFile
 
             JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: no value could be read from '{userPath}' ({err})");
         }
-        while (AtomicFileHelper.SetAside(userPath, ".corrupt", LogTag) == Error.Ok);
+        while (AtomicFileHelper.SetAside(userPath, marker, LogTag) == Error.Ok);
 
         return new ConfigFile();
     }

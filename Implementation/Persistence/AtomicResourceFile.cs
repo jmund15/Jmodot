@@ -31,7 +31,7 @@ public static class AtomicResourceFile
     private const string LogTag = "AtomicResourceFile";
 
     /// <summary>
-    /// Writes <paramref name="resource"/> through a temp copy that must read back as a <typeparamref name="T"/> before
+    /// Writes <paramref name="resource"/> through a temp copy that must read back with the same content before
     /// it replaces anything. With <paramref name="keepBackup"/> the previous file
     /// replaces the backup unread, so the caller first moves aside a file that must not become one. A backup that
     /// cannot be replaced is a warning, and the write goes on without a new one.
@@ -44,8 +44,7 @@ public static class AtomicResourceFile
         var saveErr = ResourceSaver.Save(resource, tmpPath);
         if (saveErr == Error.Ok)
         {
-            using var written = ReadIfExists<T>(tmpPath);
-            saveErr = written == null ? Error.FileCantWrite : Error.Ok;
+            saveErr = HoldsContentOf(tmpPath, resource) ? Error.Ok : Error.FileCantWrite;
         }
 
         if (saveErr != Error.Ok)
@@ -93,9 +92,10 @@ public static class AtomicResourceFile
 
     /// <summary>
     /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable, not a
-    /// <typeparamref name="T"/>, or still not open to reading after <see cref="AtomicFileHelper.CheckReadable"/>. The default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives
-    /// each call its own instance. <see cref="ResourceLoader.CacheMode.Reuse"/> can return an instance older than the
-    /// file, and <see cref="ResourceLoader.CacheMode.Replace"/> overwrites instances earlier calls returned.
+    /// <typeparamref name="T"/>, or still not open to reading after <see cref="AtomicFileHelper.CheckReadable"/>. The
+    /// default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives each call its own instance.
+    /// <see cref="ResourceLoader.CacheMode.Reuse"/> can return an instance older than the file, and
+    /// <see cref="ResourceLoader.CacheMode.Replace"/> overwrites instances earlier calls returned.
     /// </summary>
     public static T? ReadIfExists<T>(
         string userPath,
@@ -150,6 +150,28 @@ public static class AtomicResourceFile
         }
 
         return err != Error.Ok ? err : RemoveIfPresent(userPath);
+    }
+
+    /// <summary>
+    /// Whether the file at <paramref name="path"/> reads back with the content of <paramref name="resource"/>. That it
+    /// loads is not enough: Godot loads a <c>.tres</c> cut short in its last section, with the values after the cut
+    /// at their defaults.
+    /// </summary>
+    internal static bool HoldsContentOf<T>(string path, T resource) where T : Resource
+    {
+        using var written = ReadIfExists<T>(path);
+        if (written == null)
+        {
+            return false;
+        }
+
+        var lost = WrittenContent.FirstLost(resource, written);
+        if (lost != null)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] '{path}' does not hold the '{lost}' that was written to it");
+        }
+
+        return lost == null;
     }
 
     private static Error MoveToBackup(string userPath)

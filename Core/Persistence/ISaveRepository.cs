@@ -40,8 +40,11 @@ public interface ISaveRepository<T> where T : class
     /// </summary>
     Error Save(T data);
 
-    /// <summary>Removes every copy a later <see cref="Load"/> could read. No-op when none exists.</summary>
-    void Delete();
+    /// <summary>
+    /// Removes every copy a later <see cref="Load"/> could read. Returns the first error, after which a copy can still
+    /// be there, and <see cref="Error.Ok"/> when nothing exists.
+    /// </summary>
+    Error Delete();
 
     /// <summary>
     /// Fires after a successful <see cref="Save"/> with the saved payload. Implementers MUST

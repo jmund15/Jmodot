@@ -22,6 +22,18 @@ public static class AtomicFileHelper
     public const int RenameRetryDelayMs = 50;
 
     /// <summary>
+    /// Attempts a load makes to open a file that another program holds: about one second. A load runs at boot, where
+    /// a short wait costs the player less than going on from an older save.
+    /// </summary>
+    public const int LoadRetryCount = 20;
+
+    /// <summary>Set-aside marker of a file that opened and holds nothing the build can use.</summary>
+    public const string CorruptMarker = ".corrupt";
+
+    /// <summary>Set-aside marker of a file that never opened, so what it holds may be good.</summary>
+    public const string UnopenedMarker = ".unopened";
+
+    /// <summary>
     /// Compose a temp-path companion for <paramref name="userPath"/> by inserting
     /// <c>.tmp</c> immediately before the final extension. Paths without an extension
     /// receive a trailing <c>.tmp</c> instead.
@@ -42,9 +54,9 @@ public static class AtomicFileHelper
     /// <summary>
     /// Whether <paramref name="path"/> can be read: <see cref="Error.Ok"/>, <see cref="Error.FileNotFound"/>, or why
     /// it cannot be opened. Retries as <see cref="RenameWithRetry"/> does, because another program can hold the file
-    /// for a moment.
+    /// for a moment. A load passes <see cref="LoadRetryCount"/>.
     /// </summary>
-    public static Error CheckReadable(string path) => Retry(() => OpenError(path));
+    public static Error CheckReadable(string path, int attempts = RenameRetryCount) => Retry(() => OpenError(path), attempts);
 
     /// <summary>
     /// Moves a file the caller rejected out of the way so that a write cannot destroy it, and warns under
@@ -131,10 +143,10 @@ public static class AtomicFileHelper
         return file == null ? FileAccess.GetOpenError() : Error.Ok;
     }
 
-    private static Error Retry(Func<Error> attempt)
+    private static Error Retry(Func<Error> attempt, int attempts = RenameRetryCount)
     {
         var err = attempt();
-        for (var n = 1; n < RenameRetryCount && err != Error.Ok && err != Error.FileNotFound; n++)
+        for (var n = 1; n < attempts && err != Error.Ok && err != Error.FileNotFound; n++)
         {
             Thread.Sleep(RenameRetryDelayMs);
             err = attempt();

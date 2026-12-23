@@ -16,9 +16,9 @@ using Jmodot.Implementation.Shared;
 /// <para>
 /// A save type keeps one instance for its file for the whole session, because the instance remembers which files a
 /// load rejected. A write never overwrites, deletes or turns into the backup a file that a load rejected, whatever the
-/// file holds by then: it first sets the file aside under <c>.corrupt</c>, or under <c>.v&lt;n&gt;</c> when a newer
-/// schema version <c>n</c> wrote it. While the main file cannot be set aside, <see cref="Write"/> writes nothing and
-/// returns the error.
+/// file holds by then: it first sets the file aside under <c>.corrupt</c>, under <c>.unopened</c> when it never
+/// opened, or under <c>.v&lt;n&gt;</c> when a newer schema version <c>n</c> wrote it. While the main file cannot be
+/// set aside, <see cref="Write"/> writes nothing and returns the error.
 /// </para>
 /// <para>
 /// A <c>durable</c> save keeps its previous version as <see cref="AtomicFileHelper.MakeBackupPath"/>, and a load that
@@ -26,15 +26,13 @@ using Jmodot.Implementation.Shared;
 /// write. An earlier set-aside file is never replaced.
 /// </para>
 /// <para>
-/// A save that is not durable keeps no backup and one set-aside file per marker. A load leaves a file from a newer
-/// schema version in place, where a newer build can still read it, until the next write.
+/// A save that is not durable keeps no backup and one set-aside file per marker. A load leaves a file that a later
+/// load may still read (it never opened, or a newer build wrote it) in place until the next write.
 /// </para>
 /// </remarks>
 /// <typeparam name="T">The payload resource.</typeparam>
 public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersioned
 {
-    private const string CorruptMarker = ".corrupt";
-
     private static readonly Regex SchemaVersionLine = new(@"^SchemaVersion = (-?\d+)\r?$", RegexOptions.Multiline);
 
     private readonly string _logTag;
@@ -75,6 +73,12 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         => AtomicResourceFile.Exists(this.Path) || (this._durable && AtomicFileHelper.Exists(this._backupPath));
 
     /// <summary>
+    /// True after a <see cref="Write"/> that failed, until one succeeds or <see cref="Delete"/> is called: the caller
+    /// holds content that is on no disk yet.
+    /// </summary>
+    public bool HasFailedWrite { get; private set; }
+
+    /// <summary>
     /// Reads and migrates the save. False, with <paramref name="data"/> null, when no copy of it is usable. Moves
     /// files on disk as the class remarks describe.
     /// </summary>
@@ -83,15 +87,15 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         // Setting a rejected main file aside can uncover the temp copy of an interrupted write, which is read next.
         while (AtomicResourceFile.Exists(this.Path))
         {
-            data = this.ReadUsable(this.Path, out var marker);
+            data = this.ReadUsable(this.Path, out var marker, AtomicFileHelper.LoadRetryCount);
             if (data != null)
             {
                 return true;
             }
 
             this._rejected[this.Path] = marker;
-            var newerBuildCanRead = !this._durable && marker != CorruptMarker;
-            if (newerBuildCanRead || this.SetRejectedAside(this.Path) != Error.Ok)
+            var laterLoadMayRead = !this._durable && marker != AtomicFileHelper.CorruptMarker;
+            if (laterLoadMayRead || this.SetRejectedAside(this.Path) != Error.Ok)
             {
                 break;
             }
@@ -107,6 +111,22 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     /// </summary>
     public Error Write(T data)
     {
+        var err = this.WriteUnlessBlocked(data);
+        this.HasFailedWrite = err != Error.Ok;
+        return err;
+    }
+
+    /// <summary>
+    /// Removes every copy <see cref="TryLoad"/> could read, and returns the first error. Files set aside stay.
+    /// </summary>
+    public Error Delete()
+    {
+        this.HasFailedWrite = false;
+        return AtomicResourceFile.DeleteIfExists(this.Path);
+    }
+
+    private Error WriteUnlessBlocked(T data)
+    {
         var err = this._durable ? this.SetAsideUnlessUsable(this.Path) : this.SetRejectedAside(this.Path);
         if (err != Error.Ok)
         {
@@ -118,9 +138,6 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         return AtomicResourceFile.WriteAtomic(data, this.Path, keepBackup);
     }
 
-    /// <summary>Removes every copy <see cref="TryLoad"/> could read. Files set aside stay.</summary>
-    public Error Delete() => AtomicResourceFile.DeleteIfExists(this.Path);
-
     private bool TryRestoreBackup([NotNullWhen(true)] out T? data)
     {
         data = null;
@@ -129,7 +146,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
             return false;
         }
 
-        data = this.ReadUsable(this._backupPath, out var marker);
+        data = this.ReadUsable(this._backupPath, out var marker, AtomicFileHelper.LoadRetryCount);
         if (data == null)
         {
             this._rejected[this._backupPath] = marker;
@@ -148,8 +165,16 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     }
 
     /// <summary>The migrated content of a usable file; otherwise null, with the marker to set the file aside under.</summary>
-    private T? ReadUsable(string path, out string marker)
+    private T? ReadUsable(string path, out string marker, int openAttempts = AtomicFileHelper.RenameRetryCount)
     {
+        var opened = AtomicFileHelper.CheckReadable(path, openAttempts);
+        if (opened is not (Error.Ok or Error.FileNotFound))
+        {
+            this.Warn($"Could not open '{path}': {opened}");
+            marker = AtomicFileHelper.UnopenedMarker;
+            return null;
+        }
+
         T? stored = null;
         try
         {
@@ -169,7 +194,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
             return null;
         }
 
-        marker = CorruptMarker;
+        marker = AtomicFileHelper.CorruptMarker;
         return stored != null && this.TryMigrate(stored, path) ? stored : null;
     }
 
