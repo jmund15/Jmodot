@@ -662,7 +662,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
     /// <summary>
     /// Returns ICombatants in <paramref name="radius"/> world-units around the host target's
-    /// position whose nodes either ARE or HAVE-CHILD an ICombatant. Virtual so tests can
+    /// position that are, or contain at any depth, an ICombatant. Virtual so tests can
     /// override with deterministic candidate sets without driving real physics queries.
     /// </summary>
     protected virtual IEnumerable<ICombatant> QueryNearbyTargets(ICombatant host, float radius, uint collisionMask = uint.MaxValue)
@@ -688,18 +688,13 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             if (collider == null || !IsInstanceValid(collider)) { continue; }
             if (collider == origin) { continue; }
 
-            // ICombatant may live as the collider itself, or as a sibling/child component.
-            ICombatant? combatant = null;
-            if (collider is ICombatant c1) { combatant = c1; }
-            else
-            {
-                foreach (var child in collider.GetChildren())
-                {
-                    if (child is ICombatant c2) { combatant = c2; break; }
-                }
-            }
+            // ICombatant may be the collider itself or sit anywhere under it. The search is breadth-first, so
+            // the body's own combatant wins over one belonging to something attached to it.
+            var combatant = collider as ICombatant;
+            if (combatant == null) { collider.TryGetFirstChildOfInterface(out combatant); }
 
-            if (combatant != null && combatant != host) { result.Add(combatant); }
+            // A body with several shapes is hit once per shape.
+            if (combatant != null && combatant != host && !result.Contains(combatant)) { result.Add(combatant); }
         }
 
         return result;
