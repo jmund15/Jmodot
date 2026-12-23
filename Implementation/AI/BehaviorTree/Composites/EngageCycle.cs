@@ -34,8 +34,8 @@ public readonly record struct EngageSlots(
 /// <see cref="Selector"/>/<see cref="ReactiveSelector"/>. Its own <see cref="BehaviorTask.Conditions"/> gate
 /// entry only: <see cref="BehaviorTask.MonitorConditions"/> is off, so a mid-phase condition never aborts a
 /// swing. Phases own their monitored guards. The one exception is distance: while Position runs, the cycle
-/// fails Position once its distance condition's band, grown by <see cref="GateClearance"/>, no longer holds
-/// the target, so Position itself carries no copy of the engage gate.
+/// fails Position once its distance condition's effective bounds, grown by <see cref="GateClearance"/>, no
+/// longer hold the target, so Position itself carries no copy of the engage gate.
 /// </para>
 /// </summary>
 [GlobalClass, Tool]
@@ -87,14 +87,14 @@ public partial class EngageCycle : CompositeTask
 
     /// <summary>
     /// The cycle drops an engaged creature only from Position, and only once the target is past the hold:
-    /// the engage band grown by <see cref="GateClearance"/>. Other phases own their monitored guards. A
+    /// the engage gate's effective bounds grown by <see cref="GateClearance"/>. Other phases own their monitored guards. A
     /// cycle with no distance condition never drops on distance.
     /// </summary>
     private bool PositionHeld()
     {
-        if (PickEngageGate(RuntimeConditions) is not { GateBand: { } band } gate) { return true; }
+        if (PickEngageGate(RuntimeConditions) is not { EffectiveBounds: { } bounds } gate) { return true; }
         return gate.MeasureDistance() is { } distance
-               && EngageCycleDistances.HoldsEngagement(distance, band, GateClearance);
+               && EngageCycleDistances.HoldsEngagement(distance, bounds.Min, bounds.Max, GateClearance);
     }
 
     /// <summary>
