@@ -1,7 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Considerations;
 
 using System.Collections.Generic;
-using System.Linq;
 using Core.AI.BB;
 using Core.AI.Navigation.Considerations;
 using Core.AI.Navigation.Zones;
@@ -114,7 +113,7 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
         IBlackboard blackboard,
         AIConsiderationRuntime? runtime)
     {
-        var scores = directions.Directions.ToDictionary(dir => dir, _ => 0f);
+        var scores = DirectionScoring.ZeroScores(directions);
 
         if (_zoneShape != null)
         {
@@ -245,33 +244,25 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
         float attractionStrength,
         float normalizedDistance)
     {
-        foreach (var dir in directions.Directions)
+        if (attractionStrength > 0f)
         {
-            Vector3 flatDir = new Vector3(dir.X, 0, dir.Z);
+            DirectionScoring.AddAlignment(directions, towardInterior, attractionStrength, scores);
+        }
+
+        var ordered = directions.OrderedDirections;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var dir = ordered[i];
+            var flatDir = new Vector3(dir.X, 0, dir.Z);
             if (flatDir.LengthSquared() < 0.001f)
             {
                 continue;
             }
-            flatDir = flatDir.Normalized();
 
-            // Penalty pass: outward directions get negative scores.
-            // Clamp the normalized penalty to >= -1 so the base pipeline never warn-clamps.
-            if (penaltyStrength > 0f)
-            {
-                scores[dir] += Mathf.Max(-1f, CalculateDirectionPenalty(
-                    flatDir, towardInterior, penaltyStrength, 1.0f, normalizedDistance));
-            }
-
-            // Attraction pass: inward directions get positive scores
-            if (attractionStrength > 0f)
-            {
-                float alignment = flatDir.Dot(towardInterior);
-                if (alignment > 0f)
-                {
-                    // Clamp the normalized attraction to <= 1 so the base pipeline never warn-clamps.
-                    scores[dir] += Mathf.Min(1f, alignment * attractionStrength);
-                }
-            }
+            var penalty = Mathf.Max(-1f, CalculateDirectionPenalty(
+                flatDir.Normalized(), towardInterior, penaltyStrength, 1.0f, normalizedDistance));
+            // Attraction is positive and penalty is not, so this bounds the sum to the [-1, 1] consideration contract.
+            scores[dir] = Mathf.Min(1f, scores[dir] + penalty);
         }
     }
 

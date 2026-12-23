@@ -14,11 +14,14 @@ using Godot;
 [GlobalClass, Tool]
 public partial class MirrorFacingConfig : Resource
 {
+    /// <summary>The source direction of art that no mirror channel describes.</summary>
+    public const bool DefaultArtFacesRight = true;
+
     /// <summary>
     /// The direction the source art faces when unflipped. FlipH is applied whenever the current facing
     /// opposes this.
     /// </summary>
-    [Export] public bool ArtFacesRight { get; private set; } = true;
+    [Export] public bool ArtFacesRight { get; private set; } = DefaultArtFacesRight;
 
     #region Test Helpers
 #if TOOLS
