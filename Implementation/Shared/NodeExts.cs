@@ -31,6 +31,31 @@ public static class NodeExts
     }
 
     /// <summary>
+    ///     True when <paramref name="node"/> or any ancestor is queued for deletion. Godot's
+    ///     <c>IsQueuedForDeletion</c> is per-node and is not propagated to descendants: freeing a scene queues only
+    ///     its root. <paramref name="node"/> must be a valid instance.
+    /// </summary>
+    public static bool IsQueuedWithAncestors(this Node node)
+    {
+        for (Node? current = node; current != null; current = current.GetParent())
+        {
+            if (current.IsQueuedForDeletion()) { return true; }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     True when <paramref name="node"/> is a valid instance inside the tree with neither itself nor an
+    ///     ancestor queued for deletion.
+    /// </summary>
+    public static bool IsLiveInTree(this Node? node)
+        => node != null
+           && GodotObject.IsInstanceValid(node)
+           && node.IsInsideTree()
+           && !node.IsQueuedWithAncestors();
+
+    /// <summary>
     ///     Extension that checks if the object is valid to use. See the "IsValid" extension for more information.
     /// </summary>
     public static T? IfValid<T>(this T control) where T : GodotObject
