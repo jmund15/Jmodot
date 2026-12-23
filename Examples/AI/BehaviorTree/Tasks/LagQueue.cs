@@ -40,7 +40,7 @@ public partial class LagQueue : BehaviorAction
 
         GameClock.CreateTimer(this, this.LagTime).Timeout += () =>
         {
-            if (activation == _activation) { OnLagTimeout(); }
+            if (IsInstanceValid(this) && activation == _activation) { OnLagTimeout(); }
         };
     }
 

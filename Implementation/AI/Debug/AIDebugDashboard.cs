@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Jmodot.Core.AI;
 using Shared;
+using System;
 
 /// <summary>
 ///     Unified AI debug dashboard that auto-discovers all <see cref="IDebugPanelProvider"/>
@@ -268,7 +269,8 @@ public partial class AIDebugDashboard : Node
         {
             if (provider is IDebugNestingProvider nesting)
             {
-                nesting.ActiveNestedProviderChanged += OnActiveNestedChanged;
+                this.BindWhileInTree<IDebugNestingProvider, Action<IDebugPanelProvider?>>(nesting, OnActiveNestedChanged,
+                    static (s, h) => s.ActiveNestedProviderChanged += h, static (s, h) => s.ActiveNestedProviderChanged -= h);
             }
         }
     }
@@ -457,17 +459,6 @@ public partial class AIDebugDashboard : Node
         if (_resizeGrip == null || _panelContainer == null) { return; }
         _resizeGrip.Position = _panelContainer.Position + _panelContainer.Size
                                - new Vector2(RESIZE_GRIP_SIZE, RESIZE_GRIP_SIZE);
-    }
-
-    public override void _ExitTree()
-    {
-        foreach (var provider in _rootProviders)
-        {
-            if (provider is IDebugNestingProvider nesting)
-            {
-                nesting.ActiveNestedProviderChanged -= OnActiveNestedChanged;
-            }
-        }
     }
 
     #endregion

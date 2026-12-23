@@ -13,6 +13,9 @@ public partial class AnimationPlayerComponent : AnimationPlayer, IAnimComponent
     public event Action<StringName> AnimFinished = delegate { };
     public event Action<StringName> AnimStopped = delegate { };
 
+    // Wider than the engine's float-equality tolerance, so the end still lies ahead of the carried time.
+    private const double FinishMarginSeconds = 0.001;
+
     public override void _Ready()
     {
         AnimationStarted += animName => AnimStarted.Invoke(animName);
@@ -50,8 +53,16 @@ public partial class AnimationPlayerComponent : AnimationPlayer, IAnimComponent
             double currentPos = CurrentAnimationPosition;
             double currentLen = CurrentAnimationLength;
             double normalizedPos = (currentLen > 0) ? (currentPos / currentLen) : 0.0;
+            bool unfinished = currentPos < currentLen;
+            bool completed = !IsPlaying() && currentLen > 0 && !unfinished;
 
             Play(animName);
+
+            if (completed && mode != AnimUpdateMode.Reset && !IsAnimationLooping(animName))
+            {
+                Seek(CurrentAnimationLength, true);
+                return;
+            }
 
             switch (mode)
             {
@@ -60,14 +71,14 @@ public partial class AnimationPlayerComponent : AnimationPlayer, IAnimComponent
                     break;
 
                 case AnimUpdateMode.MaintainTime:
-                    Seek(currentPos, true);
+                    CarryTime(currentPos, unfinished);
                     break;
 
                 case AnimUpdateMode.MaintainPercent:
                     double newLen = CurrentAnimationLength;
                     if (newLen > 0)
                     {
-                        Seek(normalizedPos * newLen, true);
+                        CarryTime(normalizedPos * newLen, unfinished);
                     }
                     break;
             }
@@ -77,6 +88,18 @@ public partial class AnimationPlayerComponent : AnimationPlayer, IAnimComponent
             // Don't stop a valid animation just because the new one doesn't exist.
             JmoLogger.Error(this, $"Cannot update to animation '{animName}': not found in AnimationPlayer '{Name}'.");
         }
+    }
+
+    // The engine reports a finish only when playback crosses the end. A time carried onto or past a
+    // shorter clip's end never crosses it, so an unfinished clip lands just short of the end instead.
+    private void CarryTime(double time, bool unfinished)
+    {
+        if (unfinished && !IsAnimationLooping(CurrentAnimation))
+        {
+            time = Math.Max(0.0, Math.Min(time, CurrentAnimationLength - FinishMarginSeconds));
+        }
+
+        Seek(time, true);
     }
 
     // // Since AnimationPlayer names are StringName, we need this override

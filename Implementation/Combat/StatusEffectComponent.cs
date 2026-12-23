@@ -118,7 +118,11 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     /// <param name="runner">The status runner to add.</param>
     /// <param name="combatant">The target combatant.</param>
     /// <param name="context">The hit context.</param>
-    /// <returns>True if the status was added (or refreshed/replaced), false if rejected.</returns>
+    /// <returns>
+    /// True only when <paramref name="runner"/> is an active child of this component on return (a replace-oldest
+    /// policy still adopts it). False when it is not: rejected, merged into an existing runner by a refresh-oldest
+    /// policy, or ended inside its own start. The caller must free a runner this returns false for.
+    /// </returns>
     public bool AddStatus(StatusRunner runner, ICombatant combatant, HitContext context)
     {
         if (!IsInitialized)
@@ -148,9 +152,9 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
         if (policyResult.ShouldRefreshOldest)
         {
-            // Find and refresh the oldest runner with a matching tag
+            // Extend the oldest runner with a matching tag; the incoming runner is never adopted.
             RefreshOldestMatchingRunner(runner);
-            return true; // Considered successful even though we didn't add a new runner
+            return false;
         }
 
         if (policyResult.ShouldReplaceOldest)
@@ -184,6 +188,12 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
         runner.Start(combatant, context);
         RefreshHolds();
+
+        // A runner that ended inside Start was already announced as removed and is queued for deletion.
+        if (!_activeRunners.Contains(runner))
+        {
+            return false;
+        }
 
         StatusAdded?.Invoke(runner);
         return true;
