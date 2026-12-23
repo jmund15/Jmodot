@@ -54,8 +54,15 @@ public partial class AnimationPlayerComponent : AnimationPlayer, IAnimComponent
             double currentLen = CurrentAnimationLength;
             double normalizedPos = (currentLen > 0) ? (currentPos / currentLen) : 0.0;
             bool unfinished = currentPos < currentLen;
+            bool completed = !IsPlaying() && currentLen > 0 && !unfinished;
 
             Play(animName);
+
+            if (completed && mode != AnimUpdateMode.Reset && !IsAnimationLooping(animName))
+            {
+                Seek(CurrentAnimationLength, true);
+                return;
+            }
 
             switch (mode)
             {

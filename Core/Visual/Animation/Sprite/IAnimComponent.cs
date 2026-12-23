@@ -32,7 +32,9 @@ public interface IAnimComponent : IGodotNodeInterface
     void PauseAnim();
     void StopAnim();
     /// <summary>
-    /// Switch animation, attempting to preserve relative progress if applicable.
+    /// Switch animation, attempting to preserve relative progress if applicable. Outside
+    /// <see cref="AnimUpdateMode.Reset"/>, a completed clip switched onto a non-looping one leaves the
+    /// new clip completed and not playing, and raises no <see cref="AnimFinished"/>.
     /// </summary>
     void UpdateAnim(StringName animName, AnimUpdateMode mode = AnimUpdateMode.MaintainTime);
     bool IsPlaying();
