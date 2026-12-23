@@ -212,8 +212,8 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         }
         else
         {
-            // The caller (StatusEffectComponent.RefreshOldestMatchingRunner → AddStatus) reports
-            // success regardless, so an unhandled shape silently drops the incoming status.
+            // The incoming runner is never adopted (AddStatus reports false), so an unhandled
+            // shape drops the incoming status.
             JmoLogger.Warning(this, $"[Status] RefreshDuration ignored source without a duration concept: {source?.GetType().Name ?? "null"}");
         }
     }
