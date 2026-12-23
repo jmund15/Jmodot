@@ -31,7 +31,8 @@ public static class AtomicResourceFile
     private const string LogTag = "AtomicResourceFile";
 
     /// <summary>
-    /// Writes <paramref name="resource"/> through a temp copy. With <paramref name="keepBackup"/> the previous file
+    /// Writes <paramref name="resource"/> through a temp copy that must read back as a <typeparamref name="T"/> before
+    /// it replaces anything. With <paramref name="keepBackup"/> the previous file
     /// replaces the backup unread, so the caller first moves aside a file that must not become one. A backup that
     /// cannot be replaced is a warning, and the write goes on without a new one.
     /// </summary>
@@ -39,11 +40,18 @@ public static class AtomicResourceFile
     {
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
+        // On a full disk Godot can report a file as saved and leave it empty or cut short, so the copy is read back.
         var saveErr = ResourceSaver.Save(resource, tmpPath);
+        if (saveErr == Error.Ok)
+        {
+            using var written = ReadIfExists<T>(tmpPath);
+            saveErr = written == null ? Error.FileCantWrite : Error.Ok;
+        }
+
         if (saveErr != Error.Ok)
         {
             AtomicFileHelper.CleanupTemp(tmpPath);
-            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: ResourceSaver.Save failed for '{tmpPath}': {saveErr}");
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: could not write '{tmpPath}': {saveErr}");
             return saveErr;
         }
 
