@@ -64,6 +64,26 @@ public static class DrawnPixelRect
         return visible != null;
     }
 
+    /// <summary>
+    /// <paramref name="texture"/> cut down to its visible pixels, so art drawn small inside a large frame can be sized by what
+    /// it shows. An <see cref="AtlasTexture"/> is cut inside its own region. Returns <paramref name="texture"/> itself when it
+    /// already fills its frame, is blank, or cannot be read.
+    /// </summary>
+    public static Texture2D Trimmed(Texture2D texture)
+    {
+        Texture2D source = texture;
+        var frame = new Rect2(Vector2.Zero, texture.GetSize());
+        if (texture is AtlasTexture { Atlas: { } atlas } region)
+        {
+            source = atlas;
+            frame = new Rect2(region.Region.Position, region.Region.HasArea() ? region.Region.Size : atlas.GetSize());
+        }
+
+        return TryOf(source, new Rect2I((Vector2I)frame.Position, (Vector2I)frame.Size), out Rect2 drawn) && drawn != frame
+            ? new AtlasTexture { Atlas = source, Region = drawn }
+            : texture;
+    }
+
     private static Image? ReadImage(Texture2D texture)
     {
 #if TOOLS

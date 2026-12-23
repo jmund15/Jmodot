@@ -321,6 +321,27 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     }
 
     /// <summary>
+    /// Another prompt on the same host that this one stands outside of: each stack starts past what that prompt draws on
+    /// its side, so the two never overlap, and moves with it as its elements change. Null starts both stacks at the art.
+    /// </summary>
+    [Export]
+    public WorldUiPrompt? Outside
+    {
+        get => _outside;
+        set
+        {
+            _outside = value;
+            if (IsInsideTree()) { FollowInnerPrompt(); }
+            UpdateConfigurationWarnings();
+        }
+    }
+
+    private WorldUiPrompt? _outside;
+
+    /// <summary>Raised when the room this prompt takes beside the art may have changed.</summary>
+    private event Action RoomChanged = delegate { };
+
+    /// <summary>
     /// Re-reads the host's art bounds and lays out on the next frame. Call it when the host's art changes by a
     /// route other than its <see cref="EntitySizeController"/>, which the prompt follows itself.
     /// </summary>
@@ -348,6 +369,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         _hostFadeAlpha = 1f;
         ReconcileSubscriptions();
         FollowHostSize();
+        FollowInnerPrompt();
         FollowVisibility();
         // A transition changed while the prompt was out of the tree, where nothing was followed.
         if (IsNodeReady()) { AdoptTransition(); }
@@ -435,7 +457,33 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         }
 
         SetProcess(visible);
+        RoomChanged();
     }
+
+    private void FollowInnerPrompt()
+    {
+        if (Engine.IsEditorHint()) { return; }
+
+        this.RebindWhileInTree<WorldUiPrompt, Action>(_outside, OnElementLayoutChanged,
+            static (source, handler) => source.RoomChanged += handler,
+            static (source, handler) => source.RoomChanged -= handler);
+        _layoutPending = true;
+    }
+
+    /// <summary>The screen height this prompt fills on one side of the art, each element with its padding, the prompt it
+    /// stands outside of included. Nothing while hidden.</summary>
+    private float RoomTaken(bool above)
+    {
+        if (!Visible) { return 0f; }
+
+        float padding = ResolvedStyle.AnchorPadding;
+        float own = (above ? PlaceableAbove() : PlaceableBelow()).Select(HeightInStack).Where(height => height > 0f)
+            .Sum(height => height + padding);
+        return own + InnerRoom(above);
+    }
+
+    private float InnerRoom(bool above)
+        => _outside != null && _outside != this && IsInstanceValid(_outside) ? _outside.RoomTaken(above) : 0f;
 
     /// <summary>
     /// Subscribes to exactly the elements the prompt places now. Runs when a stack is assigned, when this
@@ -486,7 +534,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         _subscribed.Clear();
     }
 
-    private void OnElementLayoutChanged() => _layoutPending = true;
+    private void OnElementLayoutChanged()
+    {
+        _layoutPending = true;
+        RoomChanged();
+    }
 
     /// <summary>
     /// The one path for a change of look: a style assigned, a field of it edited, or a depth chosen.
@@ -496,6 +548,7 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         ApplyStyleToElements();
         AdoptTransition();
         _layoutPending = true;
+        RoomChanged();
         UpdateConfigurationWarnings();
     }
 
@@ -621,8 +674,8 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         float padding = ResolvedStyle.AnchorPadding;
 
         Transform = new Transform3D(Basis.Identity, new Vector3(0f, 0f, _bounds.Center.Z));
-        Place(PlaceableAbove(), centreX, centreY, halfHeight, padding, screenUp, 1);
-        Place(PlaceableBelow(), centreX, centreY, halfHeight, padding, screenUp, -1);
+        Place(PlaceableAbove(), centreX, centreY, halfHeight + InnerRoom(above: true), padding, screenUp, 1);
+        Place(PlaceableBelow(), centreX, centreY, halfHeight + InnerRoom(above: false), padding, screenUp, -1);
         if (ResolvedDepth == WorldUiDepthMode.SortedWithWorld)
         {
             LiftAboveHostGround(PlaceableAbove().Concat(PlaceableBelow()), padding);
@@ -730,6 +783,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
                     faults.Add($"{stackName} lists '{node.Name}', which is not a world-UI element (WorldUiLabel or WorldUiRow); it is skipped.");
                 }
             }
+        }
+
+        if (_outside == this)
+        {
+            faults.Add("Outside names this prompt itself, so it is ignored. Point it at the other prompt on this host.");
         }
 
         if (_gatesClosedAtStart.Any(gate => gate == null || gate.IsEmpty))
