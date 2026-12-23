@@ -1,9 +1,11 @@
 namespace Jmodot.Implementation.Visual;
 
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Jmodot.Core.Visual;
 using Jmodot.Core.Visual.Animation.Sprite;
+using Jmodot.Core.Visual.Effects;
 using Jmodot.Implementation.Visual.Animation.Sprite;
 using Jmodot.Implementation.Visual.Sprite;
 
@@ -257,9 +259,10 @@ public static class EntityVisualBounds3D
         var all = new List<SpriteBase3D>();
         var visible = new List<SpriteBase3D>();
 
-        foreach (var sprite in entity.GetChildrenOfType<SpriteBase3D>(includeSubChildren: true))
+        // The shared sprite walk, so an exempt subtree (a world-UI prompt's icons) is never measured as body art.
+        foreach (var sprite in VisualNodeAggregator.CollectSprites(entity).OfType<SpriteBase3D>())
         {
-            if (!GodotObject.IsInstanceValid(sprite)) { continue; }
+            if (sprite == entity || !GodotObject.IsInstanceValid(sprite)) { continue; }
             if (exclude != null && (ReferenceEquals(sprite, exclude) || exclude.IsAncestorOf(sprite))) { continue; }
 
             all.Add(sprite);
