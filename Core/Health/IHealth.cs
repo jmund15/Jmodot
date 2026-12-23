@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Jmodot.Core.Combat;
 
 namespace Jmodot.Core.Health;
 
@@ -72,9 +74,17 @@ public class HealthChangeEventArgs : EventArgs
     /// </summary>
     public float IncomingMagnitudeScale { get; }
 
+    /// <summary>
+    /// The tags of whatever dealt this change, when it named any; empty otherwise. They describe the cause of
+    /// this one change only.
+    /// </summary>
+    public IReadOnlyList<CombatTag> CauseTags { get; }
+
     public HealthChangeEventArgs(float newHealth, float previousHealth, float maxHealth, object source,
-        DamageKind kind = DamageKind.Direct, Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
+        DamageKind kind = DamageKind.Direct, Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f,
+        IReadOnlyList<CombatTag>? causeTags = null)
     {
+        CauseTags = causeTags ?? [];
         NewHealth = newHealth;
         PreviousHealth = previousHealth;
         MaxHealth = maxHealth;
