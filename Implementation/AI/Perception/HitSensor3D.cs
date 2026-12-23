@@ -25,7 +25,7 @@ using Combat;
 public partial class HitSensor3D : Node, IAISensor3D, IComponent
 {
     /// <summary>How the remembered spot fades, unless the attacker's identity authors its own.</summary>
-    [Export, RequiredExport] private MemoryDecayStrategy _decayStrategy = null!;
+    [Export, RequiredExport("Without it a hit leaves no remembered spot.")] private MemoryDecayStrategy _decayStrategy = null!;
 
     private Node3D? _agent;
     private AIPerceptionManager3D? _manager;
@@ -44,10 +44,7 @@ public partial class HitSensor3D : Node, IAISensor3D, IComponent
         this.ValidateRequiredExports();
     }
 
-    public override string[] _GetConfigurationWarnings() =>
-        _decayStrategy == null
-            ? new[] { "Set Decay Strategy: without it a hit leaves no remembered spot." }
-            : Array.Empty<string>();
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.RequiredExports(this);
 
     public bool Initialize(IBlackboard bb)
     {
