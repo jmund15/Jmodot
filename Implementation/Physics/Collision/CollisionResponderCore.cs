@@ -274,11 +274,11 @@ public sealed class CollisionResponderCore : ICollisionResponder
                 RecordPierceHit(contact);
             }
 
-            // 9/10. APPLY POST-BOUNCE/PIERCE STAT MODIFIERS — kinematic-only. The gravity/speed
-            //    mods mutate the controller-backed movement pipeline via the stat system; a
-            //    non-kinematic host has no such pipeline, so a uniform skip is the correct
-            //    no-op (Marker Interface as Capability Query). _gravityModified is per-instance
-            //    core state, so this stays in the core rather than relocating to the host.
+            // 9/10. APPLY POST-BOUNCE/PIERCE STAT MODIFIERS — only for an ICollisionHost, whose
+            //    motion reads gravity and speed from its stats, whether a controller or the engine
+            //    moves it. Any other host has nothing for them to change (Marker Interface as
+            //    Capability Query). _gravityModified is per-instance core state, so this stays in
+            //    the core rather than relocating to the host.
             if (host is ICollisionHost)
             {
                 ApplyBounceStatModifiers(durable);
