@@ -31,19 +31,23 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
 
         var normal = contact.Normal;
         var current = controller.PreMoveCurrent;
-        var incomingVelocity = CarryingCurrent.Strike(controller.PreMoveVelocity - current, current, normal);
+        var own = controller.PreMoveVelocity - current;
+        var struck = CarryingCurrent.Strike(own, current, normal);
 
         var selfImpactable = ImpactPhysics.FindImpactable(host.GetUnderlyingNode());
         var targetImpactable = ImpactPhysics.FindImpactable(contact.Collider);
         bool targetIsElastic = targetImpactable is { ParticipatesInElasticCollisions: true }
             && selfImpactable is { ParticipatesInElasticCollisions: true };
 
+        // Read before the solve, which pushes the target.
+        var targetVelocity = targetIsElastic ? targetImpactable!.Velocity : Vector3.Zero;
+
         ImpactSolveResult result;
 
         if (targetIsElastic)
         {
             result = ImpactPhysics.ResolveEntityContact(host.GetUnderlyingNode(), contact.Collider,
-                incomingVelocity, normal);
+                struck, normal);
             if (!result.IsValid) { return PhysicsApplyResult.Skipped; }
         }
         else
@@ -52,7 +56,7 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
             float selfStability = selfImpactable?.Stability ?? 0f;
 
             result = ImpactPhysics.ResolveElasticCollision(
-                incomingVelocity, Vector3.Zero,
+                struck, Vector3.Zero,
                 selfStability, float.MaxValue,
                 normal, velocityRetention);
 
@@ -62,8 +66,13 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
             }
         }
 
-        // Apply reflected velocity to self
-        var finalVelocity = result.NewVelocityA;
+        // The contact answers the whole strike, and the body keeps the share its own speed earned. A body the current
+        // slams into a surface it is already leaving earned none, and keeps what it has built up.
+        float ownClosing = ImpactPhysics.ClosingSpeed(own, targetVelocity, normal);
+        if (ownClosing <= 0f) { return PhysicsApplyResult.Applied; }
+
+        float share = ownClosing / ImpactPhysics.ClosingSpeed(struck, targetVelocity, normal);
+        var finalVelocity = own + ((result.NewVelocityA - struck) * share);
 
         if (BounceRandomness > 0)
         {
