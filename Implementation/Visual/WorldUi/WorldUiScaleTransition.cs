@@ -7,9 +7,11 @@ using Godot;
 [GlobalClass, Tool]
 public partial class WorldUiScaleTransition : WorldUiTransition
 {
+    private float _fromScale = 0.8f;
+
     /// <summary>The hidden scale, as a multiple of the shown size. A zero or negative scale collapses or flips the prompt.</summary>
     [Export(PropertyHint.Range, "0.01,1,0.01,or_greater")]
-    public float FromScale { get; set; } = 0.8f;
+    public float FromScale { get => _fromScale; set { _fromScale = value; EmitChanged(); } }
 
     public override IEnumerable<string> Faults()
     {

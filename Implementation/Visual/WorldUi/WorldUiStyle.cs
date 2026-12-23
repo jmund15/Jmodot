@@ -2,11 +2,12 @@ namespace Jmodot.Implementation.Visual.WorldUi;
 
 using System.Collections.Generic;
 using Godot;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// The look of one world-UI role: element heights, the gap to the art, the default depth mode, the show/hide
 /// transition and the scene that draws text. A <see cref="WorldUiPrompt"/> draws with one style, and follows it: a
-/// field changed on a style in use raises <c>Changed</c> and reaches the prompt at once.
+/// field changed on a style in use, or on its transition, raises <c>Changed</c> and reaches the prompt at once.
 /// </summary>
 /// <remarks>
 /// A length that is 0, negative or not finite reads as its framework fallback in <see cref="WorldUiScale"/>; the
@@ -70,7 +71,10 @@ public partial class WorldUiStyle : Resource
     public WorldUiTransition? Transition
     {
         get => _transition;
-        set => Change(ref _transition, value);
+        set
+        {
+            if (ResourceExts.SetForwardedSlot(ref _transition, value, new Callable(this, MethodName.EmitChanged))) { EmitChanged(); }
+        }
     }
 
     /// <summary>The scene whose root is a <see cref="WorldUiLabel"/>; a row instances it for its text.</summary>
