@@ -16,6 +16,8 @@ using Godot;
 ///         cannot clear a claim the incoming scene already made.</item>
 ///         <item>Tolerate one frame of overlap: a scene swap adds the incoming instance before the outgoing one is
 ///         freed, so a replacement whose predecessor is queued for deletion is routine, not an anomaly.</item>
+///         <item>A live incumbent keeps the slot; use <c>SceneSingletonSlot&lt;T&gt;</c>, which holds these
+///         rules.</item>
 ///     </list>
 /// </remarks>
 /// <typeparam name="TSelf">The implementing type itself.</typeparam>

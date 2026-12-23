@@ -138,7 +138,7 @@ public partial class DitherAction : BehaviorAction
         // only release what the claim actually took.
         if (this._steeringClaimed)
         {
-            this._steering?.ReleaseControl(this.Name);
+            this._steering?.ReleaseControl(this.MovementClaimKey);
             this._steeringClaimed = false;
         }
         this.CurrentDirection = Vector3.Zero;
@@ -161,7 +161,7 @@ public partial class DitherAction : BehaviorAction
         // warns on its own). A rejected dither steers nothing, so it reports Failure: Success would
         // tell a parent Selector the feint happened and consume the fallback branch it never ran.
         this._steeringClaimed = this._steering.TryClaimControl(
-            this.Name, SteeringControlMode.DirectionOverride, this.CurrentDirection);
+            this.MovementClaimKey, SteeringControlMode.DirectionOverride, this.CurrentDirection);
         if (!this._steeringClaimed)
         {
             this.CurrentDirection = Vector3.Zero;

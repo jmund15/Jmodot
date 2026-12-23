@@ -25,7 +25,6 @@ public partial class TickEffectFactory : CombatEffectFactory, IHeldEffectFactory
     [Export] public PackedScene? PersistentVisuals { get; set; }
     // TODO: should this be a property of the 'PerTickEffect'?
     [Export] public PackedScene? TickVisuals { get; set; }
-    [Export] public VisualEffect? TickVisualEffect { get; set; }
     [Export] public StatusSpreadConfig? Spread { get; set; }
 
     public override ICombatEffect Create(IStatProvider? stats = null, EffectCreationSeed? seed = null)
@@ -54,6 +53,5 @@ public partial class TickEffectFactory : CombatEffectFactory, IHeldEffectFactory
             TickVisuals,
             PersistentVisuals,
             Tags,
-            TargetVisualEffect,
-            TickVisualEffect);
+            TargetVisualEffect);
 }

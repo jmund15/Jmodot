@@ -41,7 +41,7 @@ using Shared.GodotExceptions;
 
         /// <summary>
         /// Optional movement strategy applied while this BTState is active.
-        /// On enter, the state calls <c>MovementProcessor3D.SetStrategyOverride</c>; on exit, <c>ClearStrategyOverride</c>.
+        /// Claimed on the movement processor's strategy-override slot on enter and released on exit.
         /// Resolves the processor from <c>BB[BBDataSig.MovementProcessor]</c> in OnInit (fail-fast on missing).
         /// </summary>
         [ExportGroup("Movement Override")]
@@ -51,12 +51,14 @@ using Shared.GodotExceptions;
         /// True while this state claims the movement processor's single strategy-override slot.
         /// Read by <see cref="Jmodot.Implementation.Movement.Strategies.MovementOverrideNesting"/> so a
         /// descendant that also claims the slot can warn at authoring time instead of silently
-        /// clearing this state's override on its own exit.
+        /// having its claim rejected.
         /// </summary>
         public bool ClaimsMovementOverride => MovementStrategyOverride != null;
 
         private BehaviorTree _tree = null!; // Set in OnInit, exception thrown if missing
         private IMovementProcessor3D? _movementProcessor;
+        private StringName? _movementClaimKey;
+        private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
         protected override void OnInit()
         {
@@ -85,7 +87,7 @@ using Shared.GodotExceptions;
 
             if (MovementStrategyOverride != null && _movementProcessor != null)
             {
-                _movementProcessor.SetStrategyOverride((IMovementStrategy3D)MovementStrategyOverride);
+                _movementProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)MovementStrategyOverride);
             }
 
             _tree.Enter();
@@ -97,7 +99,7 @@ using Shared.GodotExceptions;
 
             if (MovementStrategyOverride != null && _movementProcessor != null)
             {
-                _movementProcessor.ClearStrategyOverride();
+                _movementProcessor.ReleaseStrategyOverride(MovementClaimKey);
             }
 
             _tree.Exit();

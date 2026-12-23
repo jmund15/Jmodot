@@ -268,7 +268,8 @@ public partial class AnimationClaimResolver : Node, IComponent
             warnings.Add(invalid);
         }
 
-        if (orchestrator == null)
+        // The orchestrator binds its animator at runtime only, so the editor cannot ask it which clips exist.
+        if (orchestrator == null || Engine.IsEditorHint())
         {
             return warnings.ToArray();
         }

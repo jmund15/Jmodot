@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.Persistence;
 
-using System;
 using Godot;
 using Jmodot.Implementation.Shared;
 
@@ -11,75 +10,96 @@ using Jmodot.Implementation.Shared;
 /// <remarks>
 /// Shares the (write tmp, delete destination, rename tmp → destination) recipe with
 /// <see cref="AtomicResourceFile"/>; low-level path / rename / cleanup primitives live in
-/// <see cref="AtomicFileHelper"/>. The same Windows-atomicity caveat applies. A corrupted
-/// file is renamed to <c>&lt;path&gt;.corrupt.&lt;unix_ts&gt;</c> on <see cref="LoadOrCreate"/>
-/// so it can be inspected later, and a fresh empty <see cref="ConfigFile"/> is returned.
+/// <see cref="AtomicFileHelper"/>. The same Windows-atomicity caveat applies. On
+/// <see cref="LoadOrCreate"/> an unreadable file is set aside under <c>.corrupt</c>
+/// (<see cref="AtomicFileHelper.SetAside"/>), and a fresh empty <see cref="ConfigFile"/> is returned. When it cannot
+/// be set aside it stays in place, and the caller must not save over it.
+/// <see cref="LoadOrCreate"/> and <see cref="SaveAtomic"/> first finish a write that was interrupted after the delete.
 /// </remarks>
 public static class AtomicConfigFile
 {
     private const string LogTag = "AtomicConfigFile";
 
+    /// <summary>
+    /// The config at <paramref name="userPath"/>, or an empty one. A file that gives no value counts as unreadable:
+    /// <see cref="ConfigFile"/> accepts random bytes and other formats without an error and reads nothing from them.
+    /// </summary>
     public static ConfigFile LoadOrCreate(string userPath)
     {
-        var cfg = new ConfigFile();
-
-        if (!FileAccess.FileExists(userPath))
+        // Setting an unreadable file aside can uncover the temp copy of an interrupted write, which is read next.
+        string marker;
+        do
         {
-            return cfg;
-        }
+            if (AtomicFileHelper.RecoverTemp(userPath, AtomicFileHelper.LoadRetryCount) is { } recoveryErr)
+            {
+                JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: recovering an interrupted write of '{userPath}': {recoveryErr}");
+            }
 
-        var loadErr = cfg.Load(userPath);
-        if (loadErr == Error.Ok)
-        {
-            return cfg;
-        }
+            var err = AtomicFileHelper.CheckReadable(userPath, AtomicFileHelper.LoadRetryCount);
+            if (err == Error.FileNotFound)
+            {
+                break;
+            }
 
-        // Corrupt or unreadable. Backup-then-empty: rename to a timestamped sidecar
-        // so a forensic look is possible, then return a fresh empty config.
-        var backupPath = $"{userPath}.corrupt.{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
-        var renameErr = AtomicFileHelper.RenameWithRetry(userPath, backupPath);
-        if (renameErr != Error.Ok)
-        {
-            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: load failed ({loadErr}) AND backup rename failed ({renameErr}) for '{userPath}'; corrupt file left in place");
-        }
-        else
-        {
-            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: corrupt config at '{userPath}' (load returned {loadErr}); backed up to '{backupPath}'");
-        }
+            marker = err == Error.Ok ? AtomicFileHelper.CorruptMarker : AtomicFileHelper.UnopenedMarker;
 
-        // Discard cfg — it may carry partial state from the failed Load. Return a fresh
-        // instance so the caller's defaults aren't merged with garbage.
+            // One instance per attempt, because a failed Load can leave partial values behind.
+            var cfg = new ConfigFile();
+            if (err == Error.Ok)
+            {
+                err = cfg.Load(userPath);
+            }
+
+            if (err == Error.Ok && cfg.GetSections().Length > 0)
+            {
+                return cfg;
+            }
+
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: no value could be read from '{userPath}' ({err})");
+        }
+        while (AtomicFileHelper.SetAside(userPath, marker, LogTag) == Error.Ok);
+
         return new ConfigFile();
     }
 
     public static Error SaveAtomic(ConfigFile cfg, string userPath)
     {
+        // The temp copy of an interrupted write can be the only good copy, so it takes its place before this write uses its name.
+        var recoveryErr = AtomicFileHelper.RecoverTemp(userPath) ?? Error.Ok;
+        if (recoveryErr != Error.Ok)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: could not finish the interrupted write of '{userPath}': {recoveryErr}; nothing written");
+            return recoveryErr;
+        }
+
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
-        var saveErr = cfg.Save(tmpPath);
+        var text = cfg.EncodeToText();
+        var saveErr = AtomicFileHelper.WriteText(tmpPath, text);
+        if (saveErr == Error.Ok && FileAccess.GetFileAsString(tmpPath) != text)
+        {
+            saveErr = Error.FileCantWrite;
+        }
+
         if (saveErr != Error.Ok)
         {
             AtomicFileHelper.CleanupTemp(tmpPath);
-            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: ConfigFile.Save failed for tmp '{tmpPath}': {saveErr}");
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: could not write '{tmpPath}': {saveErr}");
             return saveErr;
         }
 
-        if (FileAccess.FileExists(userPath))
+        var delErr = AtomicFileHelper.RemoveWithRetry(userPath);
+        if (delErr != Error.Ok)
         {
-            var delErr = DirAccess.RemoveAbsolute(userPath);
-            if (delErr != Error.Ok)
-            {
-                AtomicFileHelper.CleanupTemp(tmpPath);
-                JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: failed to delete destination '{userPath}': {delErr} (tmp cleaned)");
-                return delErr;
-            }
+            AtomicFileHelper.CleanupTemp(tmpPath);
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: failed to delete destination '{userPath}': {delErr} (tmp cleaned)");
+            return delErr;
         }
 
         var renameErr = AtomicFileHelper.RenameWithRetry(tmpPath, userPath);
         if (renameErr != Error.Ok)
         {
-            // Preserve tmp: destination already deleted. No LoadOrCreate recovery path exists today
-            // (follow-up in worklog), so the tmp is the only manual-recovery breadcrumb.
+            // Preserve tmp: the destination is already deleted, and LoadOrCreate recovers from the tmp.
             JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: rename '{tmpPath}' -> '{userPath}' failed after {AtomicFileHelper.RenameRetryCount} retries: {renameErr}; tmp preserved at '{tmpPath}'");
             return renameErr;
         }

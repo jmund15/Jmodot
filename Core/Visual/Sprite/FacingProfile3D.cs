@@ -34,6 +34,13 @@ public partial class FacingProfile3D : Resource
     [Export] public RotationFacingConfig? Rotation { get; private set; }
 
     /// <summary>
+    /// The rotation offset <paramref name="profile"/> answers, or the family default when it is null or
+    /// carries no rotation channel.
+    /// </summary>
+    public static float ArtBaseAngleOffsetDegreesOf(FacingProfile3D? profile)
+        => profile?.Rotation?.ArtBaseAngleOffsetDegrees ?? RotationFacingConfig.DefaultArtBaseAngleOffsetDegrees;
+
+    /// <summary>
     /// Returns the reason this profile answers nothing, or null when at least one channel is authored.
     /// Consumers surface the message in <c>_GetConfigurationWarnings</c> rather than throwing — an
     /// empty profile is an authoring mistake, not a broken scene.

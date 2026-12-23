@@ -56,7 +56,7 @@ public partial class FacingFlipController : Node
     /// or a CompositeAnimatorComponent. A composer additionally scopes flipping to the
     /// resolving animator's slot, so every visual node in that slot mirrors together.
     /// </summary>
-    [Export, RequiredExport] public Node AnimationSource { get; set; } = null!;
+    [Export, RequiredExport("Assign a VisualComposer, an AnimationOrchestrator, or a CompositeAnimatorComponent.")] public Node AnimationSource { get; set; } = null!;
 
     /// <summary>
     /// The entity's facing profile. This controller reads ONLY its mirror channel; with no profile, or
@@ -149,11 +149,7 @@ public partial class FacingFlipController : Node
     {
         var warnings = new List<string>();
 
-        if (AnimationSource == null)
-        {
-            warnings.Add("AnimationSource is unset. Assign a VisualComposer, an AnimationOrchestrator, or a CompositeAnimatorComponent.");
-        }
-        else if (AnimationSource is not VisualComposer && AnimationSource is not IDirectionalResolutionSource)
+        if (AnimationSource != null && AnimationSource is not VisualComposer && AnimationSource is not IDirectionalResolutionSource)
         {
             warnings.Add($"AnimationSource '{AnimationSource.Name}' does not announce clip resolution. Assign a VisualComposer, an AnimationOrchestrator, or a CompositeAnimatorComponent.");
         }
@@ -194,6 +190,8 @@ public partial class FacingFlipController : Node
         {
             warnings.Add(profileProblem);
         }
+
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
 
         return warnings.ToArray();
     }

@@ -316,10 +316,10 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		}
 		float seconds = Hold == null ? 0f : KnockbackHold.Seconds(resolved.Impulse.Length(), deltaMagnitude, Hold);
 		if (!sustained && !IsDead && !IsSuppressed() && float.IsFinite(seconds) && seconds > 0f && double.IsFinite(now)
-			&& _movementProcessor.TryClaimSuspension(Name, SuspensionVelocityPolicy.Zero))
+			&& _movementProcessor.TryClaimSuspension(ClaimKey, SuspensionVelocityPolicy.Zero))
 		{
 			OpenEvidence();
-			_held.Start(resolved.Impulse, velocityDelta, attributedSource, now + seconds, now + Hold.MaxSeconds, Name);
+			_held.Start(resolved.Impulse, velocityDelta, attributedSource, now + seconds, now + Hold.MaxSeconds, ClaimKey);
 			IsHolding = true;
 			SetPhysicsProcess(true);
 			SetSpriteFrozen(true);
@@ -350,6 +350,9 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 
 		return receiver.Evidence();
 	}
+
+	private StringName? _claimKey;
+	private StringName ClaimKey => _claimKey ??= OwnedSlot.KeyFor(this);
 
 	private static bool IsAlive(object? dependency) => dependency != null
 		&& (dependency is not GodotObject godot || GodotObject.IsInstanceValid(godot));

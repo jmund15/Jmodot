@@ -403,6 +403,7 @@ public partial class State : Node, IState
             }
         }
 
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         return warnings.ToArray();
     }
 

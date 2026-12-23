@@ -25,12 +25,11 @@ public class TickEffect : ISpreadAwareCombatEffect
     public PackedScene? TickVisuals { get; private init; }
 
     public IEnumerable<CombatTag> Tags { get; private init; }
-    public VisualEffect? Visual { get; private init; }
 
-    /// <summary>
-    /// Optional per-tick visual effect (flash/pulse) distinct from the persistent StatusVisualEffect.
-    /// </summary>
-    public VisualEffect? TickVisualEffect { get; private init; }
+    /// <summary>The status's persistent visual, played by its runner for the status's life.</summary>
+    public VisualEffect? StatusVisual { get; private init; }
+
+    VisualEffect? ICombatEffect.Visual => null;
 
     /// <summary>
     /// Optional spread configuration. Set by TickEffectFactory.Create after construction.
@@ -51,8 +50,7 @@ public class TickEffect : ISpreadAwareCombatEffect
         ICombatEffect perTickEffect,
         PackedScene? tickVisuals, PackedScene? persistentVisuals,
         IEnumerable<CombatTag> tags,
-        VisualEffect? visual = null,
-        VisualEffect? tickVisualEffect = null)
+        VisualEffect? statusVisual = null)
     {
         Prefab = prefab;
         Duration = duration;
@@ -61,8 +59,7 @@ public class TickEffect : ISpreadAwareCombatEffect
         TickVisuals = tickVisuals;
         PersistentVisuals = persistentVisuals;
         Tags = tags;
-        Visual = visual;
-        TickVisualEffect = tickVisualEffect;
+        StatusVisual = statusVisual;
     }
 
     /// <summary>
@@ -99,7 +96,7 @@ public class TickEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Duration, Interval, PerTickEffect, TickVisuals, PersistentVisuals, Tags, Visual, TickVisualEffect);
+        runner.Setup(Duration, Interval, PerTickEffect, TickVisuals, PersistentVisuals, Tags, StatusVisual);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);

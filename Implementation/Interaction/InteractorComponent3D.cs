@@ -59,12 +59,6 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
         ProcessMode = ProcessModeEnum.Disabled;
     }
 
-    public override void _ExitTree()
-    {
-        AreaEntered -= OnAreaEntered;
-        AreaExited -= OnAreaExited;
-    }
-
     public override void _Process(double delta)
     {
         (CurrentTarget as IInteractionFeedbackProvider3D)?.FeedbackStrategy?.OnProcess(delta);
@@ -175,8 +169,10 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
     public void OnPostInitialize()
     {
         ProcessMode = ProcessModeEnum.Inherit;
-        AreaEntered += OnAreaEntered;
-        AreaExited += OnAreaExited;
+        this.BindWhileInTree<InteractorComponent3D, AreaEnteredEventHandler>(this, OnAreaEntered,
+            static (s, h) => s.AreaEntered += h, static (s, h) => s.AreaEntered -= h);
+        this.BindWhileInTree<InteractorComponent3D, AreaExitedEventHandler>(this, OnAreaExited,
+            static (s, h) => s.AreaExited += h, static (s, h) => s.AreaExited -= h);
     }
 
     public event Action Initialized = delegate { };

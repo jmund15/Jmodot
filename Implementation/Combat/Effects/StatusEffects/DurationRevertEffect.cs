@@ -23,7 +23,9 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
     public IRevertibleCombatEffect RevertEffect { get; private init; }
     public PackedScene? PersistentVisuals { get; private init; }
     public IEnumerable<CombatTag> Tags { get; private init; }
-    public VisualEffect? Visual { get; private init; }
+    public VisualEffect? StatusVisual { get; private init; }
+
+    VisualEffect? ICombatEffect.Visual => null;
 
     public Core.Combat.Status.StatusSpreadConfig? SpreadConfig { get; set; }
     public int SpreadGeneration { get; set; } = 0;
@@ -42,7 +44,7 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
         RevertEffect = revertEffect;
         PersistentVisuals = persistentVisuals;
         Tags = tags;
-        Visual = visual;
+        StatusVisual = visual;
     }
 
     /// <summary>
@@ -73,7 +75,7 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, Visual, IsHeld);
+        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, StatusVisual, IsHeld);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);

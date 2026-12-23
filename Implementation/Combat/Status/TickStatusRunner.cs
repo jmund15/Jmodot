@@ -10,7 +10,7 @@ namespace Jmodot.Implementation.Combat.Status;
 
 using System.Collections.Generic;
 
-public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDurationRefreshable, IAmplifiable
+public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDurationRefreshable, IAmplifiable, IHoldable
 {
     public float Duration { get; private set; }
     public float Interval { get; private set; }
@@ -21,14 +21,9 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     /// </summary>
     public PackedScene? TickVisuals { get; set; }
 
-    /// <summary>
-    /// Optional per-tick visual effect (flash/pulse) played via VisualEffectController on each tick.
-    /// Distinct from StatusVisualEffect (persistent tint applied once at Start).
-    /// </summary>
-    public VisualEffect? TickVisualEffect { get; set; }
-
     private IntervalClock _tickClock;
     private Timer _durationTimer;
+    private bool _isHeld;
 
     // Captured once at Start: the entry hit's Source is a pooled spell body, so re-reading it on
     // every tick can resolve a different spell's identity once the body is recycled.
@@ -38,7 +33,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     public void Setup(float duration, float interval, ICombatEffect tickEffect, PackedScene? tickVisuals,
         PackedScene? persistentVisuals, IEnumerable<CombatTag> tags,
-        VisualEffect? visualEffect = null, VisualEffect? tickVisualEffect = null)
+        VisualEffect? visualEffect = null)
     {
         Duration = duration;
         Interval = interval;
@@ -47,7 +42,6 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         PersistentVisuals = persistentVisuals;
         Tags = tags;
         StatusVisualEffect = visualEffect;
-        TickVisualEffect = tickVisualEffect;
     }
     public override void _Ready()
     {
@@ -98,9 +92,11 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     private void PlayTickVisuals()
     {
-        if (TickVisualEffect != null)
+        // The per-tick effect owns its flash: its Visual is its TargetVisualEffect.
+        var tickFlash = TickEffect?.Visual;
+        if (tickFlash != null)
         {
-            VisualController?.PlayEffect(TickVisualEffect);
+            VisualController?.PlayEffect(tickFlash);
         }
 
         if (TickVisuals != null)
@@ -219,8 +215,8 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         }
         else
         {
-            // The caller (StatusEffectComponent.RefreshOldestMatchingRunner → AddStatus) reports
-            // success regardless, so an unhandled shape silently drops the incoming status.
+            // The incoming runner is never adopted (AddStatus reports false), so an unhandled
+            // shape drops the incoming status.
             JmoLogger.Warning(this, $"[Status] RefreshDuration ignored source without a duration concept: {source?.GetType().Name ?? "null"}");
         }
     }
@@ -246,6 +242,29 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
         duration = 0f;
         return false;
+    }
+
+    #endregion
+
+    #region IHoldable Implementation
+
+    /// <inheritdoc />
+    public bool IsHeld => _isHeld;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Pauses the duration timer and the tick clock together, so a held poison keeps its remaining
+    /// time and its tick phase. The clock keeps its remainder; release resumes it where it stopped.
+    /// </remarks>
+    public void SetHeld(bool held)
+    {
+        _isHeld = held;
+        if (_durationTimer != null)
+        {
+            _durationTimer.Paused = held;
+        }
+
+        SetPhysicsProcess(!held && Interval > 0);
     }
 
     #endregion

@@ -57,8 +57,15 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
             float currentPos = GetCurrAnimationPosition();
             float currentLen = GetCurrAnimationLength();
             float normalizedPos = (currentLen > 0) ? (currentPos / currentLen) : 0f;
+            bool completed = IsCompleted();
 
             this.Play(animName);
+
+            if (completed && mode != AnimUpdateMode.Reset && !IsAnimationLooping(animName))
+            {
+                SeekPos(GetCurrAnimationLength());
+                return;
+            }
 
             switch (mode)
             {
@@ -67,14 +74,14 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
                     break;
 
                 case AnimUpdateMode.MaintainTime:
-                    SeekPos(currentPos);
+                    ShowFrameAt(currentPos);
                     break;
 
                 case AnimUpdateMode.MaintainPercent:
                     float newLen = GetCurrAnimationLength();
                     if (newLen > 0)
                     {
-                        SeekPos(normalizedPos * newLen);
+                        ShowFrameAt(normalizedPos * newLen);
                     }
                     break;
             }
@@ -105,10 +112,30 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
     // --- Time-Based Synchronization (Frame <-> Time Mapping) ---
     public void SeekPos(float time, bool updateNow = true)
     {
-        if (SpriteFrames == null || !SpriteFrames.HasAnimation(Animation)) { return; }
+        if (!ShowFrameAt(time)) { return; }
+
+        if (time >= GetCurrAnimationLength() && !IsAnimationLooping(Animation))
+        {
+            // Left playing on its last frame, the engine would report a finish when that frame elapses.
+            SetFrameAndProgress(Frame, 1f);
+            Pause();
+        }
+    }
+
+    // Where the engine leaves a one-shot that ran out, and where SeekPos puts one seeked to its end.
+    private bool IsCompleted()
+        => !base.IsPlaying()
+           && SpriteFrames.HasAnimation(Animation)
+           && Frame == SpriteFrames.GetFrameCount(Animation) - 1
+           && FrameProgress >= 1f;
+
+    // A clip switch keeps its place through this, so a turn onto a shorter clip still finishes.
+    private bool ShowFrameAt(float time)
+    {
+        if (SpriteFrames == null || !SpriteFrames.HasAnimation(Animation)) { return false; }
 
         float fps = (float)SpriteFrames.GetAnimationSpeed(Animation);
-        if (fps <= 0) { return; }
+        if (fps <= 0) { return false; }
 
         // Convert Time (seconds) -> Frame Index
         int targetFrame = Mathf.FloorToInt(time * fps);
@@ -116,6 +143,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
 
         // Clamp to ensure we don't crash or loop unexpectedly during a seek
         this.Frame = Mathf.Clamp(targetFrame, 0, maxFrame);
+        return true;
     }
 
     public float GetCurrAnimationLength()

@@ -51,7 +51,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// What this entity's ART varies for one logical state — a second hurt clip, an equipment style.
     /// Each source contributes a component to the BASE name before direction is resolved, in
     /// ascending <see cref="AnimVariantSource.Order"/>. Unset (empty) leaves every base name exactly
-    /// as the requesting state authored it.
+    /// as the requesting state authored it. A collaborator pushing state reads the entry from this
+    /// property after <c>_Ready</c>, never from the authored resource.
     /// </summary>
     [Export] public Array<AnimVariantSource> VariantSources { get; set; } = new();
 
@@ -69,11 +70,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>
     /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
     /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
-    /// varied name instead of composing a variant on top of a variant.
-    /// </summary>
-    /// <summary>
-    /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
-    /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
     /// varied name instead of composing a variant on top of a variant. Null until some caller
     /// actually starts a clip: a direction update that arrives before any StartAnim (an overlay
     /// whose library carries only directional clips, facing its first SetDirection) has no stem to
@@ -84,6 +80,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private SuffixNamingConvention? _defaultNamingConvention;
     private bool _rngDistributed;
     private bool _warnedMissingSeed;
+    private bool _ownsVariantSources;
 
     public StringName BaseAnimName { get; private set; } = "idle";
     public string CurrentDirectionLabel { get; private set; } = "down";
@@ -106,7 +103,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
 
-
     public override void _Ready()
     {
         if (Engine.IsEditorHint())
@@ -114,6 +110,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return;
         }
         this.ValidateRequiredExports();
+        OwnVariantSources();
         _targetAnimator = _targetAnimatorNode as IAnimComponent;
         if (_targetAnimator == null)
         {
@@ -159,6 +156,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </summary>
     public bool Initialize(IBlackboard bb)
     {
+        OwnVariantSources();
         foreach (var source in VariantSources)
         {
             var kind = source?.RngSeedKind;
@@ -179,6 +177,24 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void OnPostInitialize() { }
 
     #endregion
+
+    // Variant sources carry per-entity state, and a scene's resources are shared by all its instances.
+    private void OwnVariantSources()
+    {
+        if (_ownsVariantSources)
+        {
+            return;
+        }
+
+        _ownsVariantSources = true;
+        var owned = new Array<AnimVariantSource>();
+        foreach (var source in VariantSources)
+        {
+            owned.Add(source == null ? null! : (AnimVariantSource)source.Duplicate());
+        }
+
+        VariantSources = owned;
+    }
 
     private bool RequiresSeededRng()
     {
@@ -405,8 +421,11 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void HandleMissingAnimation(StringName finalName)
     {
         WarnMissingAnimationOnce(finalName, BaseAnimName);
-        Callable.From(() => AnimFinished.Invoke(finalName)).CallDeferred();
+        // A method call, not a lambda: Godot drops it when this node is freed first.
+        CallDeferred(MethodName.FinishMissingAnimation, finalName);
     }
+
+    private void FinishMissingAnimation(StringName finalName) => AnimFinished.Invoke(finalName);
 
     private void WarnMissingAnimationOnce(StringName finalName, StringName baseName)
     {
@@ -549,6 +568,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     }
 
     public Node GetUnderlyingNode() => this;
+
+    public override string[] _GetConfigurationWarnings()
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
 
     #region Test Helpers
 #if TOOLS
