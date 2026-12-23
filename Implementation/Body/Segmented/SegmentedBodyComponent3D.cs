@@ -93,10 +93,13 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     private int _progenyOrdinal;
 
     /// <summary>The units this chain currently owns, front-first.</summary>
-    public IReadOnlyList<BodySegment3D> Segments => this._segments;
+    // A unit freed this frame stays on the roster until its removal watch runs at idle time, so no reader gets it.
+    public IReadOnlyList<BodySegment3D> Segments => this._segments.TrueForAll(GodotObject.IsInstanceValid)
+        ? this._segments
+        : this._segments.FindAll(GodotObject.IsInstanceValid);
 
     /// <inheritdoc />
-    public IEnumerable<Node> BodyGraphNodes => this._segments.Select(segment => segment.Body);
+    public IEnumerable<Node> BodyGraphNodes => this.Segments.Select(segment => segment.Body);
 
     /// <inheritdoc />
     public bool MemberHitsAreOwn => true;
@@ -105,7 +108,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     public event Action BodyGraphChanged = delegate { };
 
     /// <summary>Total body length: the units plus the head.</summary>
-    public int Length => this._segments.Count + 1;
+    public int Length => this.Segments.Count + 1;
 
     /// <inheritdoc />
     public (StringName Key, object Value)? Provision => (BBDataSig.SegmentedBody, this);
@@ -143,7 +146,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     public override void _EnterTree()
     {
         // Re-armed here rather than at bind time so the hooks survive a reparent of the head entity.
-        foreach (var segment in this._segments)
+        foreach (var segment in this.Segments)
         {
             this.HookSegment(segment);
             if (segment.Body.IsInsideTree()) { NormalizeWorldBasis(segment.Body); }
@@ -198,7 +201,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
 
         this._history.TryAppend(headPosition, this._headFacing);
 
-        var count = this._segments.Count;
+        var segments = this.Segments;
+        var count = segments.Count;
         var distances = this._sampleDistances.AsSpan(0, count);
         for (var k = 0; k < count; k++)
         {
@@ -210,7 +214,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
 
         for (var k = 0; k < count; k++)
         {
-            var segment = this._segments[k];
+            var segment = segments[k];
             segment.Body.GlobalPosition = results[k].position;
             segment.Facing = results[k].facing;
         }
@@ -615,8 +619,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         var index = roster.IndexOf(segment);
         if (index < 0) { return false; }
 
-        previous = index > 0 ? roster[index - 1] : null;
-        next = index + 1 < roster.Count ? roster[index + 1] : null;
+        previous = index > 0 && GodotObject.IsInstanceValid(roster[index - 1]) ? roster[index - 1] : null;
+        next = index + 1 < roster.Count && GodotObject.IsInstanceValid(roster[index + 1]) ? roster[index + 1] : null;
         return true;
     }
 
@@ -869,7 +873,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             (this._head.GlobalPosition, this._headFacing),
         };
 
-        foreach (var segment in this._segments)
+        foreach (var segment in this.Segments)
         {
             poses.Add((segment.Body.GlobalPosition, segment.Facing));
         }
