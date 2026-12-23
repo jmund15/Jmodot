@@ -108,7 +108,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
 
-
     public override void _Ready()
     {
         if (Engine.IsEditorHint())
@@ -571,6 +570,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     }
 
     public Node GetUnderlyingNode() => this;
+
+    public override string[] _GetConfigurationWarnings()
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
 
     #region Test Helpers
 #if TOOLS

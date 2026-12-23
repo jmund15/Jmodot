@@ -141,14 +141,15 @@ public partial class RigidBodyMassController3D : Node, IComponent, IPoolResetabl
         var parent = GetParent();
         if (parent is RigidBody3D)
         {
-            return System.Array.Empty<string>();
+            return ConfigWarnings.RequiredExports(this);
         }
 
-        return new[]
-        {
+        return
+        [
             $"RigidBodyMassController3D's parent must be a RigidBody3D, got " +
             $"{(parent == null ? "null" : parent.GetType().Name)}.",
-        };
+            .. ConfigWarnings.RequiredExports(this),
+        ];
     }
 
     /// <summary>

@@ -14,6 +14,7 @@ using Implementation.Health;
 using Implementation.Physics;
 using Implementation.Shared;
 using Implementation.Shared.GodotExceptions;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Grows and drives the train of units trailing a head entity. It instances them from one authored
@@ -45,7 +46,7 @@ using Implementation.Shared.GodotExceptions;
 public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardProvider, IEntityBodyGraph
 {
     /// <summary>The scene each unit is instanced from. One home per species.</summary>
-    [Export, RequiredExport] public PackedScene SegmentScene { get; private set; } = null!;
+    [Export, RequiredExport("This chain has nothing to instance.")] public PackedScene SegmentScene { get; private set; } = null!;
 
     /// <summary>Metres between unit centres. Match it to the unit art's extent — a mismatch gaps or overlaps the body on sight.</summary>
     [Export] public float SegmentSpacing { get; private set; } = 0.5f;
@@ -353,11 +354,6 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (this.SegmentScene == null)
-        {
-            warnings.Add("SegmentScene is unset — this chain has nothing to instance.");
-        }
-
         warnings.AddRange(this.RangeRuleViolations());
 
         if (this.GetParent() is not Node3D)
@@ -372,6 +368,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             warnings.Add(missingHealth);
         }
 
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }
 

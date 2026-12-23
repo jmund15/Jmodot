@@ -137,9 +137,6 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     {
         var warnings = new List<string>();
 
-        if (CompositeAnimator == null) { warnings.Add("CompositeAnimator export is required."); }
-        if (Effects == null) { warnings.Add("Effects (VisualEffectService) export is required."); }
-
         var seenKeys = new HashSet<StringName>();
         int masterCount = 0;
         foreach (var child in GetChildren())
@@ -162,6 +159,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
         {
             warnings.Add("Multiple slots authored SyncMode=Master; exactly one is allowed — animation sync will be scene-order dependent.");
         }
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         return warnings.ToArray();
     }
 

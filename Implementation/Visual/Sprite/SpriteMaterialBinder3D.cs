@@ -88,8 +88,8 @@ public partial class SpriteMaterialBinder3D : Node
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (Body == null) { warnings.Add("Sprite material binder requires Body."); }
-        else if (string.IsNullOrWhiteSpace(Body.ResourcePath))
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        if (Body != null && string.IsNullOrWhiteSpace(Body.ResourcePath))
         {
             warnings.Add("Sprite material Body needs a loadable path.");
         }
