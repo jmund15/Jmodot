@@ -52,9 +52,8 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
     /// <summary>
     /// Cached VisualEffectController resolved on first access. Avoids a LINQ child-tree scan +
     /// FirstOrDefault allocation per ApplyEffect call — relevant for tick/DoT effects that fire on
-    /// a cadence. Assumes the controller is parented as a child of this component at scene load and
-    /// doesn't migrate at runtime; if that assumption changes, invalidate the cache on
-    /// ChildEnteredTree / ChildExitingTree.
+    /// a cadence. Searched from the entity root, where the controller is this component's sibling, and
+    /// assumed not to migrate at runtime.
     /// </summary>
     private VisualEffectController? _cachedVisualController;
 
@@ -123,7 +122,7 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
         // (see _cachedVisualController XML doc for assumptions).
         if (effect.Visual != null)
         {
-             _cachedVisualController ??= GetUnderlyingNode().GetChildrenOfType<VisualEffectController>().FirstOrDefault();
+             _cachedVisualController ??= OwnerNode?.GetChildrenOfType<VisualEffectController>().FirstOrDefault();
              _cachedVisualController?.PlayEffect(effect.Visual);
         }
 

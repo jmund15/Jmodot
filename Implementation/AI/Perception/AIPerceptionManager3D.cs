@@ -112,7 +112,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             }
 
             contrib.SensingActive = false;
-            contrib.ExitTime = GameClock.NowMsec;
+            contrib.ExitTime = GameClock.NowSeconds;
 
             if (this._memoryByTarget.TryGetValue(kvp.Key, out var info))
             {

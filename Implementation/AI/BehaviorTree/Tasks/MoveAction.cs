@@ -128,7 +128,7 @@ public partial class MoveAction : SteeringBehaviorAction
 
         if (Goal.ControlMode != SteeringControlMode.Full)
         {
-            if (!steering.TryClaimControl(Name, Goal.ControlMode))
+            if (!steering.TryClaimControl(MovementClaimKey, Goal.ControlMode))
             {
                 JmoLogger.Error(this,
                     $"{nameof(MoveAction)} '{Name}': steering control is already held elsewhere; this step fails " +
@@ -184,7 +184,7 @@ public partial class MoveAction : SteeringBehaviorAction
 
         if (!TryGetSteering(out var steering)) { return; }
         if (registered) { steering.UnregisterConsideration(_adapter!); }
-        if (claimGranted) { steering.ReleaseControl(Name); }
+        if (claimGranted) { steering.ReleaseControl(MovementClaimKey); }
     }
 
     private MovementGoalContext Context(float delta)

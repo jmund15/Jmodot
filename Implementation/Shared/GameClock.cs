@@ -27,9 +27,6 @@ public partial class GameClock : Node
     /// <summary>Game time in seconds on the live clock. Throws <see cref="InvalidOperationException"/> when no clock is hosted.</summary>
     public static double NowSeconds => Required().Seconds;
 
-    /// <summary>Game time in whole milliseconds on the live clock. Throws <see cref="InvalidOperationException"/> when no clock is hosted.</summary>
-    public static ulong NowMsec => (ulong)(Required().Seconds * 1000.0);
-
     // A remainder below this fraction of a tick is rounding: 1/60 s is inexact in binary, and a float [Export] widens to a
     // value just above its tick multiple, so without it a 0.2 s timer would count 13 ticks instead of 12.
     private const double TickRemainderTolerance = 1e-3;

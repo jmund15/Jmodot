@@ -3,7 +3,6 @@ namespace Jmodot.Implementation.Visual.Sprite;
 using System.Collections.Generic;
 using Godot;
 using Jmodot.Core.Visual.Effects;
-using GCol = Godot.Collections;
 
 /// <summary>
 /// How a derived sprite set treats sprites nested under other sprites.
@@ -64,9 +63,9 @@ public sealed class SpriteTargetSet3D
     /// Resolves an author's explicit list. Fails (and resolves nothing) if the list is empty or
     /// holds any entry that is not a <see cref="SpriteBase3D"/>.
     /// </summary>
-    /// <param name="authored">The exported <c>Array&lt;Node&gt;</c> as the author left it.</param>
+    /// <param name="authored">The exported node array as the author left it.</param>
     /// <param name="error">A message naming the offending slot, ready to log verbatim; empty on success.</param>
-    public bool TryResolveExplicit(GCol.Array<Node> authored, out string error)
+    public bool TryResolveExplicit<T>(IReadOnlyList<T> authored, out string error) where T : Node
     {
         this._resolved.Clear();
 
@@ -122,11 +121,11 @@ public sealed class SpriteTargetSet3D
     }
 
     /// <summary>
-    /// The authoring-time half of <see cref="TryResolveExplicit"/>, for
+    /// The authoring-time half of <see cref="TryResolveExplicit{T}"/>, for
     /// <c>_GetConfigurationWarnings</c>. Reports every problem rather than the first, so one
     /// pass through the scene dock fixes the whole list.
     /// </summary>
-    public static string[] DescribeExplicitListProblems(GCol.Array<Node> authored)
+    public static string[] DescribeExplicitListProblems<T>(IReadOnlyList<T> authored) where T : Node
     {
         var problems = new List<string>();
 

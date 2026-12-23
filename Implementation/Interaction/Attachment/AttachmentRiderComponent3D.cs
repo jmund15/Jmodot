@@ -118,13 +118,13 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     private Node? _hostNode;
     private bool _holdsSuspension;
-    private ulong? _shedAtMsec;
+    private double? _shedAtSeconds;
     private JmoRng? _flingRng;
     private bool _warnedMissingSeed;
 
     private CollisionObject3D? _body;
     private PhysicsBody3D? _collisionExceptionHost;
-    private ulong _collisionExceptionStartedMsec;
+    private double _collisionExceptionStartedSeconds;
     private float _collisionExceptionRequiredDistance;
     private bool _collisionExceptionExpiryLogged;
     private bool _bodyCollisionSuspended;
@@ -283,7 +283,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     {
         // Only a shed arms the cooldown. A deliberate detach — death, an aborted approach, the owner
         // letting go — is not the entity being thrown off, so it must not be punished with a wait.
-        this._shedAtMsec = GameClock.NowMsec;
+        this._shedAtSeconds = GameClock.NowSeconds;
 
         // Ordering is load-bearing: a suspended processor CLEARS its pending impulses every tick,
         // so an impulse applied before the release is discarded rather than queued. The direction
@@ -369,6 +369,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         return false;
     }
 
+    private StringName? _claimKey;
+    private StringName ClaimKey => this._claimKey ??= OwnedSlot.KeyFor(this);
+
     /// <summary>
     /// Take exclusive positional authority over this entity, suspending its own movement pump.
     /// Idempotent for this component, which is the sole claimant for the whole ride.
@@ -387,7 +390,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         // Zero, not Preserve: the claim is taken mid-chase, and the release happens on a shed. Resuming
         // a seconds-old chase vector pointed AT the host can cancel the fling that just threw the rider off.
-        if (!this._movement.TryClaimSuspension(Name, SuspensionVelocityPolicy.Zero)) { return false; }
+        if (!this._movement.TryClaimSuspension(this.ClaimKey, SuspensionVelocityPolicy.Zero)) { return false; }
 
         this._holdsSuspension = true;
         this.SuspendBodyCollision();
@@ -418,7 +421,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         // swept and could collide mid-move, which is exactly the lottery this placement removes.
         this.PlaceClearOfHost(exitDirection);
         this.RestoreBodyCollision();
-        this._movement?.ReleaseSuspension(Name);
+        this._movement?.ReleaseSuspension(this.ClaimKey);
     }
 
     /// <summary>
@@ -502,7 +505,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         riderBody.AddCollisionExceptionWith(hostBody);
         this._collisionExceptionHost = hostBody;
-        this._collisionExceptionStartedMsec = GameClock.NowMsec;
+        this._collisionExceptionStartedSeconds = GameClock.NowSeconds;
         this._collisionExceptionExpiryLogged = false;
     }
 
@@ -519,7 +522,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
         var flatDistance = JmoMath.HorizontalDistance(
             this._body.GlobalPosition, this._collisionExceptionHost.GlobalPosition);
-        var expired = GameClock.NowMsec - this._collisionExceptionStartedMsec >= CollisionExceptionBudgetMsec;
+        var expired = (float)(GameClock.NowSeconds - this._collisionExceptionStartedSeconds) >= CollisionExceptionBudgetSeconds;
         if (flatDistance >= this._collisionExceptionRequiredDistance || expired)
         {
             if (expired && flatDistance < this._collisionExceptionRequiredDistance && !this._collisionExceptionExpiryLogged)
@@ -543,13 +546,13 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         }
 
         this._collisionExceptionHost = null;
-        this._collisionExceptionStartedMsec = 0uL;
+        this._collisionExceptionStartedSeconds = 0.0;
         this._collisionExceptionRequiredDistance = 0f;
     }
 
     /// <summary>Fallback radius when the host or rider has no owned collision shape.</summary>
     private const float DefaultClearRadius = 1f;
-    private const ulong CollisionExceptionBudgetMsec = 500uL;
+    private const float CollisionExceptionBudgetSeconds = 0.5f;
 
     /// <summary>
     /// While authority is held the body is teleported through the host's collider every frame; a live
@@ -618,8 +621,8 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <inheritdoc />
     public float SecondsSinceShed
-        => this._shedAtMsec is { } shedAt
-            ? (GameClock.NowMsec - shedAt) / 1000f
+        => this._shedAtSeconds is { } shedAt
+            ? (float)(GameClock.NowSeconds - shedAt)
             : float.PositiveInfinity;
 
     /// <inheritdoc />
@@ -637,12 +640,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         if (this.Host == null) { return false; }
         if (!GodotObject.IsInstanceValid(this._hostNode)) { return false; }
 
-        // Ancestor walk, not a single node: QueueFree stamps the flag on the node it was called on
-        // only, so a host component whose ENTITY is being freed reports false for its own queued state.
-        for (Node? ancestor = this._hostNode; ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.IsQueuedForDeletion()) { return false; }
-        }
+        if (this._hostNode!.IsQueuedWithAncestors()) { return false; }
 
         // Indexed, not foreach: Attachments is an IReadOnlyList, so foreach boxes an enumerator
         // onto the heap — this runs every physics frame, and AssignedPose runs several times more.
@@ -706,7 +704,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this._bb = bb;
         // Pool reuse re-runs Initialize on a component whose previous life ended in a shed; a recycled
         // instance must not inherit the last entity's cooldown or fling stream.
-        this._shedAtMsec = null;
+        this._shedAtSeconds = null;
         this._flingRng = null;
         // Authored-pose contract, enforced here so a DefaultPose that can never render fails at load
         // rather than after a rider latches onto a host.
