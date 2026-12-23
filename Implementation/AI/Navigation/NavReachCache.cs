@@ -8,18 +8,18 @@ using Shared;
 
 /// <summary>
 /// Remembers which candidates one agent can path to, so a sensor may check every candidate each frame. An answer holds for
-/// <see cref="RefreshSeconds"/> of game time, whatever moves meanwhile: the agent, the candidate or the mesh. A candidate's
-/// first answer may hold for less, so candidates seen on one tick are not all asked about again on one tick. An agent with
-/// no navigator reaches everything. One instance per agent; call <see cref="Bind"/> first and <see cref="Forget"/> when a
-/// candidate leaves.
+/// up to <see cref="RefreshSeconds"/> of game time, whatever moves meanwhile: the agent, the candidate or the mesh. Each
+/// candidate falls due on a beat of its own, so candidates seen on one tick are not all asked about again on one tick. An
+/// agent with no navigator reaches everything. One instance per agent; call <see cref="Bind"/> first and
+/// <see cref="Forget"/> when a candidate leaves.
 /// </summary>
 public sealed class NavReachCache
 {
-    /// <summary>How long an answer holds, in seconds. It is the longest a sensor lags behind a change, and it caps the cost
+    /// <summary>The time between two beats of one candidate, in seconds. It is the longest a sensor lags behind a change, and it caps the cost
     /// at one <see cref="AINavigator3D.CanPathTo"/> per candidate in that time.</summary>
     public const double RefreshSeconds = 0.25;
 
-    private const int FirstAnswerLengths = 15;
+    private const int Beats = 15;
 
     private readonly record struct Answer(double ExpiresAt, bool Reachable);
 
@@ -48,8 +48,12 @@ public sealed class NavReachCache
         if (isKnown && now < known.ExpiresAt) { return known.Reachable; }
 
         bool reachable = this._navigator!.CanPathTo(candidate.GlobalPosition);
-        double holds = isKnown ? 1.0 : 1.0 - (double)(this._firstAnswers++ % FirstAnswerLengths) / FirstAnswerLengths;
-        this._answers[id] = new Answer(now + RefreshSeconds * holds, reachable);
+        // An answer asked for late still ends on the candidate's own beat. Dated from now, candidates that once fell due on
+        // one tick would stay together for good.
+        double intoBeat = isKnown
+            ? (now - known.ExpiresAt) % RefreshSeconds
+            : RefreshSeconds * (this._firstAnswers++ % Beats) / Beats;
+        this._answers[id] = new Answer(now + RefreshSeconds - intoBeat, reachable);
         return reachable;
     }
 
