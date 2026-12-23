@@ -102,6 +102,7 @@ public partial class CooldownCondition : BTCondition
         // Use the Agent node to get the SceneTree.
         GameClock.CreateTimer(Agent, _cooldownDuration).Timeout += () =>
         {
+            if (!IsInstanceValid(Agent)) { return; }
             _isReady = true;
             JmoLogger.Debug(Agent, "[BT] Cooldown finished. Ready.");
         };
