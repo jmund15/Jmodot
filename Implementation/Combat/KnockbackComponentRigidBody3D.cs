@@ -164,19 +164,6 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={resultingVelocityDelta:F2}");
 	}
 
-	public override void _ExitTree()
-	{
-		// Disposal-race guard, mirroring KnockbackComponent3D: CombatantComponent is a Godot
-		// Node and sibling free-order during teardown is not guaranteed, so it may already be
-		// freed. A freed Node's managed wrapper stays non-null, so the null check alone does not
-		// see it and the unsubscribe throws ObjectDisposedException.
-		if (_combatant != null && GodotObject.IsInstanceValid(_combatant))
-		{
-			_combatant.CombatResultEvent -= OnCombatResult;
-		}
-		base._ExitTree();
-	}
-
 	#endregion
 
 	#region INTERFACE_IMPLEMENTATION
@@ -208,7 +195,8 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 	public void OnPostInitialize()
 	{
 		ProcessMode = ProcessModeEnum.Inherit;
-		_combatant.CombatResultEvent += OnCombatResult;
+		this.BindWhileInTree<CombatantComponent, Action<CombatResult>>(_combatant, OnCombatResult,
+		    static (s, h) => s.CombatResultEvent += h, static (s, h) => s.CombatResultEvent -= h);
 	}
 
 	public Node GetUnderlyingNode() => this;

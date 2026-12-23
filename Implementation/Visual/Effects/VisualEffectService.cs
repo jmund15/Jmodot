@@ -46,24 +46,11 @@ public partial class VisualEffectService : Node, IVisualEffectService, IBlackboa
     /// </summary>
     public void AttachToProvider(IVisualNodeProvider provider)
     {
-        if (_provider != null)
-        {
-            _provider.NodeAdded -= OnNodeAdded;
-            _provider.NodeRemoved -= OnNodeRemoved;
-        }
         _provider = provider;
-        provider.NodeAdded += OnNodeAdded;
-        provider.NodeRemoved += OnNodeRemoved;
-    }
-
-    public override void _ExitTree()
-    {
-        if (_provider != null)
-        {
-            _provider.NodeAdded -= OnNodeAdded;
-            _provider.NodeRemoved -= OnNodeRemoved;
-            _provider = null;
-        }
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(provider, OnNodeAdded,
+            static (s, h) => s.NodeAdded += h, static (s, h) => s.NodeAdded -= h);
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(provider, OnNodeRemoved,
+            static (s, h) => s.NodeRemoved += h, static (s, h) => s.NodeRemoved -= h);
     }
 
     public void RegisterBaseColor(Node node, Color color)

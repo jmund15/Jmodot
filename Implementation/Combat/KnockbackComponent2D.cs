@@ -100,14 +100,6 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
         EmitSignal(SignalName.KnockbackApplied, direction, scaledForce);
     }
 
-    public override void _ExitTree()
-    {
-        if (_combatant != null)
-        {
-            _combatant.CombatResultEvent -= OnCombatResult;
-        }
-    }
-
     #endregion
 
     #region INTERFACE_IMPLEMENTATION
@@ -137,7 +129,8 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
     public void OnPostInitialize()
     {
         ProcessMode = ProcessModeEnum.Inherit;
-        _combatant.CombatResultEvent += OnCombatResult;
+        this.BindWhileInTree<CombatantComponent, Action<CombatResult>>(_combatant, OnCombatResult,
+            static (s, h) => s.CombatResultEvent += h, static (s, h) => s.CombatResultEvent -= h);
     }
 
     public Node GetUnderlyingNode() => this;

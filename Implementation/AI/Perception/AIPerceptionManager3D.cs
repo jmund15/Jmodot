@@ -66,7 +66,8 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         {
             if (node is IAISensor3D sensor)
             {
-                sensor.PerceptUpdated += this.OnPerceptUpdated;
+                this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
+                    static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
 
                 if (node is Node sensorNode)
                 {
