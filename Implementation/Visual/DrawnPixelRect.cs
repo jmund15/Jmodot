@@ -18,7 +18,8 @@ public static class DrawnPixelRect
     private sealed class TextureEntry
     {
         public Image? Image;
-        public readonly Dictionary<Rect2I, Rect2> Rects = new();
+        /// <summary>The visible pixels per region asked about; null for a region that has none.</summary>
+        public readonly Dictionary<Rect2I, Rect2?> Rects = new();
     }
 
     private static readonly Dictionary<ulong, TextureEntry> Entries = new();
@@ -31,9 +32,16 @@ public static class DrawnPixelRect
     /// <param name="texture">The texture whose pixels are sampled, not an <see cref="AtlasTexture"/> wrapper.</param>
     /// <param name="sourceRect">The region of the texture to examine, in texture pixels.</param>
     public static Rect2 Of(Texture2D texture, Rect2I sourceRect)
+        => TryOf(texture, sourceRect, out Rect2 drawn) ? drawn : new Rect2(sourceRect.Position, sourceRect.Size);
+
+    /// <summary>
+    /// <see cref="Of"/> for a caller that must tell a blank region from a full one: false when
+    /// <paramref name="sourceRect"/> holds no visible pixel. A texture whose image cannot be read counts as fully drawn.
+    /// </summary>
+    public static bool TryOf(Texture2D texture, Rect2I sourceRect, out Rect2 drawn)
     {
-        var fallback = new Rect2(sourceRect.Position, sourceRect.Size);
-        if (texture == null || !GodotObject.IsInstanceValid(texture)) { return fallback; }
+        drawn = new Rect2(sourceRect.Position, sourceRect.Size);
+        if (texture == null || !GodotObject.IsInstanceValid(texture)) { return true; }
 
         ulong id = texture.GetInstanceId();
         if (!Entries.TryGetValue(id, out TextureEntry? entry))
@@ -42,12 +50,15 @@ public static class DrawnPixelRect
             Entries[id] = entry;
         }
 
-        if (entry.Image == null) { return fallback; }
-        if (entry.Rects.TryGetValue(sourceRect, out Rect2 cached)) { return cached; }
+        if (entry.Image == null) { return true; }
+        if (!entry.Rects.TryGetValue(sourceRect, out Rect2? visible))
+        {
+            visible = Trim(entry.Image, sourceRect);
+            entry.Rects[sourceRect] = visible;
+        }
 
-        Rect2 drawn = Trim(entry.Image, sourceRect, fallback);
-        entry.Rects[sourceRect] = drawn;
-        return drawn;
+        drawn = visible ?? drawn;
+        return visible != null;
     }
 
     private static Image? ReadImage(Texture2D texture)
@@ -66,13 +77,13 @@ public static class DrawnPixelRect
         return image;
     }
 
-    private static Rect2 Trim(Image image, Rect2I sourceRect, Rect2 fallback)
+    private static Rect2? Trim(Image image, Rect2I sourceRect)
     {
         Rect2I inside = sourceRect.Intersection(new Rect2I(Vector2I.Zero, image.GetSize()));
-        if (inside.Size.X <= 0 || inside.Size.Y <= 0) { return fallback; }
+        if (inside.Size.X <= 0 || inside.Size.Y <= 0) { return null; }
 
         Rect2I used = image.GetRegion(inside).GetUsedRect();
-        if (used.Size.X <= 0 || used.Size.Y <= 0) { return fallback; }
+        if (used.Size.X <= 0 || used.Size.Y <= 0) { return null; }
 
         return new Rect2(inside.Position + used.Position, used.Size);
     }

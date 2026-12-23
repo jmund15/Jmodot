@@ -6,33 +6,23 @@ public static class SpriteFrameRect
 {
     /// <summary>Returns the sampled texture, current frame UV bounds and drawn frame size; returns an empty size without a texture.</summary>
     public static (Texture2D? Sampled, Vector4 Rect, Vector2 DrawnSize) Of(SpriteBase3D sprite)
-    {
-        Texture2D? frame;
-        Rect2 source;
-        int columns = 1;
-        int rows = 1;
-        int index = 0;
-        Vector2 drawnSize;
-        switch (sprite)
+        => sprite switch
         {
-            case Sprite3D still:
-                frame = still.Texture;
-                columns = still.Hframes;
-                rows = still.Vframes;
-                index = still.Frame;
-                source = still.RegionEnabled ? still.RegionRect : new Rect2(Vector2.Zero, frame?.GetSize() ?? Vector2.Zero);
-                drawnSize = source.Size;
-                break;
-            case AnimatedSprite3D animated:
-                frame = animated.SpriteFrames?.GetFrameTexture(animated.Animation, animated.Frame);
-                source = new Rect2(Vector2.Zero, frame?.GetSize() ?? Vector2.Zero);
-                drawnSize = source.Size;
-                break;
-            default:
-                return (null, new Vector4(0f, 0f, 1f, 1f), Vector2.Zero);
-        }
+            Sprite3D still => Of(still.Texture, still.Hframes, still.Vframes, still.Frame,
+                still.RegionEnabled ? still.RegionRect : (Rect2?)null),
+            AnimatedSprite3D animated => Of(animated.SpriteFrames?.GetFrameTexture(animated.Animation, animated.Frame)),
+            _ => Of((Texture2D?)null),
+        };
 
+    /// <summary>The same answer for one frame of a texture, with no sprite needed. A <paramref name="region"/> cuts the
+    /// texture before the <paramref name="columns"/> by <paramref name="rows"/> grid does.</summary>
+    public static (Texture2D? Sampled, Vector4 Rect, Vector2 DrawnSize) Of(
+        Texture2D? frame, int columns = 1, int rows = 1, int index = 0, Rect2? region = null)
+    {
         if (frame == null) { return (null, new Vector4(0f, 0f, 1f, 1f), Vector2.Zero); }
+
+        Rect2 source = region ?? new Rect2(Vector2.Zero, frame.GetSize());
+        Vector2 drawnSize = source.Size;
         Texture2D sampled = frame;
         if (frame is AtlasTexture atlas && atlas.Atlas != null)
         {
@@ -40,8 +30,7 @@ public static class SpriteFrameRect
             Vector2 regionSize = new Vector2(
                 atlas.Region.Size.X > 0f ? atlas.Region.Size.X : sampled.GetWidth(),
                 atlas.Region.Size.Y > 0f ? atlas.Region.Size.Y : sampled.GetHeight());
-            bool wholeFrame = sprite is not Sprite3D still || !still.RegionEnabled;
-            source = new Rect2(source.Position + atlas.Region.Position, wholeFrame ? regionSize : source.Size);
+            source = new Rect2(source.Position + atlas.Region.Position, region == null ? regionSize : source.Size);
         }
         drawnSize /= new Vector2(Mathf.Max(1, columns), Mathf.Max(1, rows));
         return (sampled, Compute(sampled.GetSize(), source, columns, rows, index), drawnSize);
