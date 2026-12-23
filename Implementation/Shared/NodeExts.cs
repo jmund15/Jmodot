@@ -187,6 +187,8 @@ public static class NodeExts
         node.TreeExiting += Exiting;
         return () =>
         {
+            // A watch that already fired has disconnected itself; Godot logs an error for a second disconnect.
+            if (fired) { return; }
             fired = true;
             if (GodotObject.IsInstanceValid(node)) { node.TreeExiting -= Exiting; }
         };

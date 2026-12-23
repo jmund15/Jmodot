@@ -421,8 +421,11 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void HandleMissingAnimation(StringName finalName)
     {
         WarnMissingAnimationOnce(finalName, BaseAnimName);
-        Callable.From(() => AnimFinished.Invoke(finalName)).CallDeferred();
+        // A method call, not a lambda: Godot drops it when this node is freed first.
+        CallDeferred(MethodName.FinishMissingAnimation, finalName);
     }
+
+    private void FinishMissingAnimation(StringName finalName) => AnimFinished.Invoke(finalName);
 
     private void WarnMissingAnimationOnce(StringName finalName, StringName baseName)
     {

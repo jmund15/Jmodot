@@ -7,6 +7,7 @@ using Core.Components;
 using Core.Pooling;
 using Core.Shared.Attributes;
 using Shared;
+using System;
 using StatAttribute = Core.Stats.Attribute;
 
 /// <summary>
@@ -75,7 +76,7 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
         }
 
         _body = body;
-        _stats.Subscribe(MassAttribute, OnMassChanged);
+        FollowStat(_stats);
 
         var currentMass = _stats.GetStatValue<float>(MassAttribute, EngineDefaultMass);
         WriteMass(currentMass);
@@ -87,13 +88,9 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
 
     public void OnPostInitialize() { }
 
-    public override void _ExitTree()
-    {
-        if (_stats != null && MassAttribute != null)
-        {
-            _stats.Unsubscribe(MassAttribute, OnMassChanged);
-        }
-    }
+    private void FollowStat(Core.Stats.StatController? source)
+        => this.RebindWhileInTree<Core.Stats.StatController, Action<Variant>>(source, OnMassChanged,
+            (s, h) => s.Subscribe(MassAttribute, h), (s, h) => s.Unsubscribe(MassAttribute, h));
 
     public Node GetUnderlyingNode() => this;
 
@@ -160,7 +157,7 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
     {
         if (_stats != null && MassAttribute != null)
         {
-            _stats.Unsubscribe(MassAttribute, OnMassChanged);
+            FollowStat(null);
         }
 
         if (_body != null && GodotObject.IsInstanceValid(_body))
