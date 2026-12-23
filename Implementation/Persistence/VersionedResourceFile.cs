@@ -27,6 +27,10 @@ using Jmodot.Implementation.Shared;
 /// write. An earlier set-aside file is never replaced.
 /// </para>
 /// <para>
+/// Failed writes and loads that cost the player something go to <see cref="SaveHealth"/>. A load with no file at all,
+/// or of the temp copy of an interrupted write, costs nothing.
+/// </para>
+/// <para>
 /// A save that is not durable keeps no backup and one set-aside file per marker. A load leaves a file that a later
 /// load may still read (it never opened, or a newer build wrote it) in place until the next write.
 /// </para>
@@ -85,9 +89,11 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     /// </summary>
     public bool TryLoad([NotNullWhen(true)] out T? data)
     {
+        var found = false;
         // Setting a rejected main file aside can uncover the temp copy of an interrupted write, which is read next.
         while (AtomicResourceFile.Exists(this.Path))
         {
+            found = true;
             data = this.ReadUsable(this.Path, out var marker, AtomicFileHelper.LoadRetryCount);
             if (data != null)
             {
@@ -103,7 +109,22 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         }
 
         data = null;
-        return this._durable && this.TryRestoreBackup(out data);
+        if (this._durable && AtomicFileHelper.Exists(this._backupPath))
+        {
+            found = true;
+            if (this.TryRestoreBackup(out data))
+            {
+                SaveHealth.ReportLoad(SaveTrouble.OlderCopyLoaded);
+                return true;
+            }
+        }
+
+        if (found)
+        {
+            SaveHealth.ReportLoad(SaveTrouble.NothingLoaded);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -114,6 +135,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     {
         var err = this.WriteUnlessBlocked(data);
         this.HasFailedWrite = err != Error.Ok;
+        SaveHealth.ReportWrite(this.Path, err);
         return err;
     }
 
@@ -123,6 +145,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     public Error Delete()
     {
         this.HasFailedWrite = false;
+        SaveHealth.Forget(this.Path);
         return AtomicResourceFile.DeleteIfExists(this.Path);
     }
 
@@ -141,12 +164,6 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
 
     private bool TryRestoreBackup([NotNullWhen(true)] out T? data)
     {
-        data = null;
-        if (!AtomicFileHelper.Exists(this._backupPath))
-        {
-            return false;
-        }
-
         data = this.ReadUsable(this._backupPath, out var marker, AtomicFileHelper.LoadRetryCount);
         if (data == null)
         {
