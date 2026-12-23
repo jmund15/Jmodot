@@ -227,18 +227,11 @@ public partial class Blackboard : Node, IBlackboard
     {
         if (Subscriptions.TryGetValue(key, out var callbacks) && callbacks != null)
         {
-            foreach (var sub in callbacks.GetInvocationList())
+            callbacks.InvokeIsolated(newValue, (sub, ex) =>
             {
-                try
-                {
-                    ((Action<object>)sub).Invoke(newValue);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
-                    JmoLogger.Warning(this, $"Subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
-                }
-            }
+                var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
+                JmoLogger.Warning(this, $"Subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+            });
         }
 
         var anyKey = AnyKeyChanged;
@@ -246,18 +239,11 @@ public partial class Blackboard : Node, IBlackboard
         {
             return;
         }
-        foreach (var sub in anyKey.GetInvocationList())
+        anyKey.InvokeIsolated(key, newValue, (sub, ex) =>
         {
-            try
-            {
-                ((Action<StringName, object>)sub).Invoke(key, newValue);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
-                JmoLogger.Warning(this, $"AnyKeyChanged subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
-            }
-        }
+            var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
+            JmoLogger.Warning(this, $"AnyKeyChanged subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+        });
     }
 
     /// <summary>

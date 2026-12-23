@@ -237,11 +237,11 @@ public partial class SquadRoster : Node
     public override void _ExitTree()
     {
         // A reparent and an ordinary quit-driven teardown are INDISTINGUISHABLE from inside _ExitTree:
-        // AncestorQueuedForDeletion cannot see a teardown the engine drives itself, so the error fired on
+        // The ancestor walk cannot see a teardown the engine drives itself, so the error fired on
         // every clean shutdown and trained readers to ignore it. One deferred frame later the difference
         // is plain — a reparented roster is back in the tree, a torn-down one is gone. Same shape as
         // NodeExts.OnRemovedFromTree, for the same reason.
-        var mightBeReparent = !_disbanded && !AncestorQueuedForDeletion();
+        var mightBeReparent = !_disbanded && !this.IsQueuedWithAncestors();
 
         Disband();
 
@@ -296,22 +296,6 @@ public partial class SquadRoster : Node
         record.StopWatchingRemoval();
 
         _records.Remove(member);
-    }
-
-    private bool AncestorQueuedForDeletion()
-    {
-        Node? node = this;
-        while (node != null)
-        {
-            if (node.IsQueuedForDeletion())
-            {
-                return true;
-            }
-
-            node = node.GetParent();
-        }
-
-        return false;
     }
 
     private BlackboardGraph? EnsureGraph()
