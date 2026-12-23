@@ -121,17 +121,10 @@ public class MovementProcessor2D : IMovementProcessor2D
     /// </summary>
     private void MoveUnderCurrent()
     {
-        // Scaled before the move, so what carries the body and what is taken off it are one value.
         var current = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
         var handed = _controller.Velocity + current;
-        _controller.SetVelocity(handed);
-        _controller.Move();
+        _controller.Move(current);
         this.ResolveSlideImpacts(handed);
-
-        var moved = _controller.Velocity;
-        _controller.SetVelocity(_owner is CharacterBody2D body
-            ? CarryingCurrent.TakeOff(body, moved, handed, current)
-            : moved - current);
     }
 
     private void ResolveSlideImpacts(Vector2 moveVelocity)

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement;
 
 using System;
 using Core.Movement;
+using Physics;
 
 /// <summary>
 ///     An adapter that implements the ICharacterController2D interface
@@ -30,6 +31,7 @@ public class CharacterBodyController2D : ICharacterController2D
     public Vector2 GetWallNormal() => _body.GetWallNormal();
 
     public Vector2 PreMoveVelocity { get; private set; }
+    public Vector2 PreMoveCurrent { get; private set; }
     public Vector2 LastNonZeroVelocity { get; private set; }
 
     public void SetVelocity(Vector2 newVelocity)
@@ -42,10 +44,15 @@ public class CharacterBodyController2D : ICharacterController2D
         _body.Velocity += additiveVelocity;
     }
 
-    public void Move()
+    public void Move() => Move(Vector2.Zero);
+
+    public void Move(Vector2 current)
     {
-        PreMoveVelocity = _body.Velocity;
+        PreMoveCurrent = current;
+        PreMoveVelocity = _body.Velocity + current;
+        _body.Velocity = PreMoveVelocity;
         _body.MoveAndSlide();
+        _body.Velocity = CarryingCurrent.TakeOff(_body, _body.Velocity, PreMoveVelocity, current);
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;
