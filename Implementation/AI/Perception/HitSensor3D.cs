@@ -31,7 +31,6 @@ public partial class HitSensor3D : Node, IAISensor3D, IComponent
     private AIPerceptionManager3D? _manager;
     private HurtboxComponent3D? _hurtbox;
     private readonly List<IEntityBodyGraph> _graphs = new();
-    private readonly HashSet<HurtboxComponent3D> _memberHurtboxes = new();
 
     public event Action<IAISensor3D, Percept3D>? PerceptUpdated;
 
@@ -89,19 +88,21 @@ public partial class HitSensor3D : Node, IAISensor3D, IComponent
         RebindMemberHurtboxes();
     }
 
-    // Member hurtboxes come and go with the body, so they are not tree bindings, which never drop a live source.
+    // The body may have changed while this sensor was outside the tree and not listening to it.
     public override void _EnterTree()
     {
         if (IsNodeReady()) { RebindMemberHurtboxes(); }
     }
 
-    public override void _ExitTree() => UnbindMemberHurtboxes(keep: null);
-
     public Node GetUnderlyingNode() => this;
 
     private void RebindMemberHurtboxes()
     {
-        var wanted = new HashSet<HurtboxComponent3D>();
+        // A member handler of its own, so dropping every member binding leaves the root hurtbox bound.
+        this.RebindWhileInTree<HurtboxComponent3D, Action<IAttackPayload, HitContext>>(null, OnMemberHit,
+            static (hurtbox, handler) => hurtbox.OnHitReceived += handler,
+            static (hurtbox, handler) => hurtbox.OnHitReceived -= handler);
+
         foreach (var graph in _graphs)
         {
             foreach (var node in graph.BodyGraphNodes)
@@ -110,27 +111,15 @@ public partial class HitSensor3D : Node, IAISensor3D, IComponent
                     && node.TryGetFirstChildOfType<HurtboxComponent3D>(out var member, includeSubChildren: true)
                     && member != null && member != _hurtbox)
                 {
-                    wanted.Add(member);
+                    this.BindWhileInTree<HurtboxComponent3D, Action<IAttackPayload, HitContext>>(member, OnMemberHit,
+                        static (hurtbox, handler) => hurtbox.OnHitReceived += handler,
+                        static (hurtbox, handler) => hurtbox.OnHitReceived -= handler);
                 }
             }
         }
-
-        UnbindMemberHurtboxes(keep: wanted);
-        foreach (var member in wanted)
-        {
-            if (_memberHurtboxes.Add(member)) { member.OnHitReceived += OnHit; }
-        }
     }
 
-    private void UnbindMemberHurtboxes(HashSet<HurtboxComponent3D>? keep)
-    {
-        _memberHurtboxes.RemoveWhere(member =>
-        {
-            if (keep != null && keep.Contains(member)) { return false; }
-            if (member.IsValid()) { member.OnHitReceived -= OnHit; }
-            return true;
-        });
-    }
+    private void OnMemberHit(IAttackPayload payload, HitContext context) => OnHit(payload, context);
 
     private void OnHit(IAttackPayload payload, HitContext context)
     {
