@@ -50,10 +50,4 @@ public partial class DelayedStatusRunner : StatusRunner
         Target.ApplyEffect(Effect, Context);
         Stop();
     }
-
-    public override void Stop(bool wasDispelled = false)
-    {
-        _delayTimer.Stop();
-        base.Stop(wasDispelled);
-    }
 }

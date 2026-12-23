@@ -78,7 +78,10 @@ public abstract partial class StatusRunner : Node
     /// </summary>
     public int SpreadEvaluationCount { get; internal set; }
 
-    private bool _stopped;
+    /// <summary>True from the first <see cref="Stop"/> on.</summary>
+    protected bool IsStopped { get; private set; }
+
+    private readonly List<Timer> _timers = new();
     private Node? _visualInstance;
     protected VisualEffectController? VisualController { get; private set; }
 
@@ -174,13 +177,17 @@ public abstract partial class StatusRunner : Node
     }
 
     /// <summary>
-    /// Called when the status is removed or finished.
+    /// Ends the status, once: a later call does nothing. A subclass adds its own end in <see cref="OnStop"/>.
     /// </summary>
-    /// <param name="wasDispelled"></param>
-    public virtual void Stop(bool wasDispelled = false)
+    /// <param name="wasDispelled">True when something removed the status before it ran out.</param>
+    public void Stop(bool wasDispelled = false)
     {
-        if (_stopped) { return; }
-        _stopped = true;
+        if (IsStopped) { return; }
+        IsStopped = true;
+
+        SetPhysicsProcess(false);
+        foreach (var timer in _timers) { timer.Stop(); }
+        OnStop(wasDispelled);
 
         if (_visualInstance != null && IsInstanceValid(_visualInstance))
         {
@@ -198,15 +205,22 @@ public abstract partial class StatusRunner : Node
     }
     
     /// <summary>
+    /// What the status does to its target when it ends. <see cref="Stop"/> calls it once. A status stopped
+    /// before it ever started has no <see cref="Target"/>.
+    /// </summary>
+    protected virtual void OnStop(bool wasDispelled) { }
+
+    /// <summary>
     /// Gets the child <see cref="Timer"/> named <paramref name="name"/>, or creates and adds one, then
     /// configures it to count physics ticks rather than frames and to call <paramref name="onTimeout"/>.
-    /// Call from <c>_Ready</c>.
+    /// <see cref="Stop"/> stops it. Call from <c>_Ready</c>.
     /// </summary>
     protected Timer AcquireTimer(string name, bool oneShot, Action onTimeout)
     {
         var timer = GameClock.AddPhysicsTimer(this, name, oneShot);
         timer.Autostart = false;
         timer.Timeout += onTimeout;
+        _timers.Add(timer);
         return timer;
     }
 
