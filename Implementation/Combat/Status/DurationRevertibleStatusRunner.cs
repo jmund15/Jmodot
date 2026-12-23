@@ -25,7 +25,7 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
     }
     public override void _Ready()
     {
-        _durationTimer = AcquireTimer("DurationTimer", oneShot: true);
+        _durationTimer = AcquireTimer("DurationTimer", oneShot: true, OnDurationExpired);
     }
 
     public override void Start(ICombatant target, HitContext context)
@@ -42,7 +42,6 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
             //GetTree().CreateTimer(Duration).Timeout += () => Stop();
 
             _durationTimer.WaitTime = Duration;
-            _durationTimer.Timeout += OnDurationExpired;
             _durationTimer.Start();
         }
         else
@@ -64,7 +63,6 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
         {
             Target.ApplyEffect(revertEffect, Context);
         }
-        _durationTimer.Timeout -= OnDurationExpired;
         _durationTimer.Stop();
 
         base.Stop(wasDispelled);
