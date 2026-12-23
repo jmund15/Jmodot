@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Environment;
 
 using Godot;
+using Jmodot.Core.Combat;
 using Jmodot.Core.Environment;
 using Jmodot.Core.Movement;
 
@@ -14,13 +15,19 @@ public partial class VelocityDragOffsetProvider3D : Area3D, IVelocityOffsetProvi
 {
     private IVelocityProvider3D? _velocitySource;
     private float _dragRatio = 1.0f;
+    private ICombatExceptionProvider? _exceptions;
 
     /// <inheritdoc />
     public bool IsCaptureOffset => true;
 
-    public void Initialize(IVelocityProvider3D velocitySource, float dragRatio)
+    /// <summary>Starts dragging what the area overlaps toward the velocity of <paramref name="velocitySource"/>.</summary>
+    /// <param name="velocitySource">What the dragged targets follow.</param>
+    /// <param name="dragRatio">How much of that velocity they take on, 0 to 1.</param>
+    /// <param name="exceptions">Whom the area never drags, asked on every read; null drags everyone.</param>
+    public void Initialize(IVelocityProvider3D velocitySource, float dragRatio, ICombatExceptionProvider? exceptions = null)
     {
         _velocitySource = velocitySource;
+        _exceptions = exceptions;
         _dragRatio = Mathf.Clamp(dragRatio, 0f, 1f);
     }
 
@@ -34,7 +41,7 @@ public partial class VelocityDragOffsetProvider3D : Area3D, IVelocityOffsetProvi
 
     public Vector3 GetVelocityOffsetFor(Node3D target)
     {
-        if (_velocitySource == null)
+        if (_velocitySource == null || _exceptions?.Excepts(target) == true)
         {
             return Vector3.Zero;
         }

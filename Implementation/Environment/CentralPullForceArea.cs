@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Environment;
 
 using Godot;
+using Core.Combat;
 using Core.Environment;
 
 /// <summary>
@@ -12,6 +13,7 @@ using Core.Environment;
 public partial class CentralPullForceArea : Area3D, IForceProvider3D
 {
     private float _pullStrength = 0f;
+    private ICombatExceptionProvider? _exceptions;
 
     /// <inheritdoc />
     public bool IsCaptureForce => true;
@@ -20,9 +22,11 @@ public partial class CentralPullForceArea : Area3D, IForceProvider3D
     /// Initialize the central pull force area.
     /// </summary>
     /// <param name="pullStrength">Flat force magnitude toward center.</param>
-    public void Initialize(float pullStrength)
+    /// <param name="exceptions">Whom the area never pulls, asked on every read; null pulls everyone.</param>
+    public void Initialize(float pullStrength, ICombatExceptionProvider? exceptions = null)
     {
         _pullStrength = pullStrength;
+        _exceptions = exceptions;
     }
 
     /// <summary>
@@ -38,7 +42,7 @@ public partial class CentralPullForceArea : Area3D, IForceProvider3D
     /// </summary>
     public Vector3 GetForceFor(Node3D target)
     {
-        if (target == null || _pullStrength <= 0)
+        if (target == null || _pullStrength <= 0 || _exceptions?.Excepts(target) == true)
         {
             return Vector3.Zero;
         }
