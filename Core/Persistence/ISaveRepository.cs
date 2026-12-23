@@ -1,6 +1,7 @@
 namespace Jmodot.Core.Persistence;
 
 using System;
+using Godot;
 
 /// <summary>
 /// Contract for a single-payload user-data save repository (settings, meta-progression, etc.).
@@ -28,8 +29,12 @@ public interface ISaveRepository<T> where T : class
     /// <summary>Returns the persisted payload, or a fresh default when <see cref="HasSavedData"/> is false.</summary>
     T Load();
 
-    /// <summary>Atomically persists <paramref name="data"/> and fires <see cref="DataChanged"/> on success.</summary>
-    void Save(T data);
+    /// <summary>
+    /// Atomically persists <paramref name="data"/>. Returns <see cref="Error.Ok"/> once it is on disk, after firing
+    /// <see cref="DataChanged"/>. A failed write returns its error and fires nothing, so a caller that is about to
+    /// discard the live state must check the result.
+    /// </summary>
+    Error Save(T data);
 
     /// <summary>Removes the persisted artifact. No-op when none exists.</summary>
     void Delete();
