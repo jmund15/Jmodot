@@ -66,9 +66,9 @@ public static class AtomicConfigFile
     {
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
-        // On a full disk Godot can report a file as saved and leave it empty or cut short, so the copy is read back.
-        var saveErr = cfg.Save(tmpPath);
-        if (saveErr == Error.Ok && FileAccess.GetFileAsString(tmpPath) != cfg.EncodeToText())
+        var text = cfg.EncodeToText();
+        var saveErr = AtomicFileHelper.WriteText(tmpPath, text);
+        if (saveErr == Error.Ok && FileAccess.GetFileAsString(tmpPath) != text)
         {
             saveErr = Error.FileCantWrite;
         }

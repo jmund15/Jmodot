@@ -10,8 +10,8 @@ using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// The one read and write path of a versioned <c>.tres</c> save. A file is usable when it opens, loads as
-/// <typeparamref name="T"/>, is not <see cref="AtomicResourceFile.IsCutShort"/>, is not from a newer schema version
-/// and its migrations run.
+/// <typeparamref name="T"/> through <see cref="AtomicResourceFile.ReadIfExists{T}"/>, is not from a newer schema
+/// version and its migrations run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -205,12 +205,6 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         }
 
         marker = AtomicFileHelper.CorruptMarker;
-        if (stored != null && AtomicResourceFile.IsCutShort(path))
-        {
-            this.Warn($"'{path}' is cut short; not loading it.");
-            return null;
-        }
-
         return stored != null && this.TryMigrate(stored, path) ? stored : null;
     }
 

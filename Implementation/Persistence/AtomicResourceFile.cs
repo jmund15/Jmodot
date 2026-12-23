@@ -46,11 +46,10 @@ public static class AtomicResourceFile
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
         // On a full disk Godot can report a file as saved and leave it empty or cut short, so the copy is read back.
-        var saveErr = ResourceSaver.Save(resource, tmpPath);
-        if (saveErr == Error.Ok)
+        var saveErr = SaveWithFirstAndLastLine(resource, AtomicFileHelper.MakePartPath(userPath), tmpPath);
+        if (saveErr == Error.Ok && !HoldsContentOf(tmpPath, resource))
         {
-            AddFirstAndLastLine(tmpPath);
-            saveErr = !IsCutShort(tmpPath) && HoldsContentOf(tmpPath, resource) ? Error.Ok : Error.FileCantWrite;
+            saveErr = Error.FileCantWrite;
         }
 
         if (saveErr != Error.Ok)
@@ -97,18 +96,7 @@ public static class AtomicResourceFile
         => AtomicFileHelper.Exists(userPath) || FileAccess.FileExists(AtomicFileHelper.MakeTempPath(userPath));
 
     /// <summary>
-    /// Whether the end of a save that <see cref="WriteAtomic{T}"/> wrote is missing, as after a power cut. Such a file
-    /// can still load, with the values after the cut at their defaults. False for a file that another writer made.
-    /// </summary>
-    public static bool IsCutShort(string path)
-    {
-        var text = FileAccess.GetFileAsString(path);
-        return text.StartsWith(FirstLine, StringComparison.Ordinal)
-            && !text.TrimEnd().EndsWith($"\n{LastLine}", StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable, not a
+    /// Loads the resource at <paramref name="userPath"/>, or null when absent, unloadable, cut short, not a
     /// <typeparamref name="T"/>, or still not open to reading after <see cref="AtomicFileHelper.CheckReadable"/>. The
     /// default <see cref="ResourceLoader.CacheMode.Ignore"/> reads the disk and gives each call its own instance.
     /// <see cref="ResourceLoader.CacheMode.Reuse"/> can return an instance older than the file, and
@@ -139,6 +127,12 @@ public static class AtomicResourceFile
         if (readable != Error.Ok)
         {
             JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: cannot open '{userPath}': {readable}");
+            return null;
+        }
+
+        if (IsCutShort(userPath))
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] ReadIfExists: '{userPath}' is cut short; not loading it");
             return null;
         }
 
@@ -191,11 +185,27 @@ public static class AtomicResourceFile
         return lost == null;
     }
 
-    private static void AddFirstAndLastLine(string path)
+    private static Error SaveWithFirstAndLastLine(Resource resource, string partPath, string tmpPath)
+    {
+        var err = ResourceSaver.Save(resource, partPath);
+        if (err == Error.Ok)
+        {
+            err = AtomicFileHelper.WriteText(tmpPath, $"{FirstLine}\n{FileAccess.GetFileAsString(partPath)}{LastLine}\n");
+        }
+
+        AtomicFileHelper.CleanupTemp(partPath);
+        return err;
+    }
+
+    /// <summary>
+    /// Whether the end of a save that <see cref="WriteAtomic{T}"/> wrote is missing, as after a power cut. Such a file
+    /// can still load, with the values after the cut at their defaults. False for a file that another writer made.
+    /// </summary>
+    private static bool IsCutShort(string path)
     {
         var text = FileAccess.GetFileAsString(path);
-        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-        file?.StoreString($"{FirstLine}\n{text}{LastLine}\n");
+        return text.StartsWith(FirstLine, StringComparison.Ordinal)
+            && !text.TrimEnd().EndsWith($"\n{LastLine}", StringComparison.Ordinal);
     }
 
     private static Error MoveToBackup(string userPath)

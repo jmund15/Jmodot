@@ -1,9 +1,12 @@
 namespace Jmodot.Implementation.Persistence;
 
 using System;
+using System.IO;
+using System.Text;
 using System.Threading;
 using Godot;
 using Jmodot.Implementation.Shared;
+using FileAccess = Godot.FileAccess;
 
 /// <summary>
 /// Shared low-level atomic-file primitives used by <see cref="AtomicResourceFile"/> and
@@ -39,6 +42,13 @@ public static class AtomicFileHelper
     /// receive a trailing <c>.tmp</c> instead.
     /// </summary>
     public static string MakeTempPath(string userPath) => InsertBeforeExtension(userPath, ".tmp");
+
+    /// <summary>
+    /// Compose the path where an engine saver writes its own text, by inserting <c>.part</c> the way
+    /// <see cref="MakeTempPath"/> inserts <c>.tmp</c>. No load reads that path, so a crash during that save leaves
+    /// nothing that could pass for one.
+    /// </summary>
+    public static string MakePartPath(string userPath) => InsertBeforeExtension(userPath, ".part");
 
     /// <summary>
     /// Compose the path of the previous version a durable save keeps, by inserting <c>.bak</c> the way
@@ -96,6 +106,13 @@ public static class AtomicFileHelper
     }
 
     /// <summary>
+    /// Writes <paramref name="text"/> to <paramref name="path"/> and waits until it is on the disk, because the system
+    /// can otherwise make a later rename permanent before the content, and a power cut in between damages the file that
+    /// was just put in place. Retries as <see cref="RenameWithRetry"/> does.
+    /// </summary>
+    public static Error WriteText(string path, string text) => Retry(() => TryWriteText(path, text));
+
+    /// <summary>
     /// Finishes an interrupted write: when <paramref name="userPath"/> is missing and its temp copy exists, renames
     /// the copy into place and returns the result. Null when there is nothing to recover. A load passes
     /// <see cref="LoadRetryCount"/>, because the copy is the newest save and another program can hold it too.
@@ -136,6 +153,21 @@ public static class AtomicFileHelper
         if (FileAccess.FileExists(tmpPath))
         {
             DirAccess.RemoveAbsolute(tmpPath);
+        }
+    }
+
+    private static Error TryWriteText(string path, string text)
+    {
+        try
+        {
+            using var stream = File.Create(ProjectSettings.GlobalizePath(path));
+            stream.Write(Encoding.UTF8.GetBytes(text));
+            stream.Flush(flushToDisk: true);
+            return Error.Ok;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Error.FileCantWrite;
         }
     }
 
