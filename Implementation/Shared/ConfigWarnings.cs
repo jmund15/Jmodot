@@ -77,27 +77,6 @@ public static class ConfigWarnings
     }
 
     /// <summary>
-    /// One ready-formatted dock warning per unassigned <see cref="RequiredExportAttribute"/> member of
-    /// <paramref name="obj"/>, naming its Inspector name and, when authored, the attribute's
-    /// <see cref="RequiredExportAttribute.Consequence"/>. Empty when every required member is set.
-    /// Append it from <c>_GetConfigurationWarnings</c>; it reports the same members
-    /// <c>ValidateRequiredExports</c> throws for at runtime.
-    /// </summary>
-    public static string[] RequiredExports(GodotObject obj)
-    {
-        var warnings = new List<string>();
-        foreach (var member in RequiredExportMembers.For(obj.GetType()))
-        {
-            if (member.GetValue(obj) != null) { continue; }
-
-            var warning = $"Required export '{member.Name.Capitalize()}' is unassigned.";
-            warnings.Add(member.Consequence == null ? warning : $"{warning} {member.Consequence}");
-        }
-
-        return warnings.ToArray();
-    }
-
-    /// <summary>
     /// Renders the configuration faults of an authored movement-quirk slot list in the
     /// <see cref="ResourceSlotWarnings{T}(string, IList{T})"/> format, labelled "Movement Quirks".
     /// </summary>
