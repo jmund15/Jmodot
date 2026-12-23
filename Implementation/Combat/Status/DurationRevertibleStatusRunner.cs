@@ -55,16 +55,15 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
 
     private void OnDurationExpired() => Stop();
 
-    public override void Stop(bool wasDispelled = false)
+    protected override void OnStop(bool wasDispelled)
     {
+        if (Target == null) { return; }
+
         // Revert effect (null-guard: GetRevertEffect returns null when stat wasn't applied)
         var revertEffect = RevertibleEffect.GetRevertEffect(Target, Context);
         if (revertEffect != null)
         {
             Target.ApplyEffect(revertEffect, Context);
         }
-        _durationTimer.Stop();
-
-        base.Stop(wasDispelled);
     }
 }

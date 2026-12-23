@@ -42,8 +42,10 @@ public sealed class SceneGroupSpawner : IGroupSpawner
             var instance = scene.Instantiate();
             if (instance is not Node3D node)
             {
-                JmoLogger.Error(_host, $"Group '{groupTag}': the scene root '{instance.Name}' is a {instance.GetClass()}, not a Node3D, so it has no place to spawn.");
-                instance.Free();
+                JmoLogger.Error(_host, instance == null
+                    ? $"Group '{groupTag}': '{scene.ResourcePath}' cannot be instantiated."
+                    : $"Group '{groupTag}': the scene root '{instance.Name}' is a {instance.GetClass()}, not a Node3D, so it has no place to spawn.");
+                instance?.Free();
                 continue;
             }
             configureBeforeParent?.Invoke(node);
