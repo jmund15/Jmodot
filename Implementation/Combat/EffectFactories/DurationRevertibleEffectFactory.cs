@@ -13,7 +13,7 @@ using Effects.StatusEffects;
 using Shared;
 
 [GlobalClass, Tool]
-public partial class DurationRevertibleEffectFactory : CombatEffectFactory
+public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IHeldEffectFactory
 {
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     [Export, RequiredExport] public BaseFloatValueDefinition Duration { get; set; } = null!;
@@ -26,21 +26,38 @@ public partial class DurationRevertibleEffectFactory : CombatEffectFactory
     {
         this.ValidateRequiredExports();
 
+        var revertEffect = Build(Duration.ResolveFloatValue(stats), held: false, stats, seed);
+        revertEffect.SpreadConfig = Spread;
+        return revertEffect;
+    }
+
+    /// <inheritdoc />
+    public ICombatEffect CreateHeld(Jmodot.Core.Stats.IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    {
+        this.ValidateRequiredExports();
+
+        return Build(0f, held: true, stats, seed);
+    }
+
+    private DurationRevertEffect Build(
+        float duration, bool held, Jmodot.Core.Stats.IStatProvider? stats, EffectCreationSeed? seed)
+    {
         var effect = RevertibleEffect.Create(stats, seed);
         if (effect is not IRevertibleCombatEffect revertibleEffect)
         {
             JmoLogger.Error(this, $"{RevertibleEffect.ResourcePath}'s effect is not revertible!");
             throw new System.InvalidOperationException($"DurationRevertibleEffectFactory: RevertibleEffect does not produce an IRevertibleCombatEffect");
         }
-        var revertEffect = new DurationRevertEffect(
+        return new DurationRevertEffect(
             Runner,
-            Duration.ResolveFloatValue(stats),
+            duration,
             revertibleEffect,
             PersistentVisuals,
             Tags,
             TargetVisualEffect
-        );
-        revertEffect.SpreadConfig = Spread;
-        return revertEffect;
+        )
+        {
+            IsHeld = held,
+        };
     }
 }

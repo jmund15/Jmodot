@@ -34,6 +34,8 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     // every tick can resolve a different spell's identity once the body is recycled.
     private float _tickMagnitudeScale = 1f;
 
+    private bool IsEndless => !(Duration > 0f);
+
     public void Setup(float duration, float interval, ICombatEffect tickEffect, PackedScene? tickVisuals,
         PackedScene? persistentVisuals, IEnumerable<CombatTag> tags,
         VisualEffect? visualEffect = null, VisualEffect? tickVisualEffect = null)
@@ -161,7 +163,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     /// <inheritdoc />
     public void ExtendDuration(float amount)
     {
-        if (_durationTimer == null)
+        if (_durationTimer == null || IsEndless)
         {
             return;
         }
@@ -171,9 +173,10 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     }
 
     /// <inheritdoc />
+    /// <remarks>An endless runner (no positive authored Duration) has no timer to set and ignores this.</remarks>
     public void SetDuration(float newDuration)
     {
-        if (_durationTimer == null)
+        if (_durationTimer == null || IsEndless)
         {
             return;
         }
@@ -224,7 +227,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     /// <summary>
     /// Resolves the duration carried by a refresh source. Returns false when the source carries
-    /// no duration concept — callers, including <see cref="RefreshDuration"/> overrides, must then
+    /// no duration (an endless tick source included) — callers, including <see cref="RefreshDuration"/> overrides, must then
     /// leave the current duration untouched.
     /// </summary>
     protected static bool TryGetSourceDuration(StatusRunner source, out float duration)
@@ -232,7 +235,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
         if (source is TickStatusRunner tickSource)
         {
             duration = tickSource.Duration;
-            return true;
+            return !tickSource.IsEndless;
         }
 
         if (source is DurationStatusRunner durationSource)

@@ -9,15 +9,18 @@ using System.Collections.Generic;
 public partial class DurationRevertibleStatusRunner : StatusRunner
 {
     public float Duration { get; private set; }
+    /// <summary>A held runner ignores <see cref="Duration"/> and lasts until it is stopped.</summary>
+    public bool IsHeld { get; private set; }
     public IRevertibleCombatEffect RevertibleEffect { get; private set; } = null!;
 
     private Timer _durationTimer = null!;
 
     public void Setup(float duration, IRevertibleCombatEffect revertibleEffect,
         PackedScene? persistentVisuals, IEnumerable<CombatTag> tags,
-        VisualEffect? visualEffect = null)
+        VisualEffect? visualEffect = null, bool held = false)
     {
         Duration = duration;
+        IsHeld = held;
         RevertibleEffect = revertibleEffect;
         PersistentVisuals = persistentVisuals;
         Tags = tags;
@@ -34,6 +37,8 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
 
         // Apply Start Effect
         Target.ApplyEffect(RevertibleEffect!, Context);
+
+        if (IsHeld) { return; }
 
         // Setup Timer
         if (Duration > 0)

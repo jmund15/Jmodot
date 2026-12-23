@@ -18,6 +18,8 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
 {
     public PackedScene Prefab { get; private init; }
     public float Duration { get; private init; }
+    /// <summary>A held effect runs no duration timer: it reverts only when its runner is stopped.</summary>
+    public bool IsHeld { get; init; }
     public IRevertibleCombatEffect RevertEffect { get; private init; }
     public PackedScene? PersistentVisuals { get; private init; }
     public IEnumerable<CombatTag> Tags { get; private init; }
@@ -71,7 +73,7 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, Visual);
+        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, Visual, IsHeld);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);
