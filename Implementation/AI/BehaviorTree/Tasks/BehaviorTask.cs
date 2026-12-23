@@ -263,6 +263,7 @@ using Shared;
                     warnings.Add($"Child '{child.Name}' is not a BehaviorTask. All children must derive from BehaviorTask.");
                 }
             }
+            warnings.AddRange(ConfigWarnings.RequiredExports(this));
             return warnings.ToArray();
         }
 

@@ -57,8 +57,15 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
             float currentPos = GetCurrAnimationPosition();
             float currentLen = GetCurrAnimationLength();
             float normalizedPos = (currentLen > 0) ? (currentPos / currentLen) : 0f;
+            bool completed = IsCompleted();
 
             this.Play(animName);
+
+            if (completed && mode != AnimUpdateMode.Reset && !IsAnimationLooping(animName))
+            {
+                SeekPos(GetCurrAnimationLength());
+                return;
+            }
 
             switch (mode)
             {
@@ -114,6 +121,13 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
             Pause();
         }
     }
+
+    // Where the engine leaves a one-shot that ran out, and where SeekPos puts one seeked to its end.
+    private bool IsCompleted()
+        => !base.IsPlaying()
+           && SpriteFrames.HasAnimation(Animation)
+           && Frame == SpriteFrames.GetFrameCount(Animation) - 1
+           && FrameProgress >= 1f;
 
     // A clip switch keeps its place through this, so a turn onto a shorter clip still finishes.
     private bool ShowFrameAt(float time)

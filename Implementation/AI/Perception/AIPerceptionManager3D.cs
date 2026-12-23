@@ -101,14 +101,12 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private void Listen(IAISensor3D sensor, Node sensorNode)
     {
-        sensor.PerceptUpdated += this.OnPerceptUpdated;
-        sensorNode.TreeExiting += () =>
+        this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
+            static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
+        sensorNode.OnRemovedFromTree(() =>
         {
-            if (IsInstanceValid(sensorNode))
-            {
-                this.HandleSensorRemoved(sensor);
-            }
-        };
+            if (IsInstanceValid(this)) { this.HandleSensorRemoved(sensor); }
+        });
     }
 
     internal void HandleSensorRemoved(IAISensor3D sensor)

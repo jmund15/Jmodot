@@ -113,6 +113,13 @@ public partial class BodySegment3D : Node3D, IComponent, IBlackboardProvider
         this.Index = -1;
     }
 
+    // A freed unit leaves its chain while it can still be read. The chain's tree watch answers a frame later,
+    // and until then every roster reader would be handed a disposed unit.
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) { this.Host?.ReleaseRemovedUnit(this); }
+    }
+
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();

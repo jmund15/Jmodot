@@ -10,11 +10,11 @@ using Jmodot.Core.Physics;
 /// as the root's own scene authored it. <see cref="PlaceAndAdd"/> is the entry that also parents the root,
 /// so the pose is written first by construction.
 /// <para>
-/// Two independent paths carry a room's authoring frame onto a spawned root, and both must be cleared
-/// here. A placement is resolved from a marker's <c>GlobalTransform</c>, and markers sit under
-/// rooms the floor builder yaws by quadrant, so the placement's BASIS is the room's. Parentage carries
-/// the same yaw again — a spawned root is added under an encounter root inside that same rotated room —
-/// so clearing only the placement basis would still leave the root yawed.
+/// Two independent paths carry an authoring frame onto a spawned root, and both are cleared here.
+/// A placement resolved from a marker's <c>GlobalTransform</c> carries the BASIS of whatever rotated
+/// node the marker sits under (a room posed at a quarter-turn yaw, say). Parentage carries the same
+/// rotation again — a spawned root added under a rotated ancestor inherits it — so clearing only the
+/// placement basis would still leave the root rotated.
 /// </para>
 /// <para>
 /// Why a yaw is not harmless: entity sprite subtrees bake the iso tilt as a rotation about their own
