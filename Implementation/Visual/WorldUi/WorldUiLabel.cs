@@ -12,14 +12,16 @@ using Jmodot.Implementation.Shared;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Billboarding, depth test and render priority come from the applied style (<see cref="ApplyStyle"/>). An
-/// unstyled label uses <see cref="WorldUiStyle.Fallback"/>.
+/// The em height comes from the applied style and the depth test and render priority from the applied depth mode
+/// (<see cref="ApplyStyle"/>); the outline draws one priority step under the text. An unstyled label uses
+/// <see cref="WorldUiStyle.Fallback"/>.
 /// </para>
 /// <para>
 /// <c>pixel_size</c> is re-derived when the style is applied, when <c>font_size</c> changes, when a scene instance
 /// finishes loading, at <see cref="_Ready"/> and on editor pre-save. A change to <c>text</c>, <c>font_size</c> or
 /// <c>font</c> made through this type's members takes effect at once; one made any other way is picked up on
-/// this label's next processed frame. Either way it raises <see cref="LayoutChanged"/> once.
+/// this label's next processed frame, or when it becomes visible: a label not visible in the tree does not process.
+/// Either way it raises <see cref="LayoutChanged"/> once.
 /// </para>
 /// <para>
 /// The drawn box must stay one line centred on the origin (<see cref="IWorldUiElement"/>). A non-centre
@@ -45,9 +47,13 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
     private static readonly HashSet<(ulong FontId, string Missing)> WarnedGlyphSets = new();
 
     private WorldUiStyle? _style;
+    private WorldUiDepthMode? _depth;
+    private ScaledAlpha _textAlpha;
+    private ScaledAlpha _outlineAlpha;
     private (string Text, int FontSize, Font? Font) _observed = (string.Empty, 0, null);
 
     private WorldUiStyle Style => _style ?? WorldUiStyle.Fallback;
+    private WorldUiDepthMode Depth => _depth ?? Style.DepthMode;
 
     /// <summary>
     /// The distinct characters of <paramref name="text"/> that <paramref name="font"/> cannot draw, in order
@@ -92,27 +98,31 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
     /// <summary>
     /// The height one line of this label actually DRAWS, in metres — what a caller must clear to sit clear of it.
     /// It is the face's line height (<c>Font.get_height</c>) times <c>pixel_size</c>, so it follows any font,
-    /// including the engine fallback face when <c>Font</c> is null. It is taller than the em.
+    /// including the engine fallback face when <c>Font</c> is null. It is taller than the em. Empty text draws nothing
+    /// and reports 0.
     /// </summary>
-    public float RenderedHeight => DrawnFont.GetHeight(FontSize) * PixelSize;
+    public float RenderedHeight => string.IsNullOrEmpty(base.Text) ? 0f : DrawnFont.GetHeight(FontSize) * PixelSize;
 
     /// <summary>The face this label draws with: its own, or the engine fallback face when none is set.</summary>
     private Font DrawnFont => Font ?? ThemeDB.FallbackFont;
 
-    /// <summary>Writes <paramref name="alpha"/> to the text and its outline, leaving their colours.</summary>
+    /// <summary>
+    /// Multiplies <paramref name="alpha"/> into the text's and the outline's own alpha, leaving their colours.
+    /// </summary>
     public void SetPresentationAlpha(float alpha)
     {
-        Modulate = new Color(Modulate, alpha);
-        OutlineModulate = new Color(OutlineModulate, alpha);
+        Modulate = new Color(Modulate, _textAlpha.Scaled(Modulate.A, alpha));
+        OutlineModulate = new Color(OutlineModulate, _outlineAlpha.Scaled(OutlineModulate.A, alpha));
     }
 
     /// <summary>
-    /// Applies the style's em height, depth test and render priority, billboarding, then raises
-    /// <see cref="LayoutChanged"/>.
+    /// Applies the style's em height, billboarding, and the depth test and render priority of
+    /// <paramref name="depth"/> (null takes the style's), then raises <see cref="LayoutChanged"/>.
     /// </summary>
-    public void ApplyStyle(WorldUiStyle style)
+    public void ApplyStyle(WorldUiStyle style, WorldUiDepthMode? depth = null)
     {
         _style = style;
+        _depth = depth;
         ApplyStyleState();
         LayoutChanged();
     }
@@ -122,6 +132,7 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
         WarnOnceForMissingGlyphs();
         ApplyStyleState();
         _observed = (base.Text, base.FontSize, base.Font);
+        FollowVisibility();
     }
 
     /// <summary>
@@ -130,7 +141,7 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
     public override void _Process(double delta) => ObserveDrawnState();
 
     /// <summary>
-    /// Re-derives on editor save, and once a scene instance is loaded: a scene that authors no style sets nothing that
+    /// Follows its visibility, and re-derives on editor save and once a scene instance is loaded: a scene that authors no style sets nothing that
     /// re-derives, so an instance measured before <see cref="_Ready"/> would otherwise carry <c>Label3D</c>'s default
     /// <c>pixel_size</c>.
     /// </summary>
@@ -140,11 +151,15 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
         {
             ApplyDerivedPixelSize();
         }
+        else if (what == NotificationVisibilityChanged || what == NotificationEnterTree)
+        {
+            FollowVisibility();
+        }
     }
 
     /// <summary>
-    /// Removes the derived <c>pixel_size</c> and the style-driven <c>no_depth_test</c>, <c>render_priority</c> and
-    /// <c>billboard</c> from the authoring surface completely. Usage is cleared to <c>None</c>, not set to
+    /// Removes the derived <c>pixel_size</c> and the style-driven <c>no_depth_test</c>, <c>render_priority</c>,
+    /// <c>outline_render_priority</c> and <c>billboard</c> from the authoring surface completely. Usage is cleared to <c>None</c>, not set to
     /// <c>ReadOnly | NoEditor</c>, because in Godot 4.7 <c>PROPERTY_USAGE_NO_EDITOR</c> and
     /// <c>PROPERTY_USAGE_STORAGE</c> are the same value and a hidden property would keep serialising.
     /// </summary>
@@ -152,7 +167,8 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
     {
         StringName name = property["name"].AsStringName();
         if (name == Label3D.PropertyName.PixelSize || name == Label3D.PropertyName.NoDepthTest
-            || name == Label3D.PropertyName.RenderPriority || name == Label3D.PropertyName.Billboard)
+            || name == Label3D.PropertyName.RenderPriority || name == Label3D.PropertyName.OutlineRenderPriority
+            || name == Label3D.PropertyName.Billboard)
         {
             property["usage"] = (int)PropertyUsageFlags.None;
         }
@@ -218,6 +234,21 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
         LayoutChanged();
     }
 
+    /// <summary>
+    /// Polls only while visible in the tree; becoming visible takes one fresh read of whatever was written meanwhile.
+    /// </summary>
+    private void FollowVisibility()
+    {
+        if (!IsNodeReady() || !IsInsideTree()) { return; }
+
+        bool visible = IsVisibleInTree();
+        SetProcess(visible);
+        if (visible)
+        {
+            ObserveDrawnState();
+        }
+    }
+
     /// <summary>Authored properties that move the drawn box off the origin or add a line, each of which breaks prompt placement.</summary>
     private IEnumerable<string> PlacementFaults()
     {
@@ -249,15 +280,32 @@ public partial class WorldUiLabel : Label3D, IWorldUiElement
 
     private void ApplyStyleState()
     {
-        WorldUiStyle style = Style;
-        NoDepthTest = style.NoDepthTest;
-        RenderPriority = style.RenderPriority;
+        NoDepthTest = Depth.NoDepthTest();
+        RenderPriority = Depth.RenderPriority();
+        OutlineRenderPriority = RenderPriority - 1;
         Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
         ApplyDerivedPixelSize();
     }
 
     private void ApplyDerivedPixelSize()
         => PixelSize = WorldUiScale.PixelSizeForFont(Style.TextWorldHeight, FontSize);
+
+    /// <summary>
+    /// One alpha the label shares with other writers. The value last written from here is a product, so any other value
+    /// found there was authored or written since, and becomes the label's own factor.
+    /// </summary>
+    private struct ScaledAlpha
+    {
+        private float? _written;
+        private float _own;
+
+        public float Scaled(float current, float presentation)
+        {
+            if (current != _written) { _own = current; }
+            _written = _own * presentation;
+            return _written.Value;
+        }
+    }
 
     #region Test Helpers
 #if TOOLS

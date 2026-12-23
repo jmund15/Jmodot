@@ -18,10 +18,16 @@ using GCol = Godot.Collections;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The prompt owns only position. Each <see cref="IWorldUiElement"/> owns how it renders and raises
-/// <see cref="IWorldUiElement.LayoutChanged"/> when its size can change; the prompt then lays out
-/// once, in its own <c>_Process</c>, however many changes arrived that frame. It also re-lays out when
-/// the camera's pitch changes. Callers never order a "set, then refresh" pair.
+/// The prompt owns position, and hands its elements one look: its <see cref="Style"/> and the depth mode
+/// <see cref="Depth"/> resolves to. It follows the style while in the tree, so a field edited on it shows at once. Each
+/// <see cref="IWorldUiElement"/> owns how it renders and raises <see cref="IWorldUiElement.LayoutChanged"/> when its
+/// size can change; the prompt then lays out once, in its own <c>_Process</c>, however many changes arrived that frame.
+/// It also re-lays out when an element's visibility or the camera's pitch changes. A hidden element, or one that draws
+/// nothing, takes no room in its stack. Callers never order a "set, then refresh" pair.
+/// </para>
+/// <para>
+/// The prompt is exempt from the host's effects (<see cref="IVisualEffectExempt"/>), and fades with a host that fades
+/// out (<see cref="IHostFadeParticipant"/>).
 /// </para>
 /// <para>
 /// The prompt follows a stack when it is assigned and when its own children change, so an element listed
@@ -49,7 +55,7 @@ using GCol = Godot.Collections;
 /// </para>
 /// </remarks>
 [GlobalClass, Tool]
-public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
+public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
 {
     private GCol.Array<Node3D> _above = new();
     private GCol.Array<Node3D> _below = new();
@@ -65,10 +71,14 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
     private bool _placementLogged;
 
     private WorldUiStyle? _style;
+    private WorldUiStyle? _followedStyle;
+    private WorldUiTransition? _transition;
+    private WorldUiPromptDepth _depth;
 
     /// <summary>
     /// The look this prompt draws with. Null is a configuration warning, and the prompt draws with
-    /// <see cref="WorldUiStyle.Fallback"/>. Setting it applies the style to every element child.
+    /// <see cref="WorldUiStyle.Fallback"/>. Setting it, or editing a field of it, applies it to every element child;
+    /// a different transition takes over at once, with no motion.
     /// </summary>
     [Export]
     public WorldUiStyle? Style
@@ -77,11 +87,32 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         set
         {
             _style = value;
-            ApplyStyleToElements();
-            _layoutPending = true;
-            UpdateConfigurationWarnings();
+            FollowStyle(IsInsideTree() ? value : null);
+            Restyle();
         }
     }
+
+    /// <summary>
+    /// How this prompt draws against the world: the style's depth mode, or an override, so one style serves both depths.
+    /// </summary>
+    [Export]
+    public WorldUiPromptDepth Depth
+    {
+        get => _depth;
+        set
+        {
+            _depth = value;
+            Restyle();
+        }
+    }
+
+    /// <summary>The depth mode the elements draw with: <see cref="Depth"/>, resolved against the style.</summary>
+    public WorldUiDepthMode ResolvedDepth => _depth switch
+    {
+        WorldUiPromptDepth.SortedWithWorld => WorldUiDepthMode.SortedWithWorld,
+        WorldUiPromptDepth.AlwaysOnTop => WorldUiDepthMode.AlwaysOnTop,
+        _ => ResolvedStyle.DepthMode,
+    };
 
     private readonly Dictionary<StringName, bool> _gates = new();
     private bool _shown = true;
@@ -90,6 +121,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
     private float _presentationAlpha = 1f;
     private Vector3 _presentationOffset = Vector3.Zero;
     private float _presentationScale = 1f;
+    private float _hostFadeAlpha = 1f;
 
     /// <summary>True while every gate set through <see cref="SetGate"/> is open; true with no gates.</summary>
     public bool IsShown => _shown;
@@ -108,6 +140,26 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
             ApplyPresentationAlpha();
         }
     }
+
+    /// <summary>
+    /// The host's own fade, 0 to 1, multiplied over <see cref="PresentationAlpha"/>, so a show or hide running during
+    /// it never undoes it. Driven through <see cref="AddHostFadeTweener"/>; entering the tree resets it.
+    /// </summary>
+    public float HostFadeAlpha
+    {
+        get => _hostFadeAlpha;
+        set
+        {
+            _hostFadeAlpha = value;
+            ApplyPresentationAlpha();
+        }
+    }
+
+    private float ElementAlpha => _presentationAlpha * _hostFadeAlpha;
+
+    /// <inheritdoc/>
+    public PropertyTweener AddHostFadeTweener(Tween tween, float targetAlpha, float duration)
+        => tween.TweenProperty(this, nameof(HostFadeAlpha), targetAlpha, duration);
 
     /// <summary>Offset of every element from its laid-out position, in metres. Driven by a transition.</summary>
     public Vector3 PresentationOffset
@@ -153,7 +205,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         ShownChanged(shown);
     }
 
-    private void PlayShownChange(bool shown)
+    private void PlayShownChange(bool shown, bool canAnimate = true)
     {
         _tween?.Kill();
         _tween = null;
@@ -167,7 +219,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
             return;
         }
 
-        bool animate = _motionSettled && transition.EffectiveDuration > 0f;
+        bool animate = canAnimate && _motionSettled && transition.EffectiveDuration > 0f;
         _tween = CreateTween().SetParallel(true);
         if (shown)
         {
@@ -214,7 +266,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
     {
         foreach (IWorldUiElement element in _subscribed)
         {
-            element.SetPresentationAlpha(_presentationAlpha);
+            element.SetPresentationAlpha(ElementAlpha);
         }
     }
 
@@ -245,7 +297,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         _measurePending = false;
         Node3D? host = ResolveHost();
         _bounds = host != null && host.IsInsideTree()
-            ? EntityVisualBounds3D.Measure(host, exclude: this, extent: ArtExtent.DrawnPixels)
+            ? EntityVisualBounds3D.Measure(host, extent: ArtExtent.DrawnPixels)
             : VisualBounds3D.Unmeasured;
         _layoutPending = true;
     }
@@ -255,18 +307,23 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
 
     public override void _EnterTree()
     {
+        FollowStyle(_style);
         if (Engine.IsEditorHint()) { return; }
 
         _measurePending = true;
         _layoutPending = true;
         _placementLogged = false;
+        _hostFadeAlpha = 1f;
         ReconcileSubscriptions();
         FollowHostSize();
         FollowVisibility();
+        // A transition changed while the prompt was out of the tree, where nothing was followed.
+        if (IsNodeReady()) { AdoptTransition(); }
     }
 
     public override void _ExitTree()
     {
+        FollowStyle(null);
         if (Engine.IsEditorHint()) { return; }
 
         Unsubscribe();
@@ -362,6 +419,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         foreach (IWorldUiElement element in placeable)
         {
             element.LayoutChanged += OnElementLayoutChanged;
+            ((Node3D)element).VisibilityChanged += OnElementLayoutChanged;
             _subscribed.Add(element);
         }
 
@@ -369,7 +427,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         {
             foreach (IWorldUiElement element in joined)
             {
-                element.ApplyStyle(ResolvedStyle);
+                element.ApplyStyle(ResolvedStyle, ResolvedDepth);
             }
         }
 
@@ -381,6 +439,10 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         foreach (IWorldUiElement element in _subscribed)
         {
             element.LayoutChanged -= OnElementLayoutChanged;
+            if (element is Node3D node && IsInstanceValid(node))
+            {
+                node.VisibilityChanged -= OnElementLayoutChanged;
+            }
         }
 
         _subscribed.Clear();
@@ -388,12 +450,44 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
 
     private void OnElementLayoutChanged() => _layoutPending = true;
 
+    /// <summary>
+    /// The one path for a change of look: a style assigned, a field of it edited, or a depth chosen.
+    /// </summary>
+    private void Restyle()
+    {
+        ApplyStyleToElements();
+        AdoptTransition();
+        _layoutPending = true;
+        UpdateConfigurationWarnings();
+    }
+
+    /// <summary>
+    /// Hands over to the style's transition with no motion. Each transition restores only the channels it drives, so
+    /// the old one's are reset first and the new one's hidden state is applied to a prompt that is hidden.
+    /// </summary>
+    private void AdoptTransition()
+    {
+        if (ReferenceEquals(_style?.Transition, _transition)) { return; }
+
+        _transition = _style?.Transition;
+        if (_gates.Count == 0) { return; }
+
+        ApplyRestState();
+        PlayShownChange(_shown, canAnimate: false);
+    }
+
+    /// <summary>Listens for edits to <paramref name="style"/> and to no other; null listens to none.</summary>
+    private void FollowStyle(WorldUiStyle? style)
+    {
+        ResourceExts.SetForwardedSlot(ref _followedStyle, style, new Callable(this, MethodName.Restyle));
+    }
+
     private void ApplyStyleToElements()
     {
         WorldUiStyle style = ResolvedStyle;
         foreach (IWorldUiElement element in GetChildren().OfType<IWorldUiElement>())
         {
-            element.ApplyStyle(style);
+            element.ApplyStyle(style, ResolvedDepth);
         }
     }
 
@@ -502,7 +596,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         Transform = new Transform3D(Basis.Identity, new Vector3(0f, 0f, _bounds.Center.Z));
         Place(PlaceableAbove(), centreX, centreY, halfHeight, padding, screenUp, 1);
         Place(PlaceableBelow(), centreX, centreY, halfHeight, padding, screenUp, -1);
-        if (ResolvedStyle.DepthMode == WorldUiDepthMode.SortedWithWorld)
+        if (ResolvedDepth == WorldUiDepthMode.SortedWithWorld)
         {
             LiftAboveHostGround(PlaceableAbove().Concat(PlaceableBelow()), padding);
         }
@@ -511,7 +605,7 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
         {
             node.Position += _presentationOffset;
             node.Scale = Vector3.One * _presentationScale;
-            element.SetPresentationAlpha(_presentationAlpha);
+            element.SetPresentationAlpha(ElementAlpha);
         }
 
         if (!_placementLogged)
@@ -528,13 +622,17 @@ public partial class WorldUiPrompt : Node3D, IVisualEffectExempt
     {
         List<(Node3D Node, IWorldUiElement Element)> elements = stack.ToList();
         float[] centres = WorldUiLayout.StackCentres(
-            centreY, halfHeight, padding, screenUp, elements.Select(e => e.Element.RenderedHeight).ToArray(), direction);
+            centreY, halfHeight, padding, screenUp, elements.Select(HeightInStack).ToArray(), direction);
 
         for (int i = 0; i < elements.Count; i++)
         {
             elements[i].Node.Position = new Vector3(centreX, centres[i], 0f);
         }
     }
+
+    /// <summary>The room an element takes in its stack: none while hidden.</summary>
+    private static float HeightInStack((Node3D Node, IWorldUiElement Element) entry)
+        => entry.Node.Visible ? entry.Element.RenderedHeight : 0f;
 
     /// <summary>
     /// Keeps a depth-tested element out of the ground it would otherwise sink into. The stacks grow along

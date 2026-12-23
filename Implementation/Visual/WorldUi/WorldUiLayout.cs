@@ -28,7 +28,8 @@ public static class WorldUiLayout
     /// the screen-up factor.</param>
     /// <param name="padding">Screen gap, in metres, between the art and each element.</param>
     /// <param name="screenUp">From <see cref="ScreenUpFactor"/>; must be in (0, 1].</param>
-    /// <param name="heights">Each element's screen height, nearest first.</param>
+    /// <param name="heights">Each element's screen height, nearest first. A height of 0 (an element that draws nothing)
+    /// takes neither room nor padding.</param>
     /// <param name="direction"><c>+1</c> stacks above the art, <c>-1</c> below it.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="direction"/> is neither +1 nor -1, or
     /// <paramref name="screenUp"/> is outside (0, 1] or NaN.</exception>
@@ -50,7 +51,10 @@ public static class WorldUiLayout
         for (int i = 0; i < heights.Count; i++)
         {
             centres[i] = artCentreY + (direction * (cursor + (heights[i] * 0.5f)) / screenUp);
-            cursor += heights[i] + padding;
+            if (heights[i] > 0f)
+            {
+                cursor += heights[i] + padding;
+            }
         }
 
         return centres;
