@@ -2,19 +2,30 @@ namespace Jmodot.Implementation.Visual.WorldUi;
 
 using System.Collections.Generic;
 using Godot;
+using Jmodot.Implementation.Shared;
 using Jmodot.Implementation.Visual.Animation;
 
 /// <summary>
 /// How a <see cref="WorldUiPrompt"/> shows and hides. A transition is a strategy: a new <c>.tres</c> adds a
 /// variant with no change to the prompt. Each rung moves one presentation channel of the prompt; the shared
-/// <see cref="Timing"/> sets how fast. A duration of 0, or an unusable one, means no animation.
+/// <see cref="Timing"/> sets how fast. A duration of 0, or an unusable one, means no animation. An edit to a
+/// transition or to its timing raises <c>Changed</c>, so the owning prompt checks its warnings again.
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class WorldUiTransition : Resource
 {
+    private TweenConfig? _timing;
+
     /// <summary>Duration (seconds), curve and ease of this transition's motion. Null or an unusable duration snaps.</summary>
     [Export]
-    public TweenConfig? Timing { get; set; }
+    public TweenConfig? Timing
+    {
+        get => _timing;
+        set
+        {
+            if (ResourceExts.SetForwardedSlot(ref _timing, value, new Callable(this, MethodName.EmitChanged))) { EmitChanged(); }
+        }
+    }
 
     /// <summary>
     /// The seconds the motion takes: <see cref="Timing"/>'s duration, or 0 when it is null, negative or not finite.

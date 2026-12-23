@@ -19,7 +19,8 @@ public static class VisualFader3D
 {
     /// <summary>
     /// Appends a modulate-alpha tweener for every SpriteBase3D under root, except a sprite nested under a faded sprite,
-    /// which the engine fades with its parent, and a sprite under an IVisualEffectExempt subtree, which owns its alpha.
+    /// which the engine fades with its parent, and a sprite under an IVisualEffectExempt subtree, which owns its alpha:
+    /// an exempt owner that implements IHostFadeParticipant adds its own tweener, with the same params.
     /// Returns the number of tweeners added.
     /// </summary>
     public static int AddSpriteFadeTweeners(Tween tween, Node root, float duration, SpriteFadeParams? spriteParams = null)
@@ -36,6 +37,13 @@ public static class VisualFader3D
                 .SetTrans(p.Transition);
             added++;
         }
+        foreach (var owner in VisualNodeAggregator.CollectExemptRoots(root).OfType<IHostFadeParticipant>())
+        {
+            owner.AddHostFadeTweener(tween, p.TargetAlpha, duration)
+                .SetEase(p.Ease)
+                .SetTrans(p.Transition);
+            added++;
+        }
         return added;
     }
 
@@ -47,7 +55,7 @@ public static class VisualFader3D
     {
         var p = meshParams ?? MeshFadeParams.Default;
         int added = 0;
-        foreach (var mesh in root.GetChildrenOfType<MeshInstance3D>().Where(mesh => mesh.FindFirstAncestorOfType<IVisualEffectExempt>() == null))
+        foreach (var mesh in root.GetChildrenOfType<MeshInstance3D>().Where(mesh => !VisualNodeAggregator.IsExempt(mesh)))
         {
             tween.TweenProperty(mesh, "transparency", p.TargetTransparency, duration)
                 .SetEase(p.Ease)

@@ -81,7 +81,7 @@ public partial class SteeringBehaviorAction : BehaviorAction
 
         if (_synthesisOverride != null)
         {
-            steering.TrySetSynthesisOverride(Name, _synthesisOverride);
+            steering.TrySetSynthesisOverride(MovementClaimKey, _synthesisOverride);
         }
 
         _considerationsRegistered = true;
@@ -114,7 +114,7 @@ public partial class SteeringBehaviorAction : BehaviorAction
 
         if (_synthesisOverride != null)
         {
-            steering.ClearSynthesisOverride(Name);
+            steering.ClearSynthesisOverride(MovementClaimKey);
         }
     }
 

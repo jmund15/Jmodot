@@ -66,19 +66,15 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         {
             if (node is IAISensor3D sensor)
             {
-                sensor.PerceptUpdated += this.OnPerceptUpdated;
+                this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
+                    static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
 
                 if (node is Node sensorNode)
                 {
-                    var capturedSensor = sensor;
-                    var capturedNode = sensorNode;
-                    sensorNode.TreeExiting += () =>
+                    sensorNode.OnRemovedFromTree(() =>
                     {
-                        if (IsInstanceValid(capturedNode))
-                        {
-                            this.HandleSensorRemoved(capturedSensor);
-                        }
-                    };
+                        if (IsInstanceValid(this)) { this.HandleSensorRemoved(sensor); }
+                    });
                 }
             }
         }
@@ -112,7 +108,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             }
 
             contrib.SensingActive = false;
-            contrib.ExitTime = GameClock.NowMsec;
+            contrib.ExitTime = GameClock.NowSeconds;
 
             if (this._memoryByTarget.TryGetValue(kvp.Key, out var info))
             {

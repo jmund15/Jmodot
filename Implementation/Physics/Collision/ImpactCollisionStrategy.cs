@@ -66,18 +66,18 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
 
         if (BounceRandomness > 0)
         {
-            finalVelocity = ApplyRandomnessCone(finalVelocity, normal);
+            finalVelocity = ApplyRandomnessCone(finalVelocity, normal, host.BounceRng);
         }
 
         controller.SetVelocity(finalVelocity);
         return PhysicsApplyResult.Applied;
     }
 
-    private Vector3 ApplyRandomnessCone(Vector3 reflectedVelocity, Vector3 normal)
+    private Vector3 ApplyRandomnessCone(Vector3 reflectedVelocity, Vector3 normal, JmoRng rng)
     {
         const float MaxBounceDeviationDeg = 45f;
         float maxDeviationDeg = MaxBounceDeviationDeg * BounceRandomness;
-        float randomAngle = JmoRng.NonDeterministic().GetRndInRange(-maxDeviationDeg, maxDeviationDeg);
+        float randomAngle = rng.GetRndInRange(-maxDeviationDeg, maxDeviationDeg);
         float randomAngleRad = Mathf.DegToRad(randomAngle);
 
         Vector3 rotationAxis = normal.Cross(reflectedVelocity).Normalized();

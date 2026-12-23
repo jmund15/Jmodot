@@ -145,10 +145,11 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider
         _log.UpdateCombatTime((float)delta);
     }
 
-    public override void _ExitTree()
+    // Released on deletion, never on tree exit: a move exits the tree too.
+    public override void _Notification(int what)
     {
+        if (what != NotificationPredelete) { return; }
         Teardown();
-        base._ExitTree();
     }
 
     /// <summary>

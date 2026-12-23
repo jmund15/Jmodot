@@ -83,7 +83,11 @@ public partial class Category : Resource
         }
     }
 
-    private Array<Category> _parentCategories = new();
+    // Assigned in the constructor, never in the declaration: the engine's editor build keeps an export's declared
+    // default on the script, and an array typed by this script would hold the script for the life of the process.
+    private Array<Category> _parentCategories;
+
+    public Category() => _parentCategories = new Array<Category>();
 
     /// <summary>
     ///     Returns true if this category matches <paramref name="target"/> by name,

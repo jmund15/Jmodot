@@ -16,20 +16,24 @@ using Godot;
 [GlobalClass, Tool]
 public partial class TweenConfig : Resource
 {
+    private float _duration = 0.3f;
+    private Tween.TransitionType _transition = Tween.TransitionType.Quad;
+    private Tween.EaseType _ease = Tween.EaseType.Out;
+
     /// <summary>
     /// Duration of the tween in seconds.
     /// </summary>
-    [Export] public float Duration { get; set; } = 0.3f;
+    [Export] public float Duration { get => _duration; set { _duration = value; EmitChanged(); } }
 
     /// <summary>
     /// The transition function used for interpolation (e.g., Quad, Bounce, Elastic).
     /// </summary>
-    [Export] public Tween.TransitionType Transition { get; set; } = Tween.TransitionType.Quad;
+    [Export] public Tween.TransitionType Transition { get => _transition; set { _transition = value; EmitChanged(); } }
 
     /// <summary>
     /// The easing direction (In, Out, InOut).
     /// </summary>
-    [Export] public Tween.EaseType Ease { get; set; } = Tween.EaseType.Out;
+    [Export] public Tween.EaseType Ease { get => _ease; set { _ease = value; EmitChanged(); } }
 
     /// <summary>
     /// Applies this configuration to create a PropertyTweener on the given tween.

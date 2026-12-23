@@ -20,22 +20,19 @@ using Shared;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Wired via explicit <see cref="Composer"/> export (replaces the legacy Blackboard
-/// auto-wire of <c>BaseModulationTracker</c> for the composer dependency). The
-/// <see cref="Provision"/> below re-references <see cref="BBDataSig"/> deliberately: publishing
-/// self under a key is the framework-wide IBlackboardProvider contract every component
-/// shares — distinct from the retired pattern of PULLING wiring dependencies off the BB.
+/// The composer is found, never authored: it is the sole outermost <see cref="IVisualNodeProvider"/> in the parent's
+/// subtree, resolved again on each <see cref="RefreshVisualNodes"/> and each re-entry into the tree. With more than
+/// one, the controller uses none and logs an error.
 /// </para>
 /// <para>
-/// When a composer is set: subscribes to its <see cref="IVisualNodeProvider.NodeAdded"/>
+/// With a provider: subscribes to its <see cref="IVisualNodeProvider.NodeAdded"/>
 /// / <see cref="IVisualNodeProvider.NodeRemoved"/> events for node tracking, and to
 /// <see cref="IVisualEffectService.TintChanged"/> for base-color updates that follow
 /// equipment swaps.
 /// </para>
 /// <para>
-/// When only <see cref="Root"/> is set (single-sprite props with no composer):
-/// uses <see cref="VisualNodeAggregator.CollectSprites(Node)"/> to find every sprite under
-/// the root and captures their current Modulate as their base color.
+/// <see cref="Root"/> serves single-sprite props with no composer: every sprite under it is tracked, and its
+/// current Modulate is captured as its base color.
 /// </para>
 /// <para>
 /// Composition is per node. Among the active effects that reach a node (<see cref="VisualEffect.Scope"/> null,
@@ -49,13 +46,6 @@ using Shared;
 public partial class VisualEffectController : Node, IComponent, IBlackboardProvider
 {
     public (StringName Key, object Value)? Provision => (BBDataSig.VisualEffectController, this);
-
-    /// <summary>
-    /// Primary source of visual nodes and base colors. When set, the controller
-    /// queries the composer for nodes and uses its <see cref="VisualEffectService"/>
-    /// for base-color resolution.
-    /// </summary>
-    [Export] public VisualComposer? Composer { get; set; }
 
     /// <summary>
     /// Fallback root for single-sprite props (no composer). All
@@ -81,6 +71,9 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
     private readonly List<Color> _mixEmissionsScratch = new();
     private readonly List<(Node Node, Color Emission)> _emissionWritesScratch = new();
     private ulong _playCount;
+    private IVisualNodeProvider? _provider;
+    private VisualEffectService? _service;
+    private bool _ambiguityReported;
 
     public bool IsInitialized { get; private set; }
     public event Action Initialized = delegate { };
@@ -90,39 +83,42 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         base._Ready();
         SetProcess(false);
 
-        if (Engine.IsEditorHint())
-        {
-            RefreshVisualNodes();
-            return;
-        }
-
-        SubscribeToComposer();
         RefreshVisualNodes();
     }
 
-    private void SubscribeToComposer()
+    public override void _EnterTree()
     {
-        if (Composer == null) { return; }
-
-        this.BindWhileInTree<VisualComposer, Action<VisualNodeHandle>>(Composer, OnNodeAdded,
-            static (composer, handler) => composer.NodeAdded += handler,
-            static (composer, handler) => composer.NodeAdded -= handler);
-        this.BindWhileInTree<VisualComposer, Action<VisualNodeHandle>>(Composer, OnNodeRemoved,
-            static (composer, handler) => composer.NodeRemoved += handler,
-            static (composer, handler) => composer.NodeRemoved -= handler);
-
-        if (Composer.Effects != null)
-        {
-            this.BindWhileInTree<IVisualEffectService, Action<Node, Color>>(Composer.Effects, OnTintChanged,
-                static (service, handler) => service.TintChanged += handler,
-                static (service, handler) => service.TintChanged -= handler);
-        }
+        base._EnterTree();
+        if (IsNodeReady() && !Engine.IsEditorHint()) { RefreshVisualNodes(); }
     }
 
-    /// <summary>
-    /// Retained for <see cref="IComponent"/> compliance. The legacy Blackboard
-    /// auto-wire is gone — use the <see cref="Composer"/> export instead.
-    /// </summary>
+    private void BindProvider()
+    {
+        var parent = GetParent();
+        var providers = parent == null || Engine.IsEditorHint()
+            ? Array.Empty<IVisualNodeProvider>()
+            : VisualNodeAggregator.CollectProviders(parent);
+        if (providers.Count > 1 && !_ambiguityReported)
+        {
+            _ambiguityReported = true;
+            JmoLogger.Error(this, "Visual effect controller has more than one outermost visual provider; none is used.");
+        }
+
+        _provider = providers.Count == 1 ? providers[0] : null;
+        _service = (_provider as VisualComposer)?.Effects;
+        if (Engine.IsEditorHint()) { return; }
+
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(_provider, OnNodeAdded,
+            static (provider, handler) => provider.NodeAdded += handler,
+            static (provider, handler) => provider.NodeAdded -= handler);
+        this.RebindWhileInTree<IVisualNodeProvider, Action<VisualNodeHandle>>(_provider, OnNodeRemoved,
+            static (provider, handler) => provider.NodeRemoved += handler,
+            static (provider, handler) => provider.NodeRemoved -= handler);
+        this.RebindWhileInTree<IVisualEffectService, Action<Node, Color>>(_service, OnTintChanged,
+            static (service, handler) => service.TintChanged += handler,
+            static (service, handler) => service.TintChanged -= handler);
+    }
+
     public bool Initialize(IBlackboard bb)
     {
         // Refresh in case the composer's slots equipped after our _Ready.
@@ -199,12 +195,13 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         => effect != null && _activeEffects.ContainsKey(effect);
 
     /// <summary>
-    /// Re-scan tracked nodes and refresh base colors. Called automatically on slot
+    /// Resolve the composer again, re-scan tracked nodes and refresh base colors. Called automatically on slot
     /// changes via composer events; can be invoked manually if external code mutates
     /// the visual hierarchy.
     /// </summary>
     public void RefreshVisualNodes()
     {
+        BindProvider();
         var collected = CollectCurrentNodes();
         var current = new HashSet<Node>(collected.Keys);
         _handles.Clear();
@@ -229,7 +226,7 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         var stale = _nodeBaseModulates.Keys.Where(n => !GodotObject.IsInstanceValid(n) || !current.Contains(n)).ToList();
         foreach (var n in stale) { Untrack(n); }
 
-        var service = Composer?.Effects;
+        var service = _service;
         foreach (var node in current)
         {
             if (service != null)
@@ -252,14 +249,14 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         // Incremental update: the event already carries the affected handle, so we
         // don't need the full RefreshVisualNodes scan (which previously ran once per
         // handle of every multi-binding rig — O(n²) per equip).
-        if (!GodotObject.IsInstanceValid(h.Node) || IsExempt(h.Node)) { return; }
+        if (!GodotObject.IsInstanceValid(h.Node)) { return; }
         _handles[h.Node] = h;
         if (h.Node is GeometryInstance3D or CanvasItem && !_channelNodes.ContainsKey(h.Node))
         {
             TrackChannel(h.Node);
         }
         if (VisualNodeAggregator.InheritsModulate(h.Node, _nodeBaseModulates.ContainsKey)) { return; }
-        var service = Composer?.Effects;
+        var service = _service;
         _nodeBaseModulates[h.Node] = service != null ? service.GetBaseColor(h.Node) : GetModulate(h.Node);
 
         // A descendant that arrived before this ancestor now inherits its colour through the engine.
@@ -301,15 +298,12 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         }
     }
 
-    /// <summary>A node under an <see cref="IVisualEffectExempt"/> owner is never tracked: that owner writes its colour.</summary>
-    private static bool IsExempt(Node node) => node.FindFirstAncestorOfType<IVisualEffectExempt>() != null;
-
     private Dictionary<Node, VisualNodeHandle?> CollectCurrentNodes()
     {
         var nodes = new Dictionary<Node, VisualNodeHandle?>();
-        if (Composer != null)
+        if (_provider != null)
         {
-            foreach (var h in Composer.GetVisualNodes(VisualQuery.All))
+            foreach (var h in _provider.GetVisualNodes(VisualQuery.All))
             {
                 if (GodotObject.IsInstanceValid(h.Node)) { nodes[h.Node] = h; }
             }
@@ -388,7 +382,7 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
         // clobbered persistent tints registered with VisualEffectService — e.g.
         // a player color tint would vanish the moment any transient effect (hit
         // flash, sabotage tint) finished and ResetVisuals fired.
-        var service = Composer?.Effects;
+        var service = _service;
         foreach (var (node, baseColor) in _nodeBaseModulates)
         {
             if (!GodotObject.IsInstanceValid(node)) { continue; }
@@ -447,9 +441,16 @@ public partial class VisualEffectController : Node, IComponent, IBlackboardProvi
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (Composer == null && Root == null)
+        var providers = GetParent() == null
+            ? Array.Empty<IVisualNodeProvider>()
+            : VisualNodeAggregator.CollectProviders(GetParent());
+        if (Root == null && providers.Count == 0)
         {
-            warnings.Add("Set either Composer (for entities) or Root (for single-sprite props).");
+            warnings.Add("Set Root, or place this controller where its parent subtree holds the VisualComposer.");
+        }
+        if (providers.Count > 1)
+        {
+            warnings.Add("More than one outermost visual provider exists; remove the ambiguity.");
         }
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }

@@ -33,7 +33,7 @@ using Shared;
 /// <para>
 /// <b>Static composition only:</b> slot membership is fixed at <c>_Ready</c>. Reparenting
 /// a <see cref="VisualSlotNode"/> away from the composer at runtime is unsupported —
-/// the composer keeps event subscriptions to its discovered slots until <c>_ExitTree</c>
+/// the composer keeps event subscriptions to its discovered slots for its whole life
 /// and will keep forwarding events from a removed slot. If runtime slot composition
 /// becomes a need, hook <c>ChildExitingTree</c> on the composer and unsubscribe + remove
 /// from <see cref="_slotsByKey"/> / <see cref="_slots"/>.
@@ -108,16 +108,6 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
         }
     }
 
-    public override void _ExitTree()
-    {
-        foreach (var slot in _slots)
-        {
-            slot.NodeAdded -= OnSlotNodeAdded;
-            slot.NodeRemoved -= OnSlotNodeRemoved;
-            slot.NodeVisibilityChanged -= OnSlotNodeVisibilityChanged;
-        }
-    }
-
     private void EquipAllDefaults()
     {
         foreach (var slot in _slots)
@@ -136,9 +126,6 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-
-        if (CompositeAnimator == null) { warnings.Add("CompositeAnimator export is required."); }
-        if (Effects == null) { warnings.Add("Effects (VisualEffectService) export is required."); }
 
         var seenKeys = new HashSet<StringName>();
         int masterCount = 0;
@@ -162,6 +149,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
         {
             warnings.Add("Multiple slots authored SyncMode=Master; exactly one is allowed — animation sync will be scene-order dependent.");
         }
+        warnings.AddRange(ConfigWarnings.RequiredExports(this));
         return warnings.ToArray();
     }
 

@@ -29,6 +29,11 @@ public partial class CategoryInteractionRegistry : Resource
 
         foreach (var interaction in Interactions)
         {
+            if (interaction.Effect == CategoryInteractionEffect.HoldWhileActive)
+            {
+                continue;
+            }
+
             if (interaction.Matches(incoming, existing))
             {
                 return interaction;
@@ -36,6 +41,23 @@ public partial class CategoryInteractionRegistry : Resource
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// True when a <c>HoldWhileActive</c> row says a status tagged <paramref name="held"/> waits
+    /// while a status tagged <paramref name="holder"/> is active.
+    /// </summary>
+    public bool IsHeldBy(Category? held, Category? holder)
+    {
+        foreach (var interaction in Interactions)
+        {
+            if (interaction.Effect == CategoryInteractionEffect.HoldWhileActive && interaction.Matches(held, holder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

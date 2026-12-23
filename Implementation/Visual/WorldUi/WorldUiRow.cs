@@ -16,8 +16,9 @@ using Jmodot.Implementation.Shared;
 /// <remarks>
 /// The row owns every child it draws and rebuilds them on each call, so no caller can change an item
 /// behind its back. It frees only the children it built: an authored child survives a rebuild and is
-/// named in a configuration warning, since the row neither sizes nor places it. Built icons take their depth test
-/// and render priority from the applied style. <c>[Tool]</c> so its configuration warnings reach the scene dock.
+/// named in a configuration warning, since the row neither sizes nor places it. Built items take their depth test
+/// and render priority from the applied depth mode. A row with nothing built draws nothing and takes no room in a
+/// prompt's stack. <c>[Tool]</c> so its configuration warnings reach the scene dock.
 /// </remarks>
 [GlobalClass, Tool]
 public partial class WorldUiRow : Node3D, IWorldUiElement
@@ -25,6 +26,7 @@ public partial class WorldUiRow : Node3D, IWorldUiElement
     private readonly List<(Texture2D Texture, Color Tint)> _icons = new();
     private string? _text;
     private WorldUiStyle? _style;
+    private WorldUiDepthMode? _depth;
     private readonly List<Node> _built = new();
     private WorldUiLabel? _builtText;
     private bool _labelFallbackLogged;
@@ -32,12 +34,14 @@ public partial class WorldUiRow : Node3D, IWorldUiElement
     private float _presentationAlpha = 1f;
 
     private WorldUiStyle Style => _style ?? WorldUiStyle.Fallback;
+    private WorldUiDepthMode Depth => _depth ?? Style.DepthMode;
 
     /// <summary>
     /// The height the row draws, in metres: the icon height for icons, and the built label's drawn line, which is
-    /// taller than its em, for text.
+    /// taller than its em, for text. A row with nothing built reports 0.
     /// </summary>
-    public float RenderedHeight => _builtText != null && IsInstanceValid(_builtText) ? _builtText.RenderedHeight : Style.IconWorldHeight;
+    public float RenderedHeight => _builtText != null && IsInstanceValid(_builtText) ? _builtText.RenderedHeight
+        : _built.Count > 0 ? Style.IconWorldHeight : 0f;
 
     /// <inheritdoc/>
     public event Action LayoutChanged = delegate { };
@@ -53,12 +57,13 @@ public partial class WorldUiRow : Node3D, IWorldUiElement
     }
 
     /// <summary>
-    /// Applies the style's icon height, depth test and render priority, and its label scene for text, then rebuilds
-    /// the row's items.
+    /// Applies the style's icon height and label scene, and the depth test and render priority of
+    /// <paramref name="depth"/> (null takes the style's), then rebuilds the row's items.
     /// </summary>
-    public void ApplyStyle(WorldUiStyle style)
+    public void ApplyStyle(WorldUiStyle style, WorldUiDepthMode? depth = null)
     {
         _style = style;
+        _depth = depth;
         Rebuild();
     }
 
@@ -179,7 +184,7 @@ public partial class WorldUiRow : Node3D, IWorldUiElement
         }
 
         label.Text = text;
-        label.ApplyStyle(Style);
+        label.ApplyStyle(Style, Depth);
         AddBuilt(label);
         _builtText = label;
     }
@@ -211,8 +216,8 @@ public partial class WorldUiRow : Node3D, IWorldUiElement
                 PixelSize = pixelSizes[i],
                 Position = new Vector3(centres[i], 0f, 0f),
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                NoDepthTest = Style.NoDepthTest,
-                RenderPriority = Style.RenderPriority,
+                NoDepthTest = Depth.NoDepthTest(),
+                RenderPriority = Depth.RenderPriority(),
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
             });
         }

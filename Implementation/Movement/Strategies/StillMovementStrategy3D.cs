@@ -10,11 +10,11 @@ using Core.Stats;
 /// <para>
 /// <b>Typical use:</b> wire as a transient override on the entity's
 /// <see cref="Jmodot.Core.Actors.IMovementProcessor3D"/> via
-/// <c>SetStrategyOverride</c> (e.g., from a BT leaf action's movement-override export
+/// <c>TryClaimStrategyOverride</c> (e.g., from a BT leaf action's movement-override export
 /// or a <c>ControlLossStateBase</c>-derived HSM state) during phases where the entity
 /// must visibly stop driving horizontally — attack telegraphs, stunned states, dialogue
 /// camera holds, channeled ability windups, control-loss windows (KnockedUp, Fall,
-/// Getup). <c>ClearStrategyOverride</c> returns the processor to its <c>Default</c>.
+/// Getup). <c>ReleaseStrategyOverride</c> returns the processor to its <c>Default</c>.
 /// </para>
 /// <para>
 /// <b>Interaction with impulses:</b> XZ-component impulses are discarded by

@@ -58,6 +58,37 @@ public static class VisualNodeAggregator
         }
     }
 
+    /// <summary>True when <paramref name="node"/> is, or sits under, an <see cref="IVisualEffectExempt"/> node.</summary>
+    public static bool IsExempt(Node node)
+    {
+        for (var current = node; current != null; current = current.GetParent())
+        {
+            if (current is IVisualEffectExempt) { return true; }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the outermost <see cref="IVisualEffectExempt"/> nodes under <paramref name="root"/> (inclusive): the
+    /// owners of the subtrees <see cref="CollectSprites(Node)"/> leaves out.
+    /// </summary>
+    public static List<Node> CollectExemptRoots(Node root)
+    {
+        var results = new List<Node>();
+        Collect(root, results);
+        return results;
+
+        static void Collect(Node node, List<Node> found)
+        {
+            if (node is IVisualEffectExempt)
+            {
+                found.Add(node);
+                return;
+            }
+            foreach (var child in node.GetChildren()) { Collect(child, found); }
+        }
+    }
+
     /// <summary>
     /// True when <paramref name="node"/> is a <see cref="SpriteBase3D"/> and some <see cref="SpriteBase3D"/> in its unbroken
     /// run of sprite parents (parent, grandparent, … up to the first ancestor that is not a sprite) is accepted by

@@ -142,7 +142,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         }
 
         // Subscribe to size changes
-        _stats.Subscribe(SizeAttribute, OnSizeChanged);
+        FollowStat(_stats);
 
         // Apply initial size
         var currentSize = _stats.GetStatValue<float>(SizeAttribute, 1.0f);
@@ -234,13 +234,9 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
 
     // --- Cleanup ---
 
-    public override void _ExitTree()
-    {
-        if (_stats != null && SizeAttribute != null)
-        {
-            _stats.Unsubscribe(SizeAttribute, OnSizeChanged);
-        }
-    }
+    private void FollowStat(StatController? source)
+        => this.RebindWhileInTree<StatController, Action<Variant>>(source, OnSizeChanged,
+            (s, h) => s.Subscribe(SizeAttribute, h), (s, h) => s.Unsubscribe(SizeAttribute, h));
 
     /// <summary>
     /// Resets the controller state for pool reuse. Called automatically via IPoolResetable.
@@ -257,7 +253,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         // 1. Unsubscribe from stat changes (CRITICAL: prevents subscription leak)
         if (_stats != null && SizeAttribute != null)
         {
-            _stats.Unsubscribe(SizeAttribute, OnSizeChanged);
+            FollowStat(null);
         }
 
         // 2. Restore scaled nodes to base before clearing cache

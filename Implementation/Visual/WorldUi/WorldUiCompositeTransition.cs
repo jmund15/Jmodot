@@ -12,13 +12,37 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class WorldUiCompositeTransition : WorldUiTransition
 {
-    /// <summary>The transitions to run in parallel.</summary>
+    private GCol.Array<WorldUiTransition> _children = new();
+
+    /// <summary>The transitions to run in parallel. Assign a new array to change it: one edited in place raises no <c>Changed</c>.</summary>
     [Export]
-    public GCol.Array<WorldUiTransition> Children { get; set; } = new();
+    public GCol.Array<WorldUiTransition> Children
+    {
+        get => _children;
+        set
+        {
+            var forward = new Callable(this, MethodName.EmitChanged);
+            foreach (WorldUiTransition child in Present().Distinct())
+            {
+                if (child.IsConnected(Resource.SignalName.Changed, forward)) { child.Disconnect(Resource.SignalName.Changed, forward); }
+            }
+
+            _children = value;
+            foreach (WorldUiTransition child in Present().Distinct())
+            {
+                child.Connect(Resource.SignalName.Changed, forward);
+            }
+
+            EmitChanged();
+        }
+    }
 
     public override float EffectiveDuration => Present().Select(child => child.EffectiveDuration).DefaultIfEmpty(0f).Max();
 
-    public override IEnumerable<string> Faults() => Present().SelectMany(child => child.Faults());
+    public override IEnumerable<string> Faults()
+        => Present().Any()
+            ? Present().SelectMany(child => child.Faults())
+            : new[] { $"{GetType().Name} has no Children, so it snaps instead of animating." };
 
     public override void AddShowTweeners(Tween tween, WorldUiPrompt prompt)
     {
@@ -44,5 +68,5 @@ public partial class WorldUiCompositeTransition : WorldUiTransition
         }
     }
 
-    private IEnumerable<WorldUiTransition> Present() => Children.Where(child => child != null);
+    private IEnumerable<WorldUiTransition> Present() => _children.Where(child => child != null);
 }

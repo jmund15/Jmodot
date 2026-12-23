@@ -319,7 +319,12 @@ public partial class DebugHSMOverviewPanel : Control
         _compoundState.ExitedCompoundState += OnExitedCompoundState;
         _subscribed = true;
 
-        TreeExiting += Unsubscribe;
+    }
+
+    // Released on deletion, never on tree exit: a move exits the tree too.
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) { Unsubscribe(); }
     }
 
     private void Unsubscribe()

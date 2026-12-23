@@ -7,6 +7,7 @@ using Core.AI.BB;
 using Core.AI.BehaviorTree;
 using Core.Actors;
 using Core.Movement.Quirks;
+using Core.Movement.Strategies;
 using Core.Stats;
 using Movement.Quirks;
 using Movement.Strategies;
@@ -39,13 +40,14 @@ public abstract partial class BehaviorAction : BehaviorTask
     private MovementQuirkRegistration _quirkRegistration;
 
     /// <summary>
-    /// Optional movement strategy held for the whole action. Actions that phase-latch their own
-    /// movement override must leave this unset; authoring both scopes would make the claims fight.
+    /// Optional movement strategy held for the whole action. An action with phase overrides of its own
+    /// swaps them in under the same claim and falls back to this one between phases.
     /// </summary>
     [ExportGroup("Movement Override")]
     [Export] public BaseMovementStrategy3D? MovementStrategyOverride { get; private set; }
 
-    private MovementOverrideLatch _movementOverrideLatch;
+    private IMovementProcessor3D? _claimedMovement;
+    private StringName? _movementClaimKey;
     private StatContextRegistration _statContextRegistration;
 
     /// <summary>
@@ -69,18 +71,29 @@ public abstract partial class BehaviorAction : BehaviorTask
         }
     }
 
+    /// <summary>This action's one claimant key on every owned slot it takes.</summary>
+    protected StringName MovementClaimKey => this._movementClaimKey ??= OwnedSlot.KeyFor(this);
+
+    /// <summary>
+    /// Holds <paramref name="phaseStrategy"/> on the override slot for one phase of this action. Null ends
+    /// the phase: the slot returns to <see cref="MovementStrategyOverride"/>, or is released without one.
+    /// </summary>
+    protected void ClaimPhaseMovement(IMovementProcessor3D? movement, BaseMovementStrategy3D? phaseStrategy)
+        => movement?.TryClaimStrategyOverride(
+            this.MovementClaimKey, (IMovementStrategy3D?)(phaseStrategy ?? this.MovementStrategyOverride));
+
     protected override void OnEnter()
     {
         base.OnEnter();
-        this.BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var movement);
-        this._movementOverrideLatch.Apply(movement, this.MovementStrategyOverride);
+        this.BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out this._claimedMovement);
+        this.ClaimPhaseMovement(this._claimedMovement, null);
         this._quirkRegistration.Register();
         this._statContextRegistration.Apply();
     }
 
     protected override void OnExit()
     {
-        this._movementOverrideLatch.Restore();
+        this._claimedMovement?.ReleaseStrategyOverride(this.MovementClaimKey);
         this._statContextRegistration.Remove();
         this._quirkRegistration.Release();
 

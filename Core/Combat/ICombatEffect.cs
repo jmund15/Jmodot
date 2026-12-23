@@ -33,7 +33,7 @@ public interface ICombatEffect
     IEnumerable<CombatTag> Tags { get; }
     
     /// <summary>
-    /// Optional visual effect (tint, flash) to apply to the target.
+    /// One-shot; a status returns null because its runner owns the visual.
     /// </summary>
     VisualEffect? Visual { get; }
 }

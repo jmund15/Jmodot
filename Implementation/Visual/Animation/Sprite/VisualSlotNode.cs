@@ -36,8 +36,7 @@ using Shared;
 public partial class VisualSlotNode : Node3D, IVisualNodeProvider
 {
     [ExportGroup("Slot Identity")]
-    [Export, RequiredExport("Assign a SlotKey resource: the VisualComposer ignores a slot without one, so nothing equips or animates in it.")]
-    public SlotKey Key { get; set; } = null!;
+    [Export, RequiredExport("Assign a SlotKey resource: the VisualComposer ignores a slot without one, so nothing equips or animates in it.")] public SlotKey Key { get; set; } = null!;
 
     /// <summary>How this slot's animator participates in composite timing.</summary>
     [Export] public AnimationSyncMode SyncMode { get; set; } = AnimationSyncMode.Slave;
@@ -338,6 +337,8 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
                     JmoLogger.Warning(this, $"VisualSlotNode '{Key?.Id}': rig binding path '{binding.TargetNode}' not found in prefab '{item.Id}'.");
                     continue;
                 }
+                // Its owner writes its colour, so no consumer of handles may track it.
+                if (VisualNodeAggregator.IsExempt(node)) { continue; }
                 var tags = MergeTags(SlotTags, binding.Tags);
                 _handles.Add(new VisualNodeHandle(
                     Key, binding.PartId, tags, node, this, IsNodeVisible(node)));

@@ -32,8 +32,8 @@ public readonly struct Percept2D
     /// <summary>The strategy defining how this memory should fade over time. Null means the percept names no decay of its own. <see cref="Perception2DInfo"/> then holds its last confidence and never fades; the 2D perception manager substitutes no fallback.</summary>
     public readonly MemoryDecayStrategy? DecayStrategy;
 
-    /// <summary>The game time (<see cref="GameClock.NowMsec"/>) when this percept was generated.</summary>
-    public readonly ulong Timestamp;
+    /// <summary>The game time in seconds (<see cref="GameClock.NowSeconds"/>) when this percept was generated.</summary>
+    public readonly double Timestamp;
 
     public Percept2D(Node2D? target, Vector2 position, Vector2 velocity, Identity identity, float confidence,
         MemoryDecayStrategy? decayStrategy)
@@ -44,6 +44,6 @@ public readonly struct Percept2D
         Identity = identity;
         Confidence = Mathf.Clamp(confidence, 0.0f, 1.0f);
         DecayStrategy = decayStrategy;
-        Timestamp = GameClock.NowMsec;
+        Timestamp = GameClock.NowSeconds;
     }
 }
