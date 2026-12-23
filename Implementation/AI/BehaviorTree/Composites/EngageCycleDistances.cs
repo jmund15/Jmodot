@@ -60,7 +60,7 @@ public static class EngageCycleDistances
         float grow = UsableClearance(clearance) + PositionTolerance;
         if (ring.Min <= max + grow && ring.Max >= min - grow) { return null; }
 
-        return $"its Position ring is {ring.Min:0.##} to {ring.Max:0.##} m, but its reach is {min:0.##} to {max:0.##} m. " +
+        return $"its Position ring is {ring.Min:0.##} to {ring.Max:0.##} m, but its reach is {min:0.##} {(max < float.MaxValue ? $"to {max:0.##} m" : "m and beyond")}. " +
                "It gives up the attack each time it walks to the ring. Move the ring inside the reach, or give it an " +
                "attack that reaches the ring.";
     }
