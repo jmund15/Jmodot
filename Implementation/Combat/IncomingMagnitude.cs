@@ -56,7 +56,7 @@ public static class IncomingMagnitude
         }
 
         float applied = amount * incomingMagnitudeScale;
-        health.TakeDamage(applied, context.Attacker, context.Kind, context.ImpactDirection, incomingMagnitudeScale, causeTags);
+        health.TakeDamage(applied, context.Attacker, context.Kind, context.ImpactDirection, incomingMagnitudeScale, causeTags, context.Source);
         return applied;
     }
 }
