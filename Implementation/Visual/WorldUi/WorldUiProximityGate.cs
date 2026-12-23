@@ -10,7 +10,7 @@ using Jmodot.Implementation.Shared;
 /// A trigger for a <see cref="WorldUiPrompt"/>: the prompt shows while any body is inside this area's shape. Add it
 /// under the host, give it a <c>CollisionShape3D</c> and the <c>collision_mask</c> of the bodies that should open it,
 /// and point <see cref="Prompt"/> at the prompt. It owns one gate, <see cref="GateName"/>, which it closes at ready.
-/// It only detects: a new gate sits on no collision layer and is not monitorable.
+/// It only detects, so it sits on no collision layer, is not monitorable, and the Inspector offers neither field.
 /// </summary>
 [GlobalClass, Tool]
 public partial class WorldUiProximityGate : Area3D
@@ -32,7 +32,10 @@ public partial class WorldUiProximityGate : Area3D
         }
     }
 
-    /// <summary>The gate name this trigger owns on the prompt. Give two triggers on one prompt different names.</summary>
+    /// <summary>
+    /// The gate name this trigger owns on the prompt. The prompt shows while every named gate is open, so two triggers
+    /// with different names show it only when both hold a body. For either area to show it, put both shapes under one trigger.
+    /// </summary>
     [Export]
     public StringName GateName
     {
@@ -44,12 +47,9 @@ public partial class WorldUiProximityGate : Area3D
         }
     }
 
-    // Godot applies a scene's stored values BEFORE it attaches the script, so this may replace only the engine's own
-    // default. Godot stores no value equal to Area3D's default, so layer 1 and monitorable true cannot be authored on
-    // a gate.
     public WorldUiProximityGate()
     {
-        if (CollisionLayer == 1) { CollisionLayer = 0; }
+        CollisionLayer = 0;
         Monitorable = false;
     }
 
@@ -73,7 +73,8 @@ public partial class WorldUiProximityGate : Area3D
 
         warnings.AddRange(GatesSharingTheName().Select(other =>
             $"'{other.Name}' drives the same Prompt under the Gate Name '{GateName}', so a body leaving one area closes " +
-            "the prompt for a body still in the other. Give each gate its own name."));
+            "the prompt for a body still in the other. For either area to open the prompt, put both shapes under one gate; " +
+            "give the gates different names only when a body must be in both areas at once."));
 
         if (!this.GetChildren().OfType<CollisionShape3D>().Any())
         {
@@ -81,6 +82,15 @@ public partial class WorldUiProximityGate : Area3D
         }
 
         return warnings.ToArray();
+    }
+
+    public override void _ValidateProperty(Godot.Collections.Dictionary property)
+    {
+        StringName name = property["name"].AsStringName();
+        if (name == Area3D.PropertyName.CollisionLayer || name == Area3D.PropertyName.Monitorable)
+        {
+            property["usage"] = (int)PropertyUsageFlags.None;
+        }
     }
 
     /// <summary>The other gates under the prompt's host that write this gate's name on this prompt.</summary>
