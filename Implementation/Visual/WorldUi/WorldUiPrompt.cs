@@ -118,9 +118,20 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     /// when what drives it is not in the scene yet, or cannot close it before the first frame.
     /// </summary>
     [Export]
-    public GCol.Array<StringName> GatesClosedAtStart { get; set; } = new();
+    public GCol.Array<StringName> GatesClosedAtStart
+    {
+        get => _gatesClosedAtStart.Duplicate();
+        set
+        {
+            _gatesClosedAtStart = value ?? new GCol.Array<StringName>();
+            UpdateConfigurationWarnings();
+        }
+    }
 
+    private GCol.Array<StringName> _gatesClosedAtStart = new();
     private readonly Dictionary<StringName, bool> _gates = new();
+    private readonly HashSet<StringName> _undrivenGates = new();
+    private bool _undrivenGatesLogged;
     private bool _shown = true;
     private bool _motionSettled;
     private Tween? _tween;
@@ -203,12 +214,27 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     public void SetGate(StringName gate, bool open)
     {
         _gates[gate] = open;
+        _undrivenGates.Remove(gate);
         bool shown = _gates.Values.All(isOpen => isOpen);
+        if (open && !shown) { LogUndrivenGatesOnce(gate); }
         if (shown == _shown) { return; }
 
         _shown = shown;
         PlayShownChange(shown);
         ShownChanged(shown);
+    }
+
+    /// <summary>
+    /// Names the gates a prompt still waits for that nothing has opened or closed since it started. A misspelt name in
+    /// <see cref="GatesClosedAtStart"/> looks the same on screen as a driver that has not arrived yet.
+    /// </summary>
+    private void LogUndrivenGatesOnce(StringName opened)
+    {
+        if (_undrivenGatesLogged || _undrivenGates.Count == 0) { return; }
+
+        _undrivenGatesLogged = true;
+        JmoLogger.Info(this, $"[WorldUi] {Name}: gate '{opened}' opened, but the prompt stays hidden until these open too, "
+            + $"and nothing has driven them yet: {string.Join(", ", _undrivenGates)}.");
     }
 
     private void PlayShownChange(bool shown, bool canAnimate = true)
@@ -342,9 +368,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         ApplyStyleToElements();
         if (Engine.IsEditorHint()) { return; }
 
-        foreach (StringName gate in GatesClosedAtStart)
+        foreach (StringName gate in _gatesClosedAtStart)
         {
-            if (!_gates.ContainsKey(gate)) { SetGate(gate, false); }
+            if (_gates.ContainsKey(gate)) { continue; }
+            SetGate(gate, false);
+            _undrivenGates.Add(gate);
         }
 
         FollowVisibility();
@@ -702,6 +730,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
                     faults.Add($"{stackName} lists '{node.Name}', which is not a world-UI element (WorldUiLabel or WorldUiRow); it is skipped.");
                 }
             }
+        }
+
+        if (_gatesClosedAtStart.Any(gate => gate == null || gate.IsEmpty))
+        {
+            faults.Add("Gates Closed At Start has an empty entry. Nothing can open it, so the prompt never shows.");
         }
 
         foreach (Node3D node in _above.Where(n => n != null && IsInstanceValid(n) && _below.Contains(n)))
