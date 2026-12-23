@@ -70,11 +70,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>
     /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
     /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
-    /// varied name instead of composing a variant on top of a variant.
-    /// </summary>
-    /// <summary>
-    /// The plain stem the requesting state asked for, before variation — "hurt", never "hurt_1".
-    /// Kept separate from <see cref="BaseAnimName"/> so a direction change re-requests the SAME
     /// varied name instead of composing a variant on top of a variant. Null until some caller
     /// actually starts a clip: a direction update that arrives before any StartAnim (an overlay
     /// whose library carries only directional clips, facing its first SetDirection) has no stem to
