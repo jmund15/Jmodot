@@ -9,7 +9,8 @@ using Jmodot.Implementation.Shared;
 using Jmodot.Implementation.Physics.Collision;
 
 /// <summary>
-/// The <em>kinematic</em> collision host — a body driven by an <see cref="ICharacterController3D"/>
+/// A collision host whose velocity a strategy reads and writes through an <see cref="ICharacterController3D"/>,
+/// whether that controller or the physics engine moves the body
 /// (spells, ingredients, thrown objects). Specializes the body-agnostic
 /// <see cref="ICollisionResponseHost"/> by supplying both response members from the controller:
 /// - <see cref="ICollisionResponseHost.CollisionImpactVelocity"/> → the controller's pre-move velocity.
