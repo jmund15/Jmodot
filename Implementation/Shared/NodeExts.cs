@@ -607,7 +607,7 @@ public static class NodeExts
     /// <summary>
     /// Walks <paramref name="node"/> and its ancestors (upward, starting at
     /// <paramref name="node"/> itself) for the first <see cref="IIdentifiable"/>. Returns the
-    /// matching provider, or <c>null</c> when none is found.
+    /// matching provider, or <c>null</c> when none is found or <paramref name="node"/> is null or freed.
     /// </summary>
     /// <remarks>
     /// This is the promoted form of the hit path's private identity walk — an UPWARD traversal.
@@ -616,7 +616,8 @@ public static class NodeExts
     /// </remarks>
     public static IIdentifiable? TryResolveIdentifiable(this Node? node)
     {
-        var current = node;
+        // A hit outlives its attacker: the node can be gone while the caller still holds it.
+        var current = GodotObject.IsInstanceValid(node) ? node : null;
         while (current != null)
         {
             if (current is IIdentifiable identifiable) { return identifiable; }
