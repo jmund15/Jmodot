@@ -58,16 +58,12 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
 
     private void OnDurationExpired() => Stop();
 
-    public override void Stop(bool wasDispelled = false)
+    protected override void OnStop(bool wasDispelled)
     {
-        // Apply End Effect
-        if (OnEndEffect != null)
+        if (OnEndEffect != null && Target != null)
         {
             Target.ApplyEffect(OnEndEffect, Context);
         }
-        _durationTimer.Stop();
-
-        base.Stop(wasDispelled);
     }
 
     #region IDurationModifiable Implementation
