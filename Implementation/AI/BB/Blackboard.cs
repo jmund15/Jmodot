@@ -227,24 +227,18 @@ public partial class Blackboard : Node, IBlackboard
     {
         if (Subscriptions.TryGetValue(key, out var callbacks) && callbacks != null)
         {
-            callbacks.InvokeIsolated(newValue, (sub, ex) =>
-            {
-                var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
-                JmoLogger.Warning(this, $"Subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
-            });
+            callbacks.InvokeIsolated(newValue, ReportFault("Subscriber", key));
         }
 
-        var anyKey = AnyKeyChanged;
-        if (anyKey == null)
-        {
-            return;
-        }
-        anyKey.InvokeIsolated(key, newValue, (sub, ex) =>
-        {
-            var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
-            JmoLogger.Warning(this, $"AnyKeyChanged subscriber {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
-        });
+        AnyKeyChanged?.InvokeIsolated(key, newValue, ReportFault("AnyKeyChanged subscriber", key));
     }
+
+    // Built by its own method so a write nobody listens to allocates no closure.
+    private Action<Delegate, Exception> ReportFault(string label, StringName key) => (sub, ex) =>
+    {
+        var subscriberType = sub.Target?.GetType().FullName ?? "<static>";
+        JmoLogger.Warning(this, $"{label} {subscriberType} for key '{key}' threw {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+    };
 
     /// <summary>
     /// Converts a Variant to a value type using Godot's typed accessors.
