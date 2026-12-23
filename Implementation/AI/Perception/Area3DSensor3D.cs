@@ -37,6 +37,11 @@ using Strategies;
 [GlobalClass]
 public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 {
+    /// <summary>A body already seen stays seen until it is this share past the reach
+    /// <see cref="PerceptionDefaults.SightReach3D"/> allows, so a light flickering at the edge does not flicker
+    /// the target.</summary>
+    public const float SightHoldMargin = 0.15f;
+
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
 
     [ExportGroup("Filtering")]
@@ -390,7 +395,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         float fraction = reach(new SightCheck3D(this, body, _statProvider, range));
         // At full sight the sphere overlap alone decides, so a body whose collider reaches in is still seen.
         if (!(fraction < 1f)) { return true; }
-        float limit = range * Mathf.Max(fraction, 0f);
+        float hold = _visibleBodies.Contains(body) ? 1f + SightHoldMargin : 1f;
+        float limit = range * Mathf.Max(fraction, 0f) * hold;
         var offset = body.GlobalPosition - GlobalPosition;
         offset.Y = 0f;
         return offset.LengthSquared() <= limit * limit;
