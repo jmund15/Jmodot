@@ -11,12 +11,10 @@ using Jmodot.Implementation.Shared;
 /// <remarks>
 /// <para>
 /// "Atomic" here means: <c>WriteAtomic</c> never leaves the target file in a partially-written state.
-/// On POSIX this is true atomicity via <c>rename(2)</c>. On Windows the recipe degrades to
-/// (write tmp, delete destination, rename tmp → destination) because
-/// <c>DirAccess.RenameAbsolute</c> wraps <c>MoveFileEx</c> without <c>MOVEFILE_REPLACE_EXISTING</c>
-/// — a crash between the delete and rename leaves the previous file deleted and the new content
-/// at <c>&lt;path&gt;.tmp</c>. <see cref="ReadIfExists{T}"/> recovers that interrupted state
-/// on the next load. A write that keeps a backup renames the previous file to
+/// On every system the recipe is (write tmp, delete destination, rename tmp → destination), because on Windows
+/// <c>DirAccess.RenameAbsolute</c> cannot replace a file. A crash between the delete and the rename leaves the
+/// previous file deleted and the new content at <c>&lt;path&gt;.tmp</c>. The next <see cref="ReadIfExists{T}"/> or
+/// <see cref="WriteAtomic{T}"/> recovers that interrupted state. A write that keeps a backup renames the previous file to
 /// <see cref="AtomicFileHelper.MakeBackupPath"/> in place of the delete.
 /// </para>
 /// <para>
@@ -43,6 +41,14 @@ public static class AtomicResourceFile
     /// </summary>
     public static Error WriteAtomic<T>(T resource, string userPath, bool keepBackup = false) where T : Resource
     {
+        // The temp copy of an interrupted write can be the only good copy, so it takes its place before this write uses its name.
+        var recoveryErr = AtomicFileHelper.RecoverTemp(userPath) ?? Error.Ok;
+        if (recoveryErr != Error.Ok)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:AtomicIO] WriteAtomic: could not finish the interrupted write of '{userPath}': {recoveryErr}; nothing written");
+            return recoveryErr;
+        }
+
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
         // On a full disk Godot can report a file as saved and leave it empty or cut short, so the copy is read back.

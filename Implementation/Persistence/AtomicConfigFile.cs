@@ -14,7 +14,7 @@ using Jmodot.Implementation.Shared;
 /// <see cref="LoadOrCreate"/> an unreadable file is set aside under <c>.corrupt</c>
 /// (<see cref="AtomicFileHelper.SetAside"/>), and a fresh empty <see cref="ConfigFile"/> is returned. When it cannot
 /// be set aside it stays in place, and the caller must not save over it.
-/// <see cref="LoadOrCreate"/> first finishes a write that was interrupted after the delete.
+/// <see cref="LoadOrCreate"/> and <see cref="SaveAtomic"/> first finish a write that was interrupted after the delete.
 /// </remarks>
 public static class AtomicConfigFile
 {
@@ -64,6 +64,14 @@ public static class AtomicConfigFile
 
     public static Error SaveAtomic(ConfigFile cfg, string userPath)
     {
+        // The temp copy of an interrupted write can be the only good copy, so it takes its place before this write uses its name.
+        var recoveryErr = AtomicFileHelper.RecoverTemp(userPath) ?? Error.Ok;
+        if (recoveryErr != Error.Ok)
+        {
+            JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] SaveAtomic: could not finish the interrupted write of '{userPath}': {recoveryErr}; nothing written");
+            return recoveryErr;
+        }
+
         var tmpPath = AtomicFileHelper.MakeTempPath(userPath);
 
         var text = cfg.EncodeToText();
