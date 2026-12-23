@@ -11,7 +11,8 @@ using Jmodot.Implementation.Shared;
 /// </summary>
 /// <remarks>
 /// Results are cached per texture instance for the life of the process. Decompressing a VRAM-compressed
-/// texture costs tens of milliseconds, which is why the answer is never recomputed.
+/// texture costs tens of milliseconds, which is why the answer is never recomputed. The editor caches nothing, because
+/// an artist can repaint a texture while it is open.
 /// </remarks>
 public static class DrawnPixelRect
 {
@@ -44,10 +45,12 @@ public static class DrawnPixelRect
         if (texture == null || !GodotObject.IsInstanceValid(texture)) { return true; }
 
         ulong id = texture.GetInstanceId();
-        if (!Entries.TryGetValue(id, out TextureEntry? entry))
+        TextureEntry? entry = null;
+        bool caches = !Engine.IsEditorHint();
+        if (!caches || !Entries.TryGetValue(id, out entry))
         {
             entry = new TextureEntry { Image = ReadImage(texture) };
-            Entries[id] = entry;
+            if (caches) { Entries[id] = entry; }
         }
 
         if (entry.Image == null) { return true; }
