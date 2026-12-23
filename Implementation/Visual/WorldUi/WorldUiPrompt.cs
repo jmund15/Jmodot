@@ -60,7 +60,6 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
     private GCol.Array<Node3D> _above = new();
     private GCol.Array<Node3D> _below = new();
     private readonly List<IWorldUiElement> _subscribed = new();
-    private EntitySizeController? _hostSize;
 
     private VisualBounds3D _bounds = VisualBounds3D.Unmeasured;
     private bool _measurePending = true;
@@ -327,7 +326,6 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         if (Engine.IsEditorHint()) { return; }
 
         Unsubscribe();
-        UnfollowHostSize();
     }
 
     public override void _Ready()
@@ -526,22 +524,11 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
 
     private void FollowHostSize()
     {
-        UnfollowHostSize();
-        if (ResolveHost() is { } host && host.TryGetFirstChildOfType<EntitySizeController>(out EntitySizeController? size) && size != null)
-        {
-            _hostSize = size;
-            _hostSize.AppliedScaleChanged += OnHostScaleChanged;
-        }
-    }
-
-    private void UnfollowHostSize()
-    {
-        if (_hostSize != null && IsInstanceValid(_hostSize))
-        {
-            _hostSize.AppliedScaleChanged -= OnHostScaleChanged;
-        }
-
-        _hostSize = null;
+        EntitySizeController? size = null;
+        ResolveHost()?.TryGetFirstChildOfType(out size);
+        this.RebindWhileInTree<EntitySizeController, Action<float>>(size, OnHostScaleChanged,
+            static (source, handler) => source.AppliedScaleChanged += handler,
+            static (source, handler) => source.AppliedScaleChanged -= handler);
     }
 
     private void OnHostScaleChanged(float _) => _measurePending = true;
