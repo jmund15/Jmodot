@@ -7,8 +7,10 @@ using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Combat.Status;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.Health;
 using Jmodot.Core.Identification;
 using Jmodot.Implementation.Combat.Status;
+using Jmodot.Implementation.Health;
 using GCol = Godot.Collections;
 
 namespace Jmodot.Implementation.Combat;
@@ -91,7 +93,17 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         return true;
     }
 
-    public void OnPostInitialize() { }
+    private HealthComponent? _health;
+
+    public void OnPostInitialize()
+    {
+        // A pooled body clears its health subscribers on reset, so this runs again on the next life.
+        if (!_blackboard.TryGet<HealthComponent>(BBDataSig.HealthComponent, out _health) || _health == null) { return; }
+        _health.OnDied -= OnBodyDied;
+        _health.OnDied += OnBodyDied;
+    }
+
+    private void OnBodyDied(HealthChangeEventArgs _) => ClearAll();
 
     /// <summary>
     /// Production driver for spread cadence. Replaces the previous component-level Timer:
@@ -125,7 +137,8 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     /// </returns>
     public bool AddStatus(StatusRunner runner, ICombatant combatant, HitContext context)
     {
-        if (!IsInitialized)
+        // A dead or broken body holds no status, whatever is left of it in the scene.
+        if (!IsInitialized || (IsInstanceValid(_health) && _health!.IsDead))
         {
             return false;
         }
@@ -262,7 +275,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             runner.Stop(wasDispelled: true);
         }
 
-        JmoLogger.Info(this, $"[Status] Cleared {runners.Count} effects.");
+        if (runners.Count > 0) { JmoLogger.Info(this, $"[Status] Cleared {runners.Count} effects."); }
     }
     #endregion
 
@@ -322,7 +335,8 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
                 float remaining = timed?.RemainingDuration ?? 0f;
                 refreshable.RefreshDuration(incomingRunner);
                 // The runner has taken the incoming duration; Extend and Max fold the old time back in.
-                if (timed != null && tag.StackPolicy?.DurationBehavior is DurationStackBehavior.Extend or DurationStackBehavior.Max)
+                // An endless status has no remaining time to fold in.
+                if (timed != null && remaining > 0f && tag.StackPolicy?.DurationBehavior is DurationStackBehavior.Extend or DurationStackBehavior.Max)
                 {
                     timed.SetDuration(tag.StackPolicy.CalculateDuration(remaining, timed.RemainingDuration));
                 }

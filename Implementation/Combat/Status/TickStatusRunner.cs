@@ -125,13 +125,16 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 
     #region IDurationModifiable Implementation
 
+    // False for an endless status, whose duration timer never runs.
+    private bool IsTimed => _durationTimer != null && !_durationTimer.IsStopped();
+
     /// <inheritdoc />
     public float RemainingDuration => (float)(_durationTimer?.TimeLeft ?? 0.0);
 
     /// <inheritdoc />
     public void ReduceDuration(float amount)
     {
-        if (_durationTimer == null || _durationTimer.IsStopped())
+        if (!IsTimed)
         {
             return;
         }
@@ -143,7 +146,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     /// <inheritdoc />
     public void ExtendDuration(float amount)
     {
-        if (_durationTimer == null)
+        if (!IsTimed)
         {
             return;
         }
@@ -194,9 +197,8 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     {
         if (TryGetSourceDuration(source, out var duration))
         {
-            // Zero or less means infinite here, and SetDuration would read it as "end now".
-            if (duration > 0f) { SetDuration(duration); }
-            else { _durationTimer?.Stop(); }
+            // An endless dose never replaces a timed one, and a timed dose never shortens an endless one.
+            if (duration > 0f && IsTimed) { SetDuration(duration); }
         }
         else
         {

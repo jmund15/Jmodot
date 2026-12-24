@@ -59,7 +59,8 @@ public partial class DurationRevertibleStatusRunner : StatusRunner, IDurationRef
     /// <summary>Restarts the timer with the incoming duration; the applied effect is left in place.</summary>
     public void RefreshDuration(StatusRunner source)
     {
-        if (source is not DurationRevertibleStatusRunner { Duration: > 0f } incoming) { return; }
+        // A stopped timer is an endless status, which a timed dose never shortens.
+        if (source is not DurationRevertibleStatusRunner { Duration: > 0f } incoming || _durationTimer.IsStopped()) { return; }
 
         _durationTimer.WaitTime = incoming.Duration;
         _durationTimer.Start();
