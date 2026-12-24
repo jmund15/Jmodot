@@ -664,8 +664,9 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
     /// <summary>
     /// Returns each ICombatant in <paramref name="radius"/> world-units around the host target's
-    /// position once: a body that is or contains one at any depth, or a hurtbox that can currently be
-    /// hit (for entities with no body). Other areas (sensors, hitboxes, zones) reach nothing.
+    /// position once: a body that is or contains one at any depth, or a hurtbox (for entities with no
+    /// body). An entity whose hurtbox cannot currently be hit is skipped, and other areas (sensors, hitboxes, zones)
+    /// reach nothing.
     /// Virtual so tests can override with deterministic candidate sets without driving real physics queries.
     /// </summary>
     protected virtual IEnumerable<ICombatant> QueryNearbyTargets(ICombatant host, float radius, uint collisionMask = uint.MaxValue)
@@ -704,6 +705,10 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
                 // the body's own combatant wins over one belonging to something attached to it.
                 combatant = collider as ICombatant;
                 if (combatant == null) { collider.TryGetFirstChildOfInterface(out combatant); }
+                // The body cannot say whether the entity can be hit right now (a dodge roll, a knockdown); its hurtbox can.
+                if (combatant?.Blackboard is { } bb
+                    && bb.TryGet<HurtboxComponent3D>(BBDataSig.HurtboxComponent, out var ownHurtbox)
+                    && ownHurtbox?.CanReceiveHit() == false) { combatant = null; }
             }
 
             // An entity is hit once per shape, by its body and by its hurtbox.
