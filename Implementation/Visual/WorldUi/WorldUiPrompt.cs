@@ -332,7 +332,12 @@ public partial class WorldUiPrompt : Node3D, IHostFadeParticipant
         set
         {
             _outside = value;
-            if (IsInsideTree()) { FollowInnerPrompt(); }
+            if (IsInsideTree())
+            {
+                FollowInnerPrompt();
+                // What this takes beside the art changed, so the prompts outside it move too.
+                AnnounceRoomChange();
+            }
             UpdateConfigurationWarnings();
         }
     }
