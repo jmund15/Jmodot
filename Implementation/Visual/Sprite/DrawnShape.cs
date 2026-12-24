@@ -22,6 +22,12 @@ public sealed class DrawnShape
 
     private DrawnShape() { }
 
+#if TOOLS
+    internal static int SheetsFetched { get; private set; }
+
+    internal static void ForgetForTest() => Known.Clear();
+#endif
+
     /// <summary>Size of one frame, in pixels.</summary>
     public Vector2 FrameSize { get; private init; }
 
@@ -36,27 +42,31 @@ public sealed class DrawnShape
 
     /// <summary>The shape <paramref name="sprite"/> draws now, or null when it has no texture whose pixels can be read.</summary>
     public static DrawnShape? Of(SpriteBase3D sprite)
-        => Of(sprite, sprite is AnimatedSprite3D animated ? animated.Animation : null);
+        => Of(sprite, sprite is AnimatedSprite3D animated ? animated.Animation : null, new());
 
-    /// <summary>Every shape <paramref name="sprite"/> can draw: one for a sheet, one for each of its clips.</summary>
+    /// <summary>
+    /// Every shape <paramref name="sprite"/> can draw: one for a sheet, one for each of its clips. Reading pixels stalls
+    /// the frame, so ask for this before the shapes are needed; a sheet its clips share is fetched once.
+    /// </summary>
     public static IEnumerable<DrawnShape> AllOf(SpriteBase3D sprite)
     {
         var clips = sprite is AnimatedSprite3D { SpriteFrames: { } frames }
             ? Array.ConvertAll(frames.GetAnimationNames(), static name => (StringName?)name)
             : new StringName?[] { null };
+        var sheets = new Dictionary<ulong, Sheet?>();
         foreach (var clip in clips)
         {
-            if (Of(sprite, clip) is { } shape) { yield return shape; }
+            if (Of(sprite, clip, sheets) is { } shape) { yield return shape; }
         }
     }
 
-    private static DrawnShape? Of(SpriteBase3D sprite, StringName? clip)
+    private static DrawnShape? Of(SpriteBase3D sprite, StringName? clip, Dictionary<ulong, Sheet?> sheets)
     {
         var key = KeyOf(sprite, clip);
         if (key.Art == 0) { return null; }
         if (Known.TryGetValue(key, out var known)) { return known; }
 
-        var shape = Read(FramesOf(sprite, clip));
+        var shape = Read(FramesOf(sprite, clip), sheets);
         Known[key] = shape;
         return shape;
     }
@@ -144,13 +154,12 @@ public sealed class DrawnShape
             ? (atlas, new Rect2I((Vector2I)cut.Region.Position, (Vector2I)cut.Region.Size))
             : (texture, new Rect2I(Vector2I.Zero, (Vector2I)texture.GetSize()));
 
-    private static DrawnShape? Read(List<Frame> frames)
+    private static DrawnShape? Read(List<Frame> frames, Dictionary<ulong, Sheet?> sheets)
     {
         var size = Vector2I.Zero;
         foreach (var frame in frames) { size = size.Max(frame.Pixels.Size); }
         if (size.X <= 0 || size.Y <= 0) { return null; }
 
-        var sheets = new Dictionary<ulong, Sheet?>();
         var timesDrawn = new int[size.X * size.Y];
         var drawnFrames = 0;
         long drawnPixels = 0;
@@ -227,6 +236,9 @@ public sealed class DrawnShape
     // An imported texture hands back a compressed, mipmapped image.
     private static Sheet? ReadSheet(Texture2D texture)
     {
+#if TOOLS
+        SheetsFetched++;
+#endif
         var image = texture.GetImage();
         if (image == null || image.IsEmpty()) { return null; }
         if (image.IsCompressed() && image.Decompress() != Error.Ok) { return null; }

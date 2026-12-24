@@ -41,6 +41,21 @@ public sealed class DrawnBody
     }
 
     /// <summary>
+    /// Reads every picture the sprites of <paramref name="scene"/> can draw, so that no copy of it pays for the read
+    /// later. For a kind that will first be built in the middle of a fight; it builds and frees one copy.
+    /// </summary>
+    public static void ReadAhead(PackedScene scene)
+    {
+        var copy = scene.Instantiate();
+        foreach (var sprite in copy.GetChildrenOfType<SpriteBase3D>(includeSubChildren: true))
+        {
+            foreach (var _ in DrawnShape.AllOf(sprite)) { }
+        }
+
+        copy.Free();
+    }
+
+    /// <summary>
     /// Square metres the body usually takes: the middle size of all the pictures and clips it can show, each at the
     /// scale its sprite had when this body was first read, grown or shrunk as the nodes above it are. No pose changes it.
     /// 0 when the entity has no readable art.

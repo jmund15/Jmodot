@@ -689,6 +689,10 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         // Every creature carries a host and few are ever ridden, so an empty one costs no tick.
         this.SetPhysicsProcess(this._records.Count > 0);
 
+        // A rule may have to read the body's art, which stalls a frame. Asked here, it is paid as the host is built
+        // and not by the first rider to leap at it.
+        _ = this.Capacity;
+
         // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind.
         this.SubscribeHostDeath();
 
