@@ -7,10 +7,9 @@ using Godot;
 using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 
-/// <summary>An accepted corridor: its boxes and its length in cells. Between facing doors the length counts the gap, so
-/// only touching doors are zero there; every other shape is measured junction to junction, and is zero when two
-/// perpendicular doors open onto one square; a junction being the square of the
-/// corridor's width where it starts, turns or ends.</summary>
+/// <summary>An accepted corridor: its boxes and its length in cells. The length is the gap plus any sideways shift between
+/// facing doors, junction to junction for any other shape, a junction being the square of the corridor's width where it
+/// starts, turns or ends. It is zero for touching doors and for two perpendicular doors that open onto one square.</summary>
 internal readonly record struct ConnectorPath(IReadOnlyList<(Vector3I Origin, Vector3I Size)> Boxes, int LengthCells);
 
 /// <summary>How two door faces face each other; decides which corridor families the solver offers between them.</summary>
