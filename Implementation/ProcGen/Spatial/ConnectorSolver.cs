@@ -391,15 +391,18 @@ internal static class ConnectorSolver
         int end = AxisValue(to.AnchorCells, axis);
         int direction = Sign(from.Face);
 
-        // How far the far door's square lies ahead of the near one's; under one, the gap holds no turn between them.
+        // How far the far door's square lies ahead of the near one's; at zero both doors open onto one crossing lane,
+        // and under zero the gap is narrower than a lane.
         int run = (end - start) * direction;
-        if (run < 1)
+        if (run < 0)
         {
             yield break;
         }
 
-        for (int offset = 1; offset <= run; offset++)
+        // The turn at the near door comes last, so it only serves a pair no other turn joins.
+        for (int step = 1; step <= run + 1; step++)
         {
+            int offset = step % (run + 1);
             int turn = start + direction * offset;
             Vector3I firstCorner = SetAxis(from.AnchorCells, axis, turn);
             Vector3I[] points =
