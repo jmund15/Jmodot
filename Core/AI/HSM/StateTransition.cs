@@ -31,8 +31,9 @@ public partial class StateTransition : Resource
     public NodePath TargetStatePath { get; private set; }
 
     /// <summary>
-    /// A list of conditions that must all return true for this transition to be valid.
-    /// If this list is empty, the transition is considered always valid (if checked).
+    /// What must be true for this move to happen; Operator says whether that is all of them or any one.
+    /// With no conditions the move never happens by itself: the state's own code must trigger it.
+    /// A slot left empty counts as false.
     /// </summary>
     [Export]
     public Array<TransitionCondition> Conditions { get; private set; } = new();
@@ -58,8 +59,7 @@ public partial class StateTransition : Resource
     [Export] public ConditionOperator Operator { get; private set; } = ConditionOperator.And;
 
     /// <summary>
-    /// Evaluates all conditions using the configured operator.
-    /// Returns true if conditions are empty (vacuous truth).
+    /// Evaluates all conditions using the configured operator. An empty list is true; an empty slot is false.
     /// </summary>
     /// <param name="agent">The agent node being evaluated.</param>
     /// <param name="bb">The blackboard containing state data.</param>
@@ -67,7 +67,9 @@ public partial class StateTransition : Resource
     public bool AreConditionsMet(Node agent, IBlackboard bb)
         => AreConditionsMet(agent, bb, Jmodot.Core.Combat.CombatLogMark.Origin);
 
-    /// <summary>Evaluates valid conditions once each, passing the emitting state's entry mark.</summary>
+    /// <summary>
+    /// Evaluates each condition at most once, passing the emitting state's entry mark. An empty slot is false.
+    /// </summary>
     public bool AreConditionsMet(Node agent, IBlackboard bb, in Jmodot.Core.Combat.CombatLogMark entry)
         => EvaluateConditions(agent, bb, in entry, null);
 
@@ -90,9 +92,9 @@ public partial class StateTransition : Resource
         for (int i = 0; i < Conditions.Count; i++)
         {
             var condition = Conditions[i];
-            if (!condition.IsValid() || ReferenceEquals(condition, skip)) { continue; }
+            if (skip != null && ReferenceEquals(condition, skip)) { continue; }
             any = true;
-            bool passed = condition.Check(agent, bb, entry);
+            bool passed = condition.IsValid() && condition.Check(agent, bb, entry);
             if (Operator == ConditionOperator.And && !passed) { return false; }
             if (Operator == ConditionOperator.Or && passed) { return true; }
         }

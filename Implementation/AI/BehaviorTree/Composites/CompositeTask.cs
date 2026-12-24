@@ -45,7 +45,7 @@ public abstract partial class CompositeTask : BehaviorTask
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (!_childTasks.Any())
+        if (AuthoredChildren().Count == 0)
         {
             warnings.Add("Composite Task must have at least one child BehaviorTask.");
         }

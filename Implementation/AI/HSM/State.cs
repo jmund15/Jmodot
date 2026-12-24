@@ -141,7 +141,13 @@ public partial class State : Node, IState
             UniqueTransitions.Add(transition);
         }
 
-        foreach (var t in Transitions) {
+        if (UniqueTransitions.Count < Transitions.Count)
+        {
+            JmoLogger.Error(this, $"State '{Name}' has an empty Transitions slot; that move can never happen.");
+        }
+
+        foreach (var t in UniqueTransitions)
+        {
             var target = GetNodeOrNull<State>(t.TargetStatePath);
             if (target != null)
             {
@@ -362,17 +368,11 @@ public partial class State : Node, IState
             // a concrete condition type: a type test here would silently skip every sibling
             // condition that later needs validation. Placed ahead of the path checks because those
             // `continue` out, and a transition with a bad path still has authorable conditions.
-            foreach (var condition in transition.Conditions)
-            {
-                if (condition is IResourceConfigurationWarnings validated)
-                {
-                    // Prefixed with the transition's identity: a state can hold several transitions
-                    // and several conditions each, so an unattributed "'BB Signature' cannot be
-                    // empty." does not tell the author which resource to open.
-                    warnings.AddRange(validated.GetResourceConfigurationWarnings()
-                        .Select(w => $"Transition '{transition.ResourceName}' (index {i}): {w}"));
-                }
-            }
+            // Prefixed with the transition's identity: a state can hold several transitions and several
+            // conditions each, so an unattributed "'BB Signature' cannot be empty." does not tell the
+            // author which resource to open.
+            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Conditions", transition.Conditions)
+                .Select(w => $"Transition '{transition.ResourceName}' (index {i}): {w}"));
 
             var path = transition.TargetStatePath;
             if (path == null || path.IsEmpty)

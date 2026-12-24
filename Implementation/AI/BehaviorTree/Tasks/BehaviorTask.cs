@@ -56,6 +56,9 @@ using Shared;
         /// </summary>
         private readonly List<BTCondition> _activeConditions = new();
 
+        /// <summary>A Conditions slot left empty: the check its author meant is unknown, so the step never starts.</summary>
+        private bool _hasEmptyConditionSlot;
+
         /// <summary>The initialized runtime condition instances, for a task that reads a condition between ticks.</summary>
         protected IReadOnlyList<BTCondition> RuntimeConditions => _activeConditions;
 
@@ -77,6 +80,12 @@ using Shared;
                 var instance = (BTCondition)config.Duplicate(true);
                 instance.Init(this, agent, bb);
                 _activeConditions.Add(instance);
+            }
+
+            _hasEmptyConditionSlot = _activeConditions.Count < Conditions.Count;
+            if (_hasEmptyConditionSlot)
+            {
+                JmoLogger.Error(this, $"Step '{Name}' has an empty Conditions slot, so it never starts.");
             }
         }
 
@@ -103,7 +112,7 @@ using Shared;
             _exitCalled = false;
             Status = TaskStatus.Fresh;
 
-            if (!CheckAllConditions(out _))
+            if (!ConditionsMet())
             {
                 Status = TaskStatus.Failure;
                 return;
@@ -243,7 +252,8 @@ using Shared;
         }
 
         /// <summary>
-        /// Returns true when all runtime conditions pass <see cref="BTCondition.Check"/>.
+        /// Returns true when all runtime conditions pass <see cref="BTCondition.Check"/> and no authored
+        /// Conditions slot is empty.
         /// Side-effect-free: does NOT invoke <see cref="BTCondition.OnParentTaskEnter"/> or
         /// alter task status. A task with no conditions returns true unconditionally.
         /// <para>
@@ -251,7 +261,7 @@ using Shared;
         /// sibling is eligible for preemption without triggering its lifecycle.
         /// </para>
         /// </summary>
-        public bool ConditionsMet() => CheckAllConditions(out _);
+        public bool ConditionsMet() => !_hasEmptyConditionSlot && CheckAllConditions(out _);
 
         public override string[] _GetConfigurationWarnings()
         {
@@ -263,6 +273,7 @@ using Shared;
                     warnings.Add($"Child '{child.Name}' is not a BehaviorTask. All children must derive from BehaviorTask.");
                 }
             }
+            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Conditions", Conditions));
             warnings.AddRange(ConfigWarnings.RequiredExports(this));
             return warnings.ToArray();
         }
