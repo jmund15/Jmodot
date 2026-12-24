@@ -101,7 +101,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     /// <summary>Vertical offset applied to both ray endpoints — sight runs eye-to-eye, not
     /// feet-to-feet (a ground-level ray would clip floor geometry).</summary>
-    [Export] private float _sightHeightOffset = 1.0f;
+    [Export] private float _sightHeightOffset = PerceptionDefaults.SightHeight3D;
 
     /// <summary>Projects a resolved value onto the sensor's SphereShape3D radius, so the physical
     /// detection gate and any stat-reading selection gate are two readings of one authored number.

@@ -7,6 +7,7 @@ using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Combat.Status;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.AI.Perception;
 using Jmodot.Core.Health;
 using Jmodot.Core.Identification;
 using Jmodot.Implementation.Combat.Status;
@@ -679,8 +680,31 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         int newGen = runner.SpreadGeneration + 1;
         for (int pickIdx = 0; pickIdx < picks.Count; pickIdx++)
         {
+            // Checked for the picks alone, one ray per jump that would happen: a blocked pick is a lost jump.
+            if (!HasClearSightline(runner.Target, picks[pickIdx])) { continue; }
             SpawnSpreadRunner(runner, picks[pickIdx], newGen, pickIdx);
         }
+    }
+
+    /// <summary>
+    /// A status jumps only along a clear line, by the rule line-of-sight sensors use: the project's sight
+    /// occluders block it, eye to eye. Neither end's own body counts, so a wall can catch. Always clear when
+    /// the project wires no occlusion mask.
+    /// </summary>
+    private static bool HasClearSightline(ICombatant from, ICombatant to)
+    {
+        if (PerceptionDefaults.SightOcclusionMask3D is not { } mask) { return true; }
+        if (from.OwnerNode is not Node3D source || to.OwnerNode is not Node3D target) { return true; }
+        if (!source.IsInsideTree() || source.GetWorld3D()?.DirectSpaceState is not { } space) { return true; }
+
+        var offset = Vector3.Up * PerceptionDefaults.SightHeight3D;
+        var exclude = new GCol.Array<Rid>();
+        if (source is CollisionObject3D sourceBody) { exclude.Add(sourceBody.GetRid()); }
+        if (target is CollisionObject3D targetBody) { exclude.Add(targetBody.GetRid()); }
+        var query = PhysicsRayQueryParameters3D.Create(
+            source.GlobalPosition + offset, target.GlobalPosition + offset, mask, exclude);
+        using var hit = space.IntersectRay(query);
+        return hit.Count == 0;
     }
 
     /// <summary>

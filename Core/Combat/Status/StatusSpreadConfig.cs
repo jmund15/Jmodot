@@ -44,7 +44,8 @@ public partial class StatusSpreadConfig : Resource
     public float EvaluationInterval { get; private set; } = 1.0f;
 
     /// <summary>
-    /// World-units radius the component queries for candidates around the host's target.
+    /// World-units radius the component queries for candidates around the host's target. A jump also needs a
+    /// clear line: walls that block sight block the status, though a wall can itself catch it.
     /// </summary>
     [ExportGroup("Range & Targets")]
     [Export(PropertyHint.Range, "0.5,50,0.1,suffix:m")]
