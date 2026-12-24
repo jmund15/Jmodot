@@ -18,7 +18,7 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
         VisualEffect? visualEffect = null)
     {
         Duration = duration;
-        RevertibleEffect = revertibleEffect;
+        RevertibleEffect = revertibleEffect.CreateApplication();
         PersistentVisuals = persistentVisuals;
         Tags = tags;
         StatusVisualEffect = visualEffect;

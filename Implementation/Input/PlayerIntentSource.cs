@@ -56,9 +56,11 @@ public partial class PlayerIntentSource : IntentSourceNode
             JmoLogger.Error(this, "Attempted to apply a null InputMappingProfile.");
             return;
         }
+        bool changed = !ReferenceEquals(_currentProfile, profile);
         _currentProfile = profile;
         _actionBindings = profile.ActionBindings;
         _vectorBindings = profile.VectorBindings;
+        if (changed) { RaiseProfileChanged(profile); }
     }
 
     public override void _Ready()
