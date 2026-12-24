@@ -86,8 +86,7 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
     /// <inheritdoc />
     public void ExtendDuration(float amount)
     {
-        // A stopped timer is an endless status, which extending would cut down to a timed one.
-        if (_durationTimer == null || _durationTimer.IsStopped())
+        if (_durationTimer == null)
         {
             return;
         }
@@ -129,7 +128,7 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
     /// </remarks>
     public bool RefreshDuration(StatusRunner source)
     {
-        if (source is DurationStatusRunner { Duration: > 0f } durationSource && _durationTimer?.IsStopped() == false)
+        if (source is DurationStatusRunner { Duration: > 0f } durationSource)
         {
             SetDuration(durationSource.Duration);
             return true;
