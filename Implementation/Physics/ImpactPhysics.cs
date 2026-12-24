@@ -33,8 +33,9 @@ public static class ImpactPhysics
     }
 
     /// <summary>
-    /// How fast something else bears <paramref name="body"/> along right now: a hold that has taken it, else the current
-    /// it moves in. What a surface stops is no motion, so a body pinned on a wall is borne at nothing.
+    /// How fast something else bears <paramref name="body"/> along right now: every current that moves it and, once a hold
+    /// has overpowered it, its own speed that way too, which the hold gave it. What a surface stops is no motion, so a body
+    /// pinned on a wall is borne at nothing. A body the engine moves tells nobody what bears it, and counts as borne at nothing.
     /// </summary>
     public static Vector3 BorneVelocity(Node body)
     {
@@ -50,7 +51,8 @@ public static class ImpactPhysics
         float speed = borne.Length();
         if (!(speed > 0f)) { return current; }
         var way = borne / speed;
-        return way * Mathf.Clamp((controller.Velocity + current).Dot(way), 0f, speed);
+        float given = Mathf.Min(controller.Velocity.Dot(way), speed - current.Dot(way));
+        return current + (way * Mathf.Max(0f, given));
     }
 
     /// <summary>

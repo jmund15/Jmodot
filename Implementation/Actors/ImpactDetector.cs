@@ -197,7 +197,9 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
             var shared = givesWay ? ImpactPhysics.BorneVelocity(collider) : Vector3.Zero;
             var velocity = _controller.PreMoveVelocity - shared;
             var speedAlongNormal = ImpactInfo.ComputeSpeedAlongNormal(velocity, normal);
-            var carriedAlongNormal = MathF.Min(ImpactInfo.ComputeSpeedAlongNormal(carry - shared, normal), speedAlongNormal);
+            // Its own carry only: a body that runs by itself into one that is borne was carried by nobody.
+            var carriedAlongNormal = carry == Vector3.Zero ? 0f
+                : MathF.Min(ImpactInfo.ComputeSpeedAlongNormal(carry - shared, normal), speedAlongNormal);
             var approachSpeed = velocity.Length();
             if (approachSpeed + (givesWay ? 0f : carriedAlongNormal) < MinImpactSpeed) { continue; }
 
