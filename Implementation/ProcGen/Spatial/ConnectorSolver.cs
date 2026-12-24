@@ -261,7 +261,7 @@ internal static class ConnectorSolver
             ? new Vector3I(from.AnchorCells.X, from.AnchorCells.Y, to.AnchorCells.Z)
             : new Vector3I(to.AnchorCells.X, from.AnchorCells.Y, from.AnchorCells.Z);
         Vector3I[] points = { from.AnchorCells, corner, to.AnchorCells };
-        List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width);
+        List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width, endsRunAlongDoors: true);
         return boxes.Count == 0 ? null : new Path(boxes, PolylineLength(points), 0);
     }
 
@@ -435,9 +435,14 @@ internal static class ConnectorSolver
     /// <summary>
     ///     Turns an axis-aligned polyline of junction points into one box per non-degenerate leg. Each
     ///     leg's axis is the coordinate the two points differ on, and legs whose endpoints coincide are
-    ///     dropped so the surviving neighbours are the ones treated as adjacent.
+    ///     dropped so the surviving neighbours are the ones treated as adjacent. A door spans
+    ///     <paramref name="width" /> cells from its anchor along its face, so a polyline whose first and last legs run
+    ///     along the doors passes <paramref name="endsRunAlongDoors" />: each then closes on its door like a junction.
     /// </summary>
-    private static List<(Vector3I Origin, Vector3I Size)> BuildBoxes(IReadOnlyList<Vector3I> points, int width)
+    private static List<(Vector3I Origin, Vector3I Size)> BuildBoxes(
+        IReadOnlyList<Vector3I> points,
+        int width,
+        bool endsRunAlongDoors = false)
     {
         var legs = new List<(Vector3I Start, Vector3I End, int Axis)>(points.Count);
         for (int i = 1; i < points.Count; i++)
@@ -455,7 +460,9 @@ internal static class ConnectorSolver
         var boxes = new List<(Vector3I Origin, Vector3I Size)>(legs.Count);
         for (int i = 0; i < legs.Count; i++)
         {
-            boxes.Add(Segment(legs[i].Start, legs[i].End, legs[i].Axis, width, i > 0, i < legs.Count - 1));
+            bool startIsJunction = endsRunAlongDoors || i > 0;
+            bool endIsJunction = endsRunAlongDoors || i < legs.Count - 1;
+            boxes.Add(Segment(legs[i].Start, legs[i].End, legs[i].Axis, width, startIsJunction, endIsJunction));
         }
 
         return boxes;
