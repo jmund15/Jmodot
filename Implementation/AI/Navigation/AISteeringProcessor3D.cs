@@ -141,7 +141,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// Claims the control slot under reject-second-claimant discipline: unclaimed or same-owner reclaim
     /// succeeds (mode updated); a different owner is rejected (returns false + warns). DirectionOverride
     /// requires a non-null direction — a null-direction DirectionOverride claim is rejected.
-    /// Use cases: NavigationOnly for navmesh-only shuttle (CorneredAction, NavPursueAction);
+    /// Use cases: NavigationOnly for a step that only follows the navmesh path;
     /// DirectionOverride for scripted/knockback movement.
     /// </summary>
     public bool TryClaimControl(StringName owner, SteeringControlMode mode, Vector3? direction = null)

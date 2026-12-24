@@ -17,6 +17,9 @@ public enum DurationStackBehavior
     /// <summary>Keep whichever duration is longer.</summary>
     Max = 3,
 
-    /// <summary>Reject if same tag already active.</summary>
+    /// <summary>
+    /// Keep the existing duration and ignore the incoming one. The new stack can still be added:
+    /// Max Stacks and Overflow Behavior on the policy decide that.
+    /// </summary>
     Reject = 4
 }

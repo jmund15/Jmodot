@@ -66,8 +66,7 @@ public abstract partial class BaseAIConsideration3D : Resource
 
     /// <summary>
     /// Optional propagation config that smooths scores by bleeding them to neighboring
-    /// directions. Default config: NeighborCount=2, DiminishWeight=0.5.
-    /// Set to null to disable propagation entirely.
+    /// directions. Empty (the default) means no smoothing.
     /// </summary>
     [ExportGroup("Score Propagation")] [Export]
     private SteeringPropagationConfig? _propagation;

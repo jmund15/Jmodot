@@ -23,47 +23,15 @@ public partial class PerceptionHasMemoryCondition : TransitionCondition
     [Export, RequiredExport] private Category _category = null!;
     [Export] public bool Value { get; private set; } = true;
 
-    private bool _diagLogged;
-
     public override bool Check(Node agent, IBlackboard bb)
     {
-        if (!bb.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception))
+        if (!bb.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception) || perception == null)
         {
-            if (!_diagLogged)
-            {
-                JmoLogger.Warning(this, $"PerceptionHasMemoryCondition: No PerceptionComp on BB (category={_category?.CategoryName})");
-                _diagLogged = true;
-            }
+            JmoLogger.Warning(this, $"No perception manager on the blackboard, so '{_category?.CategoryName}' cannot be sensed.", agent);
             return false;
         }
 
-        bool hasMemory = perception.GetSensedByCategory(_category).Any();
-
-        // Diagnostic: one-shot log on first mismatch to identify root cause
-        if (!_diagLogged && hasMemory != Value)
-        {
-            var allMemories = perception.GetAllActiveMemories().ToList();
-            JmoLogger.Info(this,
-                $"[DIAG] PerceptionHasMemory: category={_category?.CategoryName} " +
-                $"catHash={_category?.GetHashCode()} value={Value} hasMemory={hasMemory} " +
-                $"activeMemoryCount={allMemories.Count}");
-            foreach (var mem in allMemories)
-            {
-                var cats = mem.Identity?.Categories;
-                if (cats != null)
-                {
-                    foreach (var c in cats)
-                    {
-                        JmoLogger.Info(this,
-                            $"[DIAG]   memory={mem.Identity?.IdentityName} cat={c?.CategoryName} " +
-                            $"catHash={c?.GetHashCode()} sameRef={ReferenceEquals(c, _category)}");
-                    }
-                }
-            }
-            _diagLogged = true;
-        }
-
-        return hasMemory == Value;
+        return perception.GetSensedByCategory(_category).Any() == Value;
     }
 
     #region Test Helpers
