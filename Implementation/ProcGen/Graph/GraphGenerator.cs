@@ -989,43 +989,39 @@ internal static class GraphGenerator
                 routeLen = AdjustRouteLengthForClosure(routeLen, anchorDistance, spec.Length.Min, spec.Length.Max);
             }
 
-            var prov = new List<(StringName Id, INodeTemplate Template)>();
-            StringName entryType = pair.XPort.Type;
-
-            while (prov.Count < routeLen)
-            {
-                if (this._g.NodeCount + prov.Count >= this.BudgetMax)
-                {
-                    break; // live ceiling — close the route early with what is laid so far
-                }
-
-                int ord = this._ordinal++;
-                var id = new StringName($"{passKey}{Sep}{ord}");
-
-                // minPorts 2: a route node must pass through (entry + exit); a 1-port dead-end here
-                // would fail the whole route at commit time.
-                (INodeTemplate? template, PortSlot? _) = this.SelectTemplate(
-                    id, Array.Empty<PortSlot>(), entryType, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
-                    passKey, ord, forced: null, pref: TemplateRole.Connector, minPorts: 2);
-                if (template == null)
-                {
-                    return false; // no admissible routing template — deterministic, retry cannot help
-                }
-
-                prov.Add((id, template));
-            }
-
-            if (prov.Count == 0)
+            routeLen = Math.Min(routeLen, this.BudgetMax - this._g.NodeCount); // the live ceiling closes a route early
+            if (routeLen < 1)
             {
                 return false; // budget left no room for even one routing node
             }
 
+            // Each room is drawn against the rules beside the rooms already laid: a route refused after the draw has no
+            // second pick.
             PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
-            if (!this.CommitRoute(pair, prov, routeOrdinal, spec.EffectiveConstraints))
+            GraphNode prevNode = pair.X;
+            IGraphPort prevPort = pair.XPort;
+            for (int i = 0; i < routeLen; i++)
             {
-                this._g.RollbackTo(cp);
-                return false;
+                int ord = this._ordinal++;
+                var id = new StringName($"{passKey}{Sep}{ord}");
+                bool closing = i == routeLen - 1;
+
+                // minPorts 2: a route node must pass through (entry + exit).
+                (INodeTemplate? template, PortSlot? _) = this.SelectTemplate(
+                    id, Array.Empty<PortSlot>(), prevPort.Type, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
+                    passKey, ord, forced: null, pref: TemplateRole.Connector, minPorts: 2,
+                    admits: t => this.RouteRoomPorts(t, prevNode, prevPort, pair, closing, spec.EffectiveConstraints) != null);
+                if (template == null)
+                {
+                    this._g.RollbackTo(cp);
+                    return false; // no admissible routing template — deterministic, retry cannot help
+                }
+
+                var ports = this.RouteRoomPorts(template, prevNode, prevPort, pair, closing, spec.EffectiveConstraints)!.Value;
+                (prevNode, prevPort) = this.AppendRouteRoom(id, template, ports, prevNode, prevPort, routeOrdinal);
             }
+
+            this.CloseRoute(pair, prevNode, prevPort, routeOrdinal);
 
             // Geometry gate (advisor mode): commit the route only if it actually closes on the grid.
             // A rejected route is rolled back so it never ships as an unembeddable loop — which would
@@ -1039,70 +1035,71 @@ internal static class GraphGenerator
             return true;
         }
 
-        // Route nodes obey the same hard filters as every other placement. A false return can leave part of the
-        // route in the graph, so the caller checkpoints first and rolls back.
+        // Lays a composed sequence X → n1 → … → Y node by node, so each constraint sees the route laid so far. A false
+        // return can leave part of the route in the graph, so the caller checkpoints first and rolls back.
         private bool CommitRoute(
             AnchorPair pair, List<(StringName Id, INodeTemplate Template)> prov, int routeOrdinal,
             IReadOnlyList<SlotConstraint> constraints)
         {
-            // Resolve the FULL entry/exit port chain BEFORE mutating the graph. The previous form
-            // committed every node up front and then walked binding ports, so a mid-walk bail (a route
-            // node whose entry cannot match the predecessor's exit type) left orphan nodes + a dangling
-            // Loop-stamped chain behind — and for opportunistic routes that failure is soft-skipped, so
-            // the malformed topology shipped in a "successful" graph. Route nodes are fresh, so port
-            // occupancy is local to the route; track claimed ports per node without touching the graph,
-            // mirroring SelectOpenPort's template-order, wildcard-aware pick so committed routes stay
-            // byte-identical to the pre-staging path.
-            var plan = new List<(IGraphPort Entry, IGraphPort Exit)>(prov.Count);
-            StringName prevPortType = pair.XPort.Type;
-            foreach (var step in prov)
-            {
-                var claimed = new HashSet<StringName>();
-                IGraphPort? entry = FirstSparePort(step.Template, prevPortType, claimed);
-                if (entry == null)
-                {
-                    return false; // no compatible entry port
-                }
-
-                claimed.Add(entry.Name);
-                IGraphPort? exit = FirstSparePort(step.Template, requiredType: default, claimed);
-                if (exit == null)
-                {
-                    return false; // no spare exit to continue / close
-                }
-
-                plan.Add((entry, exit));
-                prevPortType = exit.Type;
-            }
-
-            // Full chain resolved (closure onto Y is topological). Add and wire X → n1 → … → Y node by node, so
-            // each constraint sees the route laid so far.
             GraphNode prevNode = pair.X;
             IGraphPort prevPort = pair.XPort;
             for (int i = 0; i < prov.Count; i++)
             {
                 INodeTemplate template = prov[i].Template;
-                // The last node also neighbours Y, so it is judged from that side too.
-                if (!this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
-                    || (i == prov.Count - 1
-                        && !this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints)))
+                var ports = this.RouteRoomPorts(template, prevNode, prevPort, pair, i == prov.Count - 1, constraints);
+                if (ports == null)
                 {
                     return false;
                 }
 
-                GraphNode node = this._g.AddNode(prov[i].Id, template);
-                this._g.Connect(prevNode, prevPort, node, plan[i].Entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
-                prevNode = node;
-                prevPort = plan[i].Exit;
+                (prevNode, prevPort) = this.AppendRouteRoom(prov[i].Id, template, ports.Value, prevNode, prevPort, routeOrdinal);
             }
 
-            this._g.Connect(prevNode, prevPort, pair.Y, pair.YPort, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal)); // topological closure onto Y
+            this.CloseRoute(pair, prevNode, prevPort, routeOrdinal);
             return true;
         }
 
+        // The doors a route room would use when entered from prevPort, or null when they do not chain or a placement
+        // rule refuses the room there. Route nodes obey the same hard filters as every other placement; the closing room
+        // also neighbours Y, so it is judged from that side too.
+        private (IGraphPort Entry, IGraphPort Exit)? RouteRoomPorts(
+            INodeTemplate template, GraphNode prevNode, IGraphPort prevPort, AnchorPair pair, bool closing,
+            IReadOnlyList<SlotConstraint> constraints)
+        {
+            var claimed = new HashSet<StringName>();
+            IGraphPort? entry = FirstSparePort(template, prevPort.Type, claimed);
+            if (entry == null)
+            {
+                return null;
+            }
+
+            claimed.Add(entry.Name);
+            IGraphPort? exit = FirstSparePort(template, requiredType: default, claimed);
+            if (exit == null
+                || !this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
+                || (closing && !this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints)))
+            {
+                return null;
+            }
+
+            return (entry, exit);
+        }
+
+        private (GraphNode Node, IGraphPort Exit) AppendRouteRoom(
+            StringName id, INodeTemplate template, (IGraphPort Entry, IGraphPort Exit) ports,
+            GraphNode prevNode, IGraphPort prevPort, int routeOrdinal)
+        {
+            GraphNode node = this._g.AddNode(id, template);
+            this._g.Connect(prevNode, prevPort, node, ports.Entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
+            return (node, ports.Exit);
+        }
+
+        // Closure onto Y is topological (Y's reserved spare port).
+        private void CloseRoute(AnchorPair pair, GraphNode last, IGraphPort lastExit, int routeOrdinal)
+            => this._g.Connect(last, lastExit, pair.Y, pair.YPort, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
+
         // Template-order, wildcard-aware spare-port pick for a FRESH route node: a port is spare when
-        // not yet claimed earlier in this route's plan (a fresh node has no graph edges). Mirrors
-        // SelectOpenPort so a staged commit selects the identical ports the live walk would have.
+        // not yet claimed by this room (a fresh node has no graph edges). Mirrors SelectOpenPort.
         private static IGraphPort? FirstSparePort(INodeTemplate template, StringName requiredType, HashSet<StringName> claimed)
         {
             foreach (IGraphPort port in template.Ports)
@@ -1487,7 +1484,8 @@ internal static class GraphGenerator
             StringName nodeId, IReadOnlyList<PortSlot> anchors, StringName requiredType,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
             string passKey, int ordinal,
-            INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1)
+            INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1,
+            Func<INodeTemplate, bool>? admits = null)
         {
             if (forced != null)
             {
@@ -1514,6 +1512,7 @@ internal static class GraphGenerator
                 this._config.TemplatePool
                     .Where(t => t.Ports.Count >= minPorts)
                     .Where(t => anchors.Count == 0 ? HasOpenTypeMatch(t, requiredType) : true)
+                    .Where(t => admits == null || admits(t))
                     .ToList(),
                 pref).ToList();
 
