@@ -21,7 +21,7 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
     {
         Duration = duration;
         IsEndless = endless;
-        RevertibleEffect = revertibleEffect;
+        RevertibleEffect = revertibleEffect.CreateApplication();
         PersistentVisuals = persistentVisuals;
         Tags = tags;
         StatusVisualEffect = visualEffect;
