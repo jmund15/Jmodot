@@ -33,7 +33,7 @@ public partial class ForceControlPolicy : Resource
     /// <summary>
     /// The hold under which a body is free: nothing carries it below this, and control comes back. Raise it and a
     /// weakening hold lets go sooner. It stays below the hold that overpowers; between the two a body is dragged along
-    /// and still in control.
+    /// and still in control, unless it was already overpowered.
     /// </summary>
     [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float RegainThreshold { get; set; } = 11f;
 
@@ -45,10 +45,15 @@ public partial class ForceControlPolicy : Resource
 
     /// <summary>
     /// How much of a carry a hold gives a body: none up to <see cref="RegainThreshold"/>, all of it from
-    /// <see cref="LossThreshold"/>, a straight line between.
+    /// <see cref="LossThreshold"/>, a straight line between. A body that is not <paramref name="overpowered"/> still
+    /// fights and takes half: with more, one walking the way it is carried would keep pace with its carrier and never
+    /// be held hard enough to be taken.
     /// </summary>
-    public float CarryShare(float hold)
-        => this.LossThreshold > this.RegainThreshold
+    public float CarryShare(float hold, bool overpowered)
+    {
+        float share = this.LossThreshold > this.RegainThreshold
             ? Mathf.Clamp((hold - this.RegainThreshold) / (this.LossThreshold - this.RegainThreshold), 0f, 1f)
             : hold >= this.LossThreshold ? 1f : 0f;
+        return overpowered ? share : share * 0.5f;
+    }
 }

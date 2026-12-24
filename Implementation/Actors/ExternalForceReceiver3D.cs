@@ -83,6 +83,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     private Vector3 _borne;
     private ulong _borneTick;
     private Vector3 _owedToss;
+    private bool _overpowered;
 
     public override void _Ready()
     {
@@ -114,6 +115,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         _activeAreaProviders.Clear();
         _activeOffsetProviders.Clear();
         _borne = Vector3.Zero;
+        _overpowered = false;
         _owedToss = Vector3.Zero;
 
         // 2. Disconnect signals to prevent duplication on next activation
@@ -182,7 +184,9 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         AddForces(this._activeAreaProviders, target, ref free, ref resisted, ref pull);
         AddForces(this._internalProviders, target, ref free, ref resisted, ref pull);
 
-        float share = policy.CarryShare((pull ?? 0f) / resistance);
+        float hold = (pull ?? 0f) / resistance;
+        this._overpowered = hold >= policy.LossThreshold || (this._overpowered && hold >= policy.RegainThreshold);
+        float share = policy.CarryShare(hold, this._overpowered);
         Vector3 drift = Vector3.Zero, carry = Vector3.Zero;
         float fastest = 0f;
         bool carried = false;
