@@ -154,7 +154,7 @@ public partial class AudioDirectorBase : Node, IAudioDirector
             // busy voice would accumulate streams up to its polyphony ceiling.
             voice.StopAllStreams();
         }
-        if (!(voice?.Play(profile, request.Position, bus) ?? false))
+        if (!(voice?.Play(profile, request.Position, bus, request.PitchScale) ?? false))
         {
             // PlayStream rejected the request (polyphony exhausted); return the slot so it is not
             // leaked — ReleaseFinishedVoices only reclaims slots whose voice is IsBusy.
@@ -245,7 +245,7 @@ public partial class AudioDirectorBase : Node, IAudioDirector
     #region Test Helpers
 #if TOOLS
     internal void _TestPlayOnVoice(SoundProfile profile, int voiceIndex)
-        => _positionalVoices[voiceIndex]?.Play(profile, Vector3.Zero, profile.Bus);
+        => _positionalVoices[voiceIndex]?.Play(profile, Vector3.Zero, profile.Bus, 1f);
 
     internal int _TestVoiceLastStreamId(int voiceIndex)
         => _positionalVoices[voiceIndex]?._TestActiveStreamId() ?? -1;
@@ -290,7 +290,7 @@ public partial class AudioDirectorBase : Node, IAudioDirector
 
         public bool IsBusy { get; set; }
 
-        public bool Play(SoundProfile profile, Vector3 position, StringName bus)
+        public bool Play(SoundProfile profile, Vector3 position, StringName bus, float pitchScale)
         {
             if (_playback == null)
             {
@@ -302,7 +302,7 @@ public partial class AudioDirectorBase : Node, IAudioDirector
             {
                 _positional.Position = position;
             }
-            int streamId = (int)_playback.PlayStream(profile.Streams!, 0, profile.VolumeDb, 1.0f,
+            int streamId = (int)_playback.PlayStream(profile.Streams!, 0, profile.VolumeDb, pitchScale,
                 AudioServer.PlaybackType.Default, bus);
             if (streamId == -1)
             {
