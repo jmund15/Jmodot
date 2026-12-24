@@ -59,6 +59,17 @@ public partial class SeedManager : Node
     }
 
     /// <summary>
+    /// Takes back the last <see cref="BeginRun"/>, for a run that was never played (its scene failed to load),
+    /// so the next run gets the same seed. No effect before the first <see cref="BeginRun"/>.
+    /// </summary>
+    public void ReturnRun()
+    {
+        if (_runsBegun == 0) { return; }
+        _runsBegun--;
+        _activeSeed = _runsBegun == 0 ? _rootSeed : DeriveRunSeed(_rootSeed, _runsBegun - 1);
+    }
+
+    /// <summary>
     /// Seed of the run at <paramref name="runIndex"/> (0-based). The first run takes
     /// <paramref name="rootSeed"/> itself, so passing any run's seed as the root replays it first.
     /// </summary>
