@@ -8,7 +8,8 @@ using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 
 /// <summary>An accepted corridor: its boxes and its length in cells. Between facing doors the length counts the gap, so
-/// only touching doors are zero; every other shape is measured junction to junction.</summary>
+/// only touching doors are zero; every other shape is measured junction to junction, a junction being the square of the
+/// corridor's width where it starts, turns or ends.</summary>
 internal readonly record struct ConnectorPath(IReadOnlyList<(Vector3I Origin, Vector3I Size)> Boxes, int LengthCells);
 
 /// <summary>How two door faces face each other; decides which corridor families the solver offers between them.</summary>
@@ -40,7 +41,11 @@ internal static class ConnectorSolver
     {
         if (Axis(from.Face) != Axis(to.Face))
         {
-            return FacesTowardEachOther(from, to) ? DoorRelation.CornerFacing : DoorRelation.CornerAway;
+            // Each door's anchor along the wall is the other's distance ahead, so both are read from the junction
+            // squares: the wall cells alone lean toward +X and +Z.
+            return FacesTowardEachOther(JunctionOutside(from), JunctionOutside(to))
+                ? DoorRelation.CornerFacing
+                : DoorRelation.CornerAway;
         }
 
         if (Sign(from.Face) == Sign(to.Face))
@@ -77,9 +82,11 @@ internal static class ConnectorSolver
             return 0;
         }
 
-        // Every family is a polyline from one door's cell to the other's, so no path is shorter than their distance.
-        Vector3I start = FirstCellOutside(from).AnchorCells;
-        Vector3I end = FirstCellOutside(to).AnchorCells;
+        // No path is shorter than the gap and shift between facing doors, or than the run between any other pair's
+        // junction squares.
+        bool facing = Relate(from, to) == DoorRelation.Facing;
+        Vector3I start = facing ? from.AnchorCells : JunctionOutside(from).AnchorCells;
+        Vector3I end = facing ? to.AnchorCells : JunctionOutside(to).AnchorCells;
         int distance = Math.Abs(start.X - end.X) + Math.Abs(start.Z - end.Z);
         if (distance > maxCells)
         {
@@ -162,27 +169,24 @@ internal static class ConnectorSolver
         int maxLength,
         ConnectorPolicy policy)
     {
-        // The relation is read from the wall lines; every path below runs between the cells just outside the doors.
+        // Every path below runs between junction squares; only the straight run is laid from the wall lines, its gap
+        // being possibly narrower than a square.
         DoorRelation relation = Relate(from, to);
-        from = FirstCellOutside(from);
-        to = FirstCellOutside(to);
+        WorldPort fromDoor = from;
+        WorldPort toDoor = to;
+        from = JunctionOutside(from);
+        to = JunctionOutside(to);
         if (relation == DoorRelation.Facing)
         {
-            if (from.AnchorCells == to.AnchorCells)
+            if (SameTangent(from, to, width))
             {
-                Vector3I size = Axis(from.Face) == 0 ? new Vector3I(1, 1, width) : new Vector3I(width, 1, 1);
-                yield return new Path(new[] { (from.AnchorCells, size) }, 1, 0);
-            }
-            else if (SameTangent(from, to, width))
-            {
-                Vector3I[] straightPoints = { from.AnchorCells, to.AnchorCells };
-                yield return new Path(
-                    BuildBoxes(straightPoints, width), PolylineLength(straightPoints) + 1, 0);
+                yield return StraightPath(fromDoor, toDoor, width);
             }
 
-            foreach (Path path in ZPaths(from, to, width, maxLength))
+            // Between facing doors the run from square to square is one width short of the gap.
+            foreach (Path path in ZPaths(from, to, width))
             {
-                yield return path with { Length = path.Length + 1 };
+                yield return path with { Length = path.Length + width };
             }
 
             yield break;
@@ -249,8 +253,20 @@ internal static class ConnectorSolver
         }
     }
 
-    private static WorldPort FirstCellOutside(WorldPort door)
-        => door with { AnchorCells = door.AnchorCells + SpatialPoseMath.OutsideStep(door.Face) };
+    // The width×width square just outside a door, named by its lowest corner, which is what every path point is. On −X
+    // and −Z that corner lies a full width out from the wall line.
+    private static WorldPort JunctionOutside(WorldPort door)
+        => door with { AnchorCells = door.AnchorCells + SpatialPoseMath.OutsideStep(door.Face) * door.WidthCells };
+
+    private static Path StraightPath(WorldPort fromDoor, WorldPort toDoor, int width)
+    {
+        int axis = Axis(fromDoor.Face);
+        int start = AxisValue(fromDoor.AnchorCells, axis);
+        int end = AxisValue(toDoor.AnchorCells, axis);
+        int gap = Math.Abs(end - start);
+        Vector3I size = axis == 0 ? new Vector3I(gap, 1, width) : new Vector3I(width, 1, gap);
+        return new Path(new[] { (SetAxis(fromDoor.AnchorCells, axis, Math.Min(start, end)), size) }, gap, 0);
+    }
 
     private static Path? LPath(WorldPort from, WorldPort to, int width)
     {
@@ -275,7 +291,7 @@ internal static class ConnectorSolver
             ? new Vector3I(from.AnchorCells.X, from.AnchorCells.Y, to.AnchorCells.Z)
             : new Vector3I(to.AnchorCells.X, from.AnchorCells.Y, from.AnchorCells.Z);
         Vector3I[] points = { from.AnchorCells, corner, to.AnchorCells };
-        List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width, endsRunAlongDoors: true);
+        List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width);
         return boxes.Count == 0 ? null : new Path(boxes, PolylineLength(points), 0);
     }
 
@@ -362,20 +378,22 @@ internal static class ConnectorSolver
         return boxes.Count == 0 ? null : new Path(boxes, PolylineLength(points), approachOffset);
     }
 
-    private static IEnumerable<Path> ZPaths(WorldPort from, WorldPort to, int width, int maxLength)
+    private static IEnumerable<Path> ZPaths(WorldPort from, WorldPort to, int width)
     {
         int axis = Axis(from.Face);
         int tangent = TangentAxis(from.Face);
         int start = AxisValue(from.AnchorCells, axis);
         int end = AxisValue(to.AnchorCells, axis);
         int direction = Sign(from.Face);
-        int distance = Math.Abs(end - start);
-        if (distance < 2)
+
+        // How far the far door's square lies ahead of the near one's; under one, the gap holds no turn between them.
+        int run = (end - start) * direction;
+        if (run < 1)
         {
             yield break;
         }
 
-        for (int offset = 1; offset < distance; offset++)
+        for (int offset = 1; offset <= run; offset++)
         {
             int turn = start + direction * offset;
             Vector3I firstCorner = SetAxis(from.AnchorCells, axis, turn);
@@ -397,21 +415,24 @@ internal static class ConnectorSolver
             yield break;
         }
 
-        int detourTangent = TangentValue(from.AnchorCells, tangent) + 1;
         int turnPoint = start + direction;
-        int endpointTurn = AxisValue(to.AnchorCells, axis) - direction * width;
-        Vector3I first = SetAxis(from.AnchorCells, axis, turnPoint);
-        Vector3I firstDetour = SetAxis(SetTangent(from.AnchorCells, tangent, detourTangent), axis, turnPoint);
-        Vector3I secondDetour = SetAxis(SetTangent(to.AnchorCells, tangent, detourTangent), axis, endpointTurn);
-        Vector3I secondDrop = SetTangent(secondDetour, tangent, TangentValue(to.AnchorCells, tangent));
-        Vector3I[] detourPoints =
+        int endpointTurn = end - direction;
+        foreach (int side in new[] { 1, -1 })
         {
-            from.AnchorCells, first, firstDetour, secondDetour, secondDrop, to.AnchorCells,
-        };
-        List<(Vector3I Origin, Vector3I Size)> detour = BuildBoxes(detourPoints, width);
-        if (detour.Count > 0)
-        {
-            yield return new Path(detour, PolylineLength(detourPoints), 1);
+            int detourTangent = TangentValue(from.AnchorCells, tangent) + side;
+            Vector3I first = SetAxis(from.AnchorCells, axis, turnPoint);
+            Vector3I firstDetour = SetAxis(SetTangent(from.AnchorCells, tangent, detourTangent), axis, turnPoint);
+            Vector3I secondDetour = SetAxis(SetTangent(to.AnchorCells, tangent, detourTangent), axis, endpointTurn);
+            Vector3I secondDrop = SetTangent(secondDetour, tangent, TangentValue(to.AnchorCells, tangent));
+            Vector3I[] detourPoints =
+            {
+                from.AnchorCells, first, firstDetour, secondDetour, secondDrop, to.AnchorCells,
+            };
+            List<(Vector3I Origin, Vector3I Size)> detour = BuildBoxes(detourPoints, width);
+            if (detour.Count > 0)
+            {
+                yield return new Path(detour, PolylineLength(detourPoints), 1);
+            }
         }
     }
 
@@ -422,12 +443,7 @@ internal static class ConnectorSolver
         int direction = Sign(from.Face);
         int aAxis = AxisValue(from.AnchorCells, axis);
         int bAxis = AxisValue(to.AnchorCells, axis);
-        // A corner block grows toward the positive side of its point, so a negative-side lane starts a full width out.
-        int outside = Math.Max(aAxis, bAxis) + 1;
-        if (direction < 0)
-        {
-            outside = Math.Min(aAxis, bAxis) - width;
-        }
+        int outside = direction > 0 ? Math.Max(aAxis, bAxis) + 1 : Math.Min(aAxis, bAxis) - 1;
 
         int aTangent = TangentValue(from.AnchorCells, tangent);
         int bTangent = TangentValue(to.AnchorCells, tangent);
@@ -448,18 +464,14 @@ internal static class ConnectorSolver
     }
 
     /// <summary>
-    ///     Turns an axis-aligned polyline of junction points into one box per non-degenerate leg. Each
-    ///     leg's axis is the coordinate the two points differ on, and legs whose endpoints coincide are
-    ///     dropped so the surviving neighbours are the ones treated as adjacent. A door spans
-    ///     <paramref name="width" /> cells from its anchor along its face, so a polyline whose first and last legs run
-    ///     along the doors passes <paramref name="endsRunAlongDoors" />: each then closes on its door like a junction.
+    ///     Turns an axis-aligned polyline of junction points into one box per non-degenerate leg: the width×width square
+    ///     at a point, swept to the next. Legs whose endpoints coincide are dropped. Both legs at a turn run through all
+    ///     of its square, so the bend's outer corner is covered; the renderer dedupes the double cover and
+    ///     ConnectorGridGeometry.RegionBoxes trims it onto the earlier segment.
     /// </summary>
-    private static List<(Vector3I Origin, Vector3I Size)> BuildBoxes(
-        IReadOnlyList<Vector3I> points,
-        int width,
-        bool endsRunAlongDoors = false)
+    private static List<(Vector3I Origin, Vector3I Size)> BuildBoxes(IReadOnlyList<Vector3I> points, int width)
     {
-        var legs = new List<(Vector3I Start, Vector3I End, int Axis)>(points.Count);
+        var boxes = new List<(Vector3I Origin, Vector3I Size)>(points.Count);
         for (int i = 1; i < points.Count; i++)
         {
             Vector3I start = points[i - 1];
@@ -469,60 +481,12 @@ internal static class ConnectorSolver
                 continue;
             }
 
-            legs.Add((start, end, start.X != end.X ? 0 : 1));
-        }
-
-        var boxes = new List<(Vector3I Origin, Vector3I Size)>(legs.Count);
-        for (int i = 0; i < legs.Count; i++)
-        {
-            bool startIsJunction = endsRunAlongDoors || i > 0;
-            bool endIsJunction = endsRunAlongDoors || i < legs.Count - 1;
-            boxes.Add(Segment(legs[i].Start, legs[i].End, legs[i].Axis, width, startIsJunction, endIsJunction));
+            var origin = new Vector3I(Math.Min(start.X, end.X), start.Y, Math.Min(start.Z, end.Z));
+            var size = new Vector3I(Math.Abs(end.X - start.X) + width, 1, Math.Abs(end.Z - start.Z) + width);
+            boxes.Add((origin, size));
         }
 
         return boxes;
-    }
-
-    private static (Vector3I Origin, Vector3I Size) Segment(
-        Vector3I start,
-        Vector3I end,
-        int axis,
-        int width,
-        bool startIsJunction,
-        bool endIsJunction)
-    {
-        int from = AxisValue(start, axis);
-        int to = AxisValue(end, axis);
-        int low = to > from ? from : to + 1;
-        int high = to > from ? to - 1 : from;
-
-        // A junction's corner is a width×width block anchored at the junction point, and BOTH legs
-        // must run through all of it: abutting on the anchor line leaves the bend's outer corner
-        // covered by neither box at width ≥ 2. The double cover is the contract — the renderer dedupes
-        // the union and ConnectorGridGeometry.RegionBoxes trims the block onto the earlier segment.
-        if (startIsJunction)
-        {
-            low = Math.Min(low, from);
-            high = Math.Max(high, from + width - 1);
-        }
-
-        if (endIsJunction)
-        {
-            low = Math.Min(low, to);
-            high = Math.Max(high, to + width - 1);
-        }
-        else
-        {
-            // The base interval is half-open toward the destination because the NEXT leg's junction
-            // block re-covers the handover cell. The final leg has no next leg, so it closes on the
-            // destination anchor — otherwise the port plane keeps no corridor cell and no mouth exists.
-            low = Math.Min(low, to);
-            high = Math.Max(high, to);
-        }
-
-        return axis == 0
-            ? (new Vector3I(low, start.Y, start.Z), new Vector3I(high - low + 1, 1, width))
-            : (new Vector3I(start.X, start.Y, low), new Vector3I(width, 1, high - low + 1));
     }
 
     private static bool IsClear(
@@ -598,8 +562,7 @@ internal static class ConnectorSolver
             && aOrigin.Z < bOrigin.Z + bSize.Z && bOrigin.Z < aOrigin.Z + aSize.Z;
 
     // Measured on the polyline rather than the emitted boxes: a box carries its junction corner
-    // blocks, so summing box extents would charge every bend twice against the length cap. The result
-    // is junction-to-junction distance — one cell short of the run the boxes actually cover.
+    // blocks, so summing box extents would charge every bend twice against the length cap.
     private static int PolylineLength(IReadOnlyList<Vector3I> points)
     {
         int length = 0;
