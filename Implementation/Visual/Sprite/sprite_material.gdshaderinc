@@ -9,6 +9,10 @@
 #ifndef SPRITE_LIGHT_WRAP
 #define SPRITE_LIGHT_WRAP 1.0
 #endif
+// What a sprite draws at a UV. A body that changes the art itself, not the light on it, defines its own.
+#ifndef SPRITE_TEXEL
+#define SPRITE_TEXEL(uv) texture(sprite_texture, uv)
+#endif
 #ifndef SPRITE_LIGHT_ROUNDNESS
 #define SPRITE_LIGHT_ROUNDNESS 0.8
 #endif
@@ -112,7 +116,7 @@ void light() {
 
 #define SPRITE_FRAGMENT \
     SPRITE_LIGHT_BASIS \
-    vec4 sprite_texel = texture(sprite_texture, UV); \
+    vec4 sprite_texel = SPRITE_TEXEL(UV); \
     ALBEDO = sprite_texel.rgb * COLOR.rgb; \
     SPRITE_ALPHA_BODY \
     SPRITE_SPECULAR
