@@ -28,19 +28,37 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
     public float CurrentIntegrity { get; private set; }
     public float DecayDps { get; private set; }
 
+    // Decay and chips are told apart so a renewal can hand back the first and never the second.
+    private float _melted;
+    // A status hands back at most one pool over its life, so doses that never stop cannot hold it forever.
+    private float _renewable;
+
     /// <summary>Sets the pool. The authored value IS the integrity — nothing derives it.</summary>
     protected void SetupIntegrity(float integrity)
     {
         MaxIntegrity = integrity;
         CurrentIntegrity = integrity;
+        _melted = 0f;
+        _renewable = integrity;
     }
 
-    /// <summary>A renewed status gets the incoming pool, undoing wear and chips.</summary>
+    /// <summary>
+    /// Gives back what decay took, never what chips took, up to one pool over the status's life. A stronger
+    /// incoming pool also raises this one by the difference.
+    /// </summary>
     public void RefreshDuration(StatusRunner source)
     {
         if (source is not IntegrityStatusRunner { MaxIntegrity: > 0f } incoming) { return; }
 
-        SetupIntegrity(incoming.MaxIntegrity);
+        var stronger = Mathf.Max(0f, incoming.MaxIntegrity - MaxIntegrity);
+        MaxIntegrity += stronger;
+        CurrentIntegrity += stronger;
+        _renewable += stronger;
+
+        var restored = Mathf.Min(_melted, _renewable);
+        CurrentIntegrity += restored;
+        _melted -= restored;
+        _renewable -= restored;
     }
 
     public override void Start(ICombatant target, HitContext context)
@@ -79,7 +97,9 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
     {
         if (IsStopped) { return; }
 
-        CurrentIntegrity -= DecayDps * (float)delta;
+        var decay = DecayDps * (float)delta;
+        CurrentIntegrity -= decay;
+        _melted += decay;
         if (CurrentIntegrity <= 0f)
         {
             OnIntegrityDepleted();
