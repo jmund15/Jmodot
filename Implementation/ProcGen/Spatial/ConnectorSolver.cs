@@ -120,7 +120,7 @@ internal static class ConnectorSolver
     /// <summary>
     ///     Finds the first collision-free corridor path between two world ports, or null when none fits or either
     ///     port face is not cardinal.
-    ///     The result carries the accepted path's junction-to-junction length, which <paramref name="maxLengthCells" /> bounds.
+    ///     The result carries the accepted path's length, as <see cref="ConnectorPath" /> states it, which <paramref name="maxLengthCells" /> bounds.
     ///     <paramref name="policy" /> gates exactly one path family: the BACK-TO-BACK wrap-around, offered
     ///     only under <see cref="ConnectorPolicy.ClosableWraparound" />. Every other family — including the
     ///     wrap that joins two ports facing the SAME direction — is offered under
