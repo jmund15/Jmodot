@@ -1,12 +1,13 @@
 using Godot;
 using Jmodot.Core.Combat;
+using Jmodot.Core.Combat.Status;
 using Jmodot.Core.Visual.Effects;
 
 namespace Jmodot.Implementation.Combat.Status;
 
 using System.Collections.Generic;
 
-public partial class DurationRevertibleStatusRunner : StatusRunner
+public partial class DurationRevertibleStatusRunner : StatusRunner, IDurationRefreshable
 {
     public float Duration { get; private set; }
     public IRevertibleCombatEffect RevertibleEffect { get; private set; } = null!;
@@ -54,6 +55,15 @@ public partial class DurationRevertibleStatusRunner : StatusRunner
     }
 
     private void OnDurationExpired() => Stop();
+
+    /// <summary>Restarts the timer with the incoming duration; the applied effect is left in place.</summary>
+    public void RefreshDuration(StatusRunner source)
+    {
+        if (source is not DurationRevertibleStatusRunner { Duration: > 0f } incoming) { return; }
+
+        _durationTimer.WaitTime = incoming.Duration;
+        _durationTimer.Start();
+    }
 
     protected override void OnStop(bool wasDispelled)
     {

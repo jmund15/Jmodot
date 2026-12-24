@@ -128,7 +128,7 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
     /// </remarks>
     public void RefreshDuration(StatusRunner source)
     {
-        if (source is DurationStatusRunner durationSource)
+        if (source is DurationStatusRunner { Duration: > 0f } durationSource)
         {
             SetDuration(durationSource.Duration);
         }

@@ -32,7 +32,8 @@ public partial class StackPolicy : Resource
 
     /// <summary>
     /// Evaluates whether a new effect can be added given current stack count.
-    /// Returns the action to take.
+    /// Returns the action to take. A rejected instance still renews the oldest one when
+    /// <see cref="DurationBehavior"/> is Refresh, Extend or Max.
     /// </summary>
     /// <param name="currentStackCount">Number of existing instances with this tag.</param>
     /// <returns>Result indicating what action to take.</returns>
@@ -53,6 +54,7 @@ public partial class StackPolicy : Resource
         // At or over limit - apply overflow behavior
         return OverflowBehavior switch
         {
+            StackOverflowBehavior.Reject when RenewsDuration => StackPolicyResult.RefreshOldest(),
             StackOverflowBehavior.Reject => StackPolicyResult.Reject(),
             StackOverflowBehavior.RefreshOldest => StackPolicyResult.RefreshOldest(),
             StackOverflowBehavior.ReplaceOldest => StackPolicyResult.ReplaceOldest(),
@@ -78,6 +80,9 @@ public partial class StackPolicy : Resource
             _ => incomingDuration
         };
     }
+
+    private bool RenewsDuration => DurationBehavior
+        is DurationStackBehavior.Refresh or DurationStackBehavior.Extend or DurationStackBehavior.Max;
 
     private float ClampDuration(float duration)
     {

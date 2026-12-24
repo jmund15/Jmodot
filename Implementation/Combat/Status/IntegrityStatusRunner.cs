@@ -16,7 +16,7 @@ namespace Jmodot.Implementation.Combat.Status;
 /// scales the decay rate also scales the pool, so making something decay faster would also make it
 /// tougher to break.
 /// </summary>
-public abstract partial class IntegrityStatusRunner : StatusRunner
+public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRefreshable
 {
     /// <summary>
     /// Integrity lost per second under nominal conditions, before any multiplier the subclass
@@ -33,6 +33,14 @@ public abstract partial class IntegrityStatusRunner : StatusRunner
     {
         MaxIntegrity = integrity;
         CurrentIntegrity = integrity;
+    }
+
+    /// <summary>A renewed status gets the incoming pool, undoing wear and chips.</summary>
+    public void RefreshDuration(StatusRunner source)
+    {
+        if (source is not IntegrityStatusRunner { MaxIntegrity: > 0f } incoming) { return; }
+
+        SetupIntegrity(incoming.MaxIntegrity);
     }
 
     public override void Start(ICombatant target, HitContext context)

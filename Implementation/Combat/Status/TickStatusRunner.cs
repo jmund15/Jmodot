@@ -194,7 +194,9 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     {
         if (TryGetSourceDuration(source, out var duration))
         {
-            SetDuration(duration);
+            // Zero or less means infinite here, and SetDuration would read it as "end now".
+            if (duration > 0f) { SetDuration(duration); }
+            else { _durationTimer?.Stop(); }
         }
         else
         {

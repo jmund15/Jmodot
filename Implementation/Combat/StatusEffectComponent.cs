@@ -152,7 +152,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
         if (policyResult.ShouldRefreshOldest)
         {
-            // Extend the oldest runner with a matching tag; the incoming runner is never adopted.
+            // Renew the oldest runner with a matching tag; the incoming runner is never adopted.
             RefreshOldestMatchingRunner(runner);
             return false;
         }
@@ -318,7 +318,14 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             var oldest = GetOldestRunnerWithTag(tag);
             if (oldest is IDurationRefreshable refreshable)
             {
+                var timed = oldest as IDurationModifiable;
+                float remaining = timed?.RemainingDuration ?? 0f;
                 refreshable.RefreshDuration(incomingRunner);
+                // The runner has taken the incoming duration; Extend and Max fold the old time back in.
+                if (timed != null && tag.StackPolicy?.DurationBehavior is DurationStackBehavior.Extend or DurationStackBehavior.Max)
+                {
+                    timed.SetDuration(tag.StackPolicy.CalculateDuration(remaining, timed.RemainingDuration));
+                }
                 JmoLogger.Debug(this, $"[Status] Refreshed duration for {tag.TagId}");
                 return;
             }
