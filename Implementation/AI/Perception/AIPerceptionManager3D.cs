@@ -40,7 +40,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
 
     /// <summary>
-    ///     Decay applied to an exit percept when the target's own categories resolve none.
+    ///     How a memory fades when neither the seen thing nor the sensor names a decay.
     ///     Leave unset for a default <see cref="LinearMemoryDecay"/>.
     /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
@@ -48,7 +48,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     private MemoryDecayStrategy? _builtInDecayStrategy;
 
     /// <summary>
-    ///     Decay applied to an exit percept when neither the target's identity nor its categories
+    ///     Decay applied when neither the target's identity or categories nor the sensor
     ///     resolve one. The built-in default is built once and shared: decay strategies are
     ///     immutable at runtime, and allocating a Resource per target-loss churns the native heap
     ///     for no benefit.
