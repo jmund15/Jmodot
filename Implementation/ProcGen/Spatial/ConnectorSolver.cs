@@ -7,7 +7,8 @@ using Godot;
 using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 
-/// <summary>An accepted corridor: its boxes and its junction-to-junction length in cells.</summary>
+/// <summary>An accepted corridor: its boxes and its length in cells. Between facing doors the length counts the gap, so
+/// only touching doors are zero; every other shape is measured junction to junction.</summary>
 internal readonly record struct ConnectorPath(IReadOnlyList<(Vector3I Origin, Vector3I Size)> Boxes, int LengthCells);
 
 /// <summary>How two door faces face each other; decides which corridor families the solver offers between them.</summary>
@@ -51,8 +52,8 @@ internal static class ConnectorSolver
     }
 
     /// <summary>
-    ///     Junction-to-junction length of the shortest corridor between two doors, ignoring other rooms, obstacles and
-    ///     the cap. Zero when the doors abut (one anchor, opposite faces). Null when either face is not cardinal, the ports
+    ///     Length, as <see cref="ConnectorPath" /> states it, of the shortest corridor between two doors, ignoring other
+    ///     rooms, obstacles and the cap. Zero when the doors abut (one anchor, opposite faces). Null when either face is not cardinal, the ports
     ///     differ in width or level,
     ///     or no family <paramref name="policy" /> offers joins them: under <see cref="ConnectorPolicy.Closable" /> a
     ///     back-to-back pair has none, exactly as in <see cref="Solve" />. Also null when the shortest corridor is longer
@@ -76,8 +77,10 @@ internal static class ConnectorSolver
             return 0;
         }
 
-        // Every family is a polyline from one anchor to the other, so no path is shorter than their distance.
-        int distance = Math.Abs(from.AnchorCells.X - to.AnchorCells.X) + Math.Abs(from.AnchorCells.Z - to.AnchorCells.Z);
+        // Every family is a polyline from one door's cell to the other's, so no path is shorter than their distance.
+        Vector3I start = FirstCellOutside(from).AnchorCells;
+        Vector3I end = FirstCellOutside(to).AnchorCells;
+        int distance = Math.Abs(start.X - end.X) + Math.Abs(start.Z - end.Z);
         if (distance > maxCells)
         {
             return null;
@@ -159,19 +162,27 @@ internal static class ConnectorSolver
         int maxLength,
         ConnectorPolicy policy)
     {
+        // The relation is read from the wall lines; every path below runs between the cells just outside the doors.
         DoorRelation relation = Relate(from, to);
+        from = FirstCellOutside(from);
+        to = FirstCellOutside(to);
         if (relation == DoorRelation.Facing)
         {
-            if (SameTangent(from, to, width))
+            if (from.AnchorCells == to.AnchorCells)
+            {
+                Vector3I size = Axis(from.Face) == 0 ? new Vector3I(1, 1, width) : new Vector3I(width, 1, 1);
+                yield return new Path(new[] { (from.AnchorCells, size) }, 1, 0);
+            }
+            else if (SameTangent(from, to, width))
             {
                 Vector3I[] straightPoints = { from.AnchorCells, to.AnchorCells };
                 yield return new Path(
-                    BuildBoxes(straightPoints, width), PolylineLength(straightPoints), 0);
+                    BuildBoxes(straightPoints, width), PolylineLength(straightPoints) + 1, 0);
             }
 
             foreach (Path path in ZPaths(from, to, width, maxLength))
             {
-                yield return path;
+                yield return path with { Length = path.Length + 1 };
             }
 
             yield break;
@@ -237,6 +248,9 @@ internal static class ConnectorSolver
             yield return path;
         }
     }
+
+    private static WorldPort FirstCellOutside(WorldPort door)
+        => door with { AnchorCells = door.AnchorCells + SpatialPoseMath.OutsideStep(door.Face) };
 
     private static Path? LPath(WorldPort from, WorldPort to, int width)
     {
@@ -408,10 +422,11 @@ internal static class ConnectorSolver
         int direction = Sign(from.Face);
         int aAxis = AxisValue(from.AnchorCells, axis);
         int bAxis = AxisValue(to.AnchorCells, axis);
+        // A corner block grows toward the positive side of its point, so a negative-side lane starts a full width out.
         int outside = Math.Max(aAxis, bAxis) + 1;
         if (direction < 0)
         {
-            outside = Math.Min(aAxis, bAxis) - 1;
+            outside = Math.Min(aAxis, bAxis) - width;
         }
 
         int aTangent = TangentValue(from.AnchorCells, tangent);

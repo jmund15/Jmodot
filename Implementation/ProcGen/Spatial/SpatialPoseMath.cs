@@ -316,6 +316,21 @@ internal static class SpatialPoseMath
         };
     }
 
+    /// <summary>
+    ///     The step from a port's anchor to the first cell outside its room. An anchor is a wall line: on +X and +Z
+    ///     the cell it names is already outside, on −X and −Z it is the room's own first cell.
+    /// </summary>
+    internal static Vector3I OutsideStep(PortFace face)
+    {
+        return face switch
+        {
+            PortFace.XPos or PortFace.ZPos => Vector3I.Zero,
+            PortFace.XNeg => new Vector3I(-1, 0, 0),
+            PortFace.ZNeg => new Vector3I(0, 0, -1),
+            _ => throw new ArgumentException($"OutsideStep requires a concrete PortFace; got {face}.", nameof(face)),
+        };
+    }
+
     private static bool IsCardinal(PortFace face)
     {
         return face is PortFace.XPos or PortFace.XNeg or PortFace.ZPos or PortFace.ZNeg;

@@ -21,7 +21,8 @@ public readonly record struct ConnectorRealization
     /// <summary>Axis-aligned connector boxes in normalized floor cells.</summary>
     public IReadOnlyList<CellPlacement> Boxes { get; init; }
 
-    /// <summary>Junction-to-junction length of the connector path in cells: the quantity the authored connector cap bounds.</summary>
+    /// <summary>Length of the connector path in cells, the quantity the authored connector cap bounds: the gap between
+    /// facing doors, and junction to junction for every other shape.</summary>
     public int LengthCells { get; init; }
 
     /// <summary>Creates a connector realization from its endpoint identity, boxes and path length.</summary>

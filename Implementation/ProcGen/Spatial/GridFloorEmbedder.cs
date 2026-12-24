@@ -1473,14 +1473,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
     private static bool OutwardSpanBlocked(CellPose pose, Vector3I footprint, ISpatialPort port, SearchState state)
     {
         WorldSpan span = SpatialPoseMath.SpanOf(pose, footprint, port);
-        Vector3I outwardStep = span.Face switch
-        {
-            PortFace.XPos => new Vector3I(0, 0, 0),
-            PortFace.XNeg => new Vector3I(-1, 0, 0),
-            PortFace.ZPos => new Vector3I(0, 0, 0),
-            PortFace.ZNeg => new Vector3I(0, 0, -1),
-            _ => throw new ArgumentException($"Concrete PortFace required; got {span.Face}.", nameof(port)),
-        };
+        Vector3I outwardStep = SpatialPoseMath.OutsideStep(span.Face);
         Vector3I tangent = span.Face is PortFace.XPos or PortFace.XNeg ? new Vector3I(0, 0, 1) : new Vector3I(1, 0, 0);
 
         // A face pressed against the envelope boundary cannot expose an edge either: an outward cell that would push
