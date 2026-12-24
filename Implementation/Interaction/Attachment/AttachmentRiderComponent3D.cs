@@ -458,8 +458,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     }
 
     /// <summary>
-    /// <paramref name="start"/> moved by <paramref name="step"/>, or as far as the rider's body fits before the first thing
-    /// it would collide with: a host pressed against a wall must not put its rider on the far side.
+    /// <paramref name="start"/> moved by <paramref name="step"/>, or as far as the rider's body fits before the first fixed
+    /// thing it would collide with: a host pressed against a wall must not put its rider on the far side. A body that can
+    /// move does not count: stopping at one would set the rider down inside its host.
     /// </summary>
     private Vector3 StopAtWall(Vector3 start, Vector3 step)
     {
@@ -472,13 +473,26 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         var query = PhysicsRayQueryParameters3D.Create(probe, probe + step + (ahead * radius), mask);
         var ignored = new Godot.Collections.Array<Rid> { this._body.GetRid() };
         if (this._collisionExceptionHost != null) { ignored.Add(this._collisionExceptionHost.GetRid()); }
-        query.Exclude = ignored;
-        var hit = this._body.GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count == 0) { return start + step; }
+        var space = this._body.GetWorld3D().DirectSpaceState;
+        while (true)
+        {
+            query.Exclude = ignored;
+            var hit = space.IntersectRay(query);
+            if (hit.Count == 0) { return start + step; }
 
-        var room = start.DistanceTo(hit["position"].AsVector3() - (Vector3.Up * ProbeHeight)) - radius;
-        return start + (ahead * Mathf.Max(0f, room));
+            if (NeverMoves(hit["collider"].AsGodotObject()))
+            {
+                var room = start.DistanceTo(hit["position"].AsVector3() - (Vector3.Up * ProbeHeight)) - radius;
+                return start + (ahead * Mathf.Max(0f, room));
+            }
+
+            ignored.Add(hit["rid"].AsRid());
+        }
     }
+
+    // A moving platform and a carried object are static bodies to the engine, and both move.
+    private static bool NeverMoves(GodotObject collider)
+        => collider is GridMap or CsgShape3D or (StaticBody3D and not AnimatableBody3D and not IGrabbable3D);
 
     private float MeasureRequiredSeparation(Node3D hostRoot, Vector3 currentPosition)
     {
