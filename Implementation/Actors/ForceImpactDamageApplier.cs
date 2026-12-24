@@ -182,7 +182,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
             return;
         }
 
-        var damage = DamageProfile.CalculateDamage(info.SpeedAlongNormal + ((CarriedSpeedWeight - 1f) * info.CarriedAlongNormal));
+        var damage = DamageProfile.CalculateDamage(info.SpeedAlongNormal + (info.GivesWay ? 0f : (CarriedSpeedWeight - 1f) * info.CarriedAlongNormal));
         if (damage <= 0f)
         {
             // VelocityThreshold inside the profile gates severity; the attribution gate

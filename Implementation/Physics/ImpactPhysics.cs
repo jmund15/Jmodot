@@ -2,7 +2,9 @@ namespace Jmodot.Implementation.Physics;
 
 using Godot;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.Movement;
 using Jmodot.Core.Physics;
+using Jmodot.Implementation.Actors;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Core.Stats;
 
@@ -28,6 +30,27 @@ public static class ImpactPhysics
             return impactable;
         }
         return node as IImpactable;
+    }
+
+    /// <summary>
+    /// How fast something else bears <paramref name="body"/> along right now: a hold that has taken it, else the current
+    /// it moves in. What a surface stops is no motion, so a body pinned on a wall is borne at nothing.
+    /// </summary>
+    public static Vector3 BorneVelocity(Node body)
+    {
+        if (!body.TryGetFirstChildOfInterface<IBlackboard>(out var bb) || bb == null
+            || !bb.TryGet<ICharacterController3D>(BBDataSig.CharacterController, out var controller) || controller == null)
+        {
+            return (body as IImpactable)?.CarriedVelocity ?? Vector3.Zero;
+        }
+
+        var current = controller.CarriedVelocity;
+        if (!bb.TryGet<ExternalForceReceiver3D>(BBDataSig.ExternalForceReceiver, out var receiver) || receiver == null) { return current; }
+        var borne = receiver.RecentCarry;
+        float speed = borne.Length();
+        if (!(speed > 0f)) { return current; }
+        var way = borne / speed;
+        return way * Mathf.Clamp((controller.Velocity + current).Dot(way), 0f, speed);
     }
 
     /// <summary>

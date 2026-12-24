@@ -10,6 +10,7 @@ using Core.Components;
 using Core.Movement;
 using Core.Pooling;
 using Implementation.AI.BB;
+using Implementation.Physics;
 using Shared;
 
 /// <summary>
@@ -191,19 +192,21 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
             }
 
             var normal = col.GetNormal();
-            // What carries this body may carry the one it bumps too, so between two bodies only the speed against the
-            // carrier counts. A fixed surface takes all of it.
-            bool isFixed = collider is not (CharacterBody3D or RigidBody3D);
-            var velocity = isFixed ? _controller.PreMoveVelocity : _controller.PreMoveVelocity - carry;
+            // What bears the other body along too is no part of the strike: two bodies in one current meet as at rest.
+            bool givesWay = collider is CharacterBody3D or RigidBody3D;
+            var shared = givesWay ? ImpactPhysics.BorneVelocity(collider) : Vector3.Zero;
+            var velocity = _controller.PreMoveVelocity - shared;
             var speedAlongNormal = ImpactInfo.ComputeSpeedAlongNormal(velocity, normal);
-            var carriedAlongNormal = isFixed
-                ? MathF.Min(ImpactInfo.ComputeSpeedAlongNormal(carry, normal), speedAlongNormal)
-                : 0f;
+            var carriedAlongNormal = MathF.Min(ImpactInfo.ComputeSpeedAlongNormal(carry - shared, normal), speedAlongNormal);
             var approachSpeed = velocity.Length();
-            if (approachSpeed + carriedAlongNormal < MinImpactSpeed) { continue; }
+            if (approachSpeed + (givesWay ? 0f : carriedAlongNormal) < MinImpactSpeed) { continue; }
 
             _newContactsThisFrame.Add(id);
-            var info = new ImpactInfo(speedAlongNormal, approachSpeed, normal, collider) { CarriedAlongNormal = carriedAlongNormal };
+            var info = new ImpactInfo(speedAlongNormal, approachSpeed, normal, collider)
+            {
+                CarriedAlongNormal = carriedAlongNormal,
+                GivesWay = givesWay,
+            };
             Dispatch(info);
         }
 
@@ -275,10 +278,16 @@ public readonly record struct ImpactInfo(
     Node3D Collider)
 {
     /// <summary>
-    /// How much of <c>SpeedAlongNormal</c> is a carry (a wave, a drag) driving the body into the surface. Zero unless
-    /// the surface is fixed: two carried bodies that bump share their carrier's motion.
+    /// How much of <c>SpeedAlongNormal</c> is a carry (a wave, a drag) driving the body into what it struck. What carries
+    /// the other body too is in neither: two bodies on one carrier strike each other at what they differ by.
     /// </summary>
     public float CarriedAlongNormal { get; init; }
+
+    /// <summary>
+    /// Whether the thing struck is a body, which can be pushed, and not a fixed surface. A carry drives harder into what is
+    /// fixed; into what gives way it is speed like any other.
+    /// </summary>
+    public bool GivesWay { get; init; }
 
     /// <summary>
     /// Angle between the body's travel and the contact normal, in degrees: 0° is dead-on, 90° a

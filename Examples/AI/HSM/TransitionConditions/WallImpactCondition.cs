@@ -51,7 +51,8 @@ public partial class WallImpactCondition : CombatLogCondition
     /// severity of the hit, not how fast the body was travelling. Below this, the contact is a
     /// gentle bump. Distinct from <see cref="ImpactDetector"/>'s own <c>MinImpactSpeed</c>, which
     /// gates the body's TOTAL speed upstream: a fast scrape can clear the detector and fail here.
-    /// The part of it that carried the body counts twice here as it does there.
+    /// The part of it that carried the body counts twice against a fixed surface, as it does there, and not at all
+    /// against a thing that gives way: a carry that runs a body into another is a bump, not a wall.
     /// </summary>
     [Export(PropertyHint.Range, "0.1,100,0.1")]
     public float MinSpeedAlongNormal { get; private set; } = 6f;
@@ -71,7 +72,8 @@ public partial class WallImpactCondition : CombatLogCondition
     {
         foreach (var r in log.GetAllCombatResultsWithinCombatTime<ImpactResult>(LookbackSeconds))
         {
-            if (r.Info.SpeedAlongNormal + r.Info.CarriedAlongNormal < MinSpeedAlongNormal) { continue; }
+            float carried = r.Info.GivesWay ? -r.Info.CarriedAlongNormal : r.Info.CarriedAlongNormal;
+            if (r.Info.SpeedAlongNormal + carried < MinSpeedAlongNormal) { continue; }
             if (!r.Info.IsWall(WallNormalThreshold)) { continue; }
             if (r.Info.ApproachDegrees > MaxApproachAngleDegrees) { continue; }
             if (r.Info.Collider.HasCategory(ExcludeCategory)) { continue; }
