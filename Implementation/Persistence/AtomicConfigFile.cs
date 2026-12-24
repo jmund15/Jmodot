@@ -14,6 +14,7 @@ using Jmodot.Implementation.Shared;
 /// <see cref="LoadOrCreate"/> an unreadable file is set aside under <c>.corrupt</c>
 /// (<see cref="AtomicFileHelper.SetAside"/>), and a fresh empty <see cref="ConfigFile"/> is returned. When it cannot
 /// be set aside it stays in place, and the caller must not save over it.
+/// A load that found a file and read nothing goes to <see cref="SaveHealth"/>.
 /// <see cref="LoadOrCreate"/> and <see cref="SaveAtomic"/> first finish a write that was interrupted after the delete.
 /// </remarks>
 public static class AtomicConfigFile
@@ -28,6 +29,7 @@ public static class AtomicConfigFile
     {
         // Setting an unreadable file aside can uncover the temp copy of an interrupted write, which is read next.
         string marker;
+        var found = false;
         do
         {
             if (AtomicFileHelper.RecoverTemp(userPath, AtomicFileHelper.LoadRetryCount) is { } recoveryErr)
@@ -41,6 +43,7 @@ public static class AtomicConfigFile
                 break;
             }
 
+            found = true;
             marker = err == Error.Ok ? AtomicFileHelper.CorruptMarker : AtomicFileHelper.UnopenedMarker;
 
             // One instance per attempt, because a failed Load can leave partial values behind.
@@ -58,6 +61,11 @@ public static class AtomicConfigFile
             JmoLogger.Warning(LogTag, $"[Persistence:ConfigIO] LoadOrCreate: no value could be read from '{userPath}' ({err})");
         }
         while (AtomicFileHelper.SetAside(userPath, marker, LogTag) == Error.Ok);
+
+        if (found)
+        {
+            SaveHealth.ReportLoad(SaveTrouble.NothingLoaded);
+        }
 
         return new ConfigFile();
     }

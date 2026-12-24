@@ -23,13 +23,13 @@ public enum SaveTrouble
 /// </summary>
 /// <remarks>
 /// Saves load at start-up, before anything that shows a message exists, so <see cref="Listen"/> first repeats each
-/// kind that already happened. A failed write is reported once while any file stays unwritten, however many writes
-/// fail: a full disk fails them all. Each failed load is reported.
+/// kind that already happened. Writes that keep failing are reported once, because a full disk fails them all; the
+/// next failure after any save reached the disk is reported again. Each failed load is reported.
 /// </remarks>
 public static class SaveHealth
 {
-    private static readonly HashSet<string> Unwritten = new();
     private static readonly List<SaveTrouble> Happened = new();
+    private static bool _writesFail;
     private static event Action<SaveTrouble> Reported = delegate { };
 
     /// <summary>
@@ -48,25 +48,16 @@ public static class SaveHealth
 
     public static void StopListening(Action<SaveTrouble> listener) => Reported -= listener;
 
-    /// <summary>Takes the result of every write of the save at <paramref name="path"/>, successful ones too.</summary>
-    public static void ReportWrite(string path, Error result)
+    /// <summary>Takes the result of every write of a save, successful ones too.</summary>
+    public static void ReportWrite(Error result)
     {
-        if (result == Error.Ok)
-        {
-            Unwritten.Remove(path);
-            return;
-        }
-
-        var wasWorking = Unwritten.Count == 0;
-        Unwritten.Add(path);
-        if (wasWorking)
+        var alreadyFailing = _writesFail;
+        _writesFail = result != Error.Ok;
+        if (_writesFail && !alreadyFailing)
         {
             Report(SaveTrouble.WriteFailed);
         }
     }
-
-    /// <summary>For a deleted save: nothing of it is waiting to be written any more.</summary>
-    public static void Forget(string path) => Unwritten.Remove(path);
 
     public static void ReportLoad(SaveTrouble trouble) => Report(trouble);
 
@@ -82,7 +73,7 @@ public static class SaveHealth
 
     internal static void Reset()
     {
-        Unwritten.Clear();
+        _writesFail = false;
         Happened.Clear();
     }
 }

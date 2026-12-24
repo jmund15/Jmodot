@@ -135,7 +135,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     {
         var err = this.WriteUnlessBlocked(data);
         this.HasFailedWrite = err != Error.Ok;
-        SaveHealth.ReportWrite(this.Path, err);
+        SaveHealth.ReportWrite(err);
         return err;
     }
 
@@ -145,7 +145,6 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
     public Error Delete()
     {
         this.HasFailedWrite = false;
-        SaveHealth.Forget(this.Path);
         return AtomicResourceFile.DeleteIfExists(this.Path);
     }
 
