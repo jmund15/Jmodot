@@ -18,7 +18,7 @@ using System.Collections.Generic;
 /// fold target (the first damage-contributing factory in <c>DefaultEffects</c>) and produces NO
 /// effect of its own — one damage effect, one crit roll. A returned factory that is not marked but
 /// whose <c>Create</c> yields a <see cref="Jmodot.Implementation.Combat.Effects.DamageEffect"/> is rejected loudly and not added: a sibling
-/// <see cref="Jmodot.Implementation.Combat.Effects.DamageEffect"/> would corrupt first-only base-damage extraction downstream.
+/// <see cref="Jmodot.Implementation.Combat.Effects.DamageEffect"/> would roll its own crit beside the swing's.
 /// </para>
 /// <para>
 /// That rejection is the FULL extent of the framework's damage policing. Damage delivered through

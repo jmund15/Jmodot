@@ -18,8 +18,8 @@ using Shared;
 /// </summary>
 public struct DistanceScaledDamageEffect : IDamageEffect
 {
-    public readonly float BaseDamage;
-    public readonly float BaseKnockback;
+    public float BaseDamage { get; }
+    public float BaseKnockback { get; }
     public readonly bool IsCritical;
     public readonly float KnockbackVelocityScaling;
     public readonly CritResolution Mode;
@@ -68,6 +68,20 @@ public struct DistanceScaledDamageEffect : IDamageEffect
             ? BaseDamage * _damageFalloff.GetMultiplier(context.DistanceFromEpicenter)
             : 0f;
     }
+
+    public IDamageEffect Rescaled(float damageScale, float knockbackScale) => new DistanceScaledDamageEffect(
+        BaseDamage * damageScale,
+        BaseKnockback * knockbackScale,
+        Tags,
+        IsCritical,
+        _damageFalloff,
+        _knockbackFalloff,
+        KnockbackVelocityScaling,
+        Visual,
+        Mode,
+        CritChance,
+        CritMultiplier,
+        CritEffectIndex);
 
     public CombatResult? Apply(ICombatant target, HitContext context, float incomingMagnitudeScale = 1.0f)
     {

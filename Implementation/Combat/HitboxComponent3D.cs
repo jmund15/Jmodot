@@ -659,7 +659,7 @@ using AI.BB;
                     if (effect is Effects.DamageEffect)
                     {
                         LogFoldViolationOnce(ref _unmarkedSlotDamageLatch, factorySource,
-                            $"factory source supplied '{factory.GetType().Name}', which produces a DamageEffect without implementing {nameof(IDamageContributingFactory)} — effect NOT added (a sibling DamageEffect corrupts first-only base-damage extraction) (first offender shown; one report per source)");
+                            $"factory source supplied '{factory.GetType().Name}', which produces a DamageEffect without implementing {nameof(IDamageContributingFactory)} — effect NOT added (its base damage must fold into the swing's one DamageEffect, which rolls crit once) (first offender shown; one report per source)");
                     }
                     else
                     {

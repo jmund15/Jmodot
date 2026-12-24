@@ -68,6 +68,26 @@ public class DamageEffect : IDamageEffect
     /// <summary>Init-syntax constructor: <c>new DamageEffect { DamageAmount = ..., ... }</c>.</summary>
     public float DamageFor(in HitContext context) => DamageAmount;
 
+    public float BaseDamage => DamageAmount;
+
+    public IDamageEffect Rescaled(float damageScale, float knockbackScale) => new DamageEffect
+    {
+        DamageAmount = DamageAmount * damageScale,
+        BaseKnockback = BaseKnockback * knockbackScale,
+        IsCritical = IsCritical,
+        Mode = Mode,
+        CritChance = CritChance,
+        CritMultiplier = CritMultiplier,
+        CritEffectIndex = CritEffectIndex,
+        KnockbackVelocityScaling = KnockbackVelocityScaling,
+        DistanceFalloff = DistanceFalloff,
+        ConeAngleFalloff = ConeAngleFalloff,
+        MaxRange = MaxRange,
+        MaxAngleDegrees = MaxAngleDegrees,
+        Tags = Tags,
+        Visual = Visual,
+    };
+
     public DamageEffect() { }
 
     /// <summary>
