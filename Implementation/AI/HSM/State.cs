@@ -36,8 +36,25 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// A list of potential transitions from this state. On each physics tick,
-    /// the state checks these transitions in order and executes the first one whose conditions are met.
+    /// When this state takes over from its siblings. The first rule that passes wins. Siblings higher in the scene
+    /// tree are asked first.
+    /// </summary>
+    [Export] public GColl.Array<StateEntryRule> EntryRules { get; private set; } = new();
+
+    /// <summary>
+    /// How hard it is to break into this state. Open: any rule. Steady: Strong and Unstoppable rules. Locked:
+    /// Unstoppable rules only. Final: nothing. A status such as freeze still lands on the body, and takes over once
+    /// a lower guard lets it.
+    /// </summary>
+    [Export] public StateGuard Guard { get; private set; }
+
+    /// <summary>What can interrupt this state, worked out from the entry rules around it and its Guard.</summary>
+    [Export(PropertyHint.MultilineText)]
+    public string Takeovers { get => StateMoves.Describe(this); private set { } }
+
+    /// <summary>
+    /// Moves only this state makes, asked in order after the entry rules of its siblings. The first one whose
+    /// conditions pass happens.
     /// </summary>
     [Export]
     protected GColl.Array<StateTransition> Transitions { get; private set; } = new();
@@ -50,12 +67,26 @@ public partial class State : Node, IState
     public IEnumerable<StateTransition> Routes
         => Transitions.Where(t => t != null && t.TargetStatePath != null && !t.TargetStatePath.IsEmpty);
 
-    /// <summary>True when some transition in <see cref="Routes"/> satisfies <paramref name="predicate"/>.</summary>
-    public bool HasRoute(Func<StateTransition, bool> predicate) => Routes.Any(predicate);
+    /// <summary>
+    /// True when a rule that can move the machine out of this state satisfies <paramref name="predicate"/>: one of
+    /// <see cref="Routes"/>, or an entry rule of a state that can take over from it.
+    /// </summary>
+    public bool HasRoute(Func<MoveRule, bool> predicate)
+        => Routes.Any(predicate)
+           || StateMoves.Takeovers(this).Takers.Any(taker => taker != this && taker.EntryRules.Any(rule => rule != null && predicate(rule)));
 
-    protected List<StateTransition> UniqueTransitions { get; private set; } = new();
+    /// <summary>
+    /// The highest guard among this state and the states active inside it, read now. An entry rule takes over when
+    /// its strength is above it.
+    /// </summary>
+    public StateGuard GuardInForce => StateMoves.Higher(Guard, InnerGuard);
+
+    /// <summary>The highest guard among the states active inside this one.</summary>
+    protected virtual StateGuard InnerGuard => StateGuard.Open;
+
+    private List<StateMove> _moves = new();
+    private readonly HashSet<MoveRule> _loggedStops = new();
     private Jmodot.Core.Combat.CombatLogMark _entryMark;
-    private Dictionary<StateTransition, State> _resolvedTransitions = new();
 
     /// <summary>
     /// Optional stat context applied while this state is active.
@@ -106,11 +137,11 @@ public partial class State : Node, IState
     public bool IsActive { get; protected set; }
 
     /// <summary>
-    /// The transition currently being evaluated. Set before EmitSignal, cleared after.
-    /// Used by CompoundState to call OnTransitionCommitted on conditions after a successful commit.
+    /// The rule of the move being asked for. Set before EmitSignal, cleared after.
+    /// Used by CompoundState to call OnTransitionCommitted on its conditions once the move is made.
     /// Relies on Godot signals being synchronous — the handler runs inline before this is cleared.
     /// </summary>
-    internal StateTransition? ActiveTransition { get; set; }
+    internal MoveRule? ActiveRule { get; set; }
 
     /// <summary>
     /// Whether the move this state asked for last was made. The compound that makes the move sets it, and each
@@ -124,47 +155,8 @@ public partial class State : Node, IState
         Agent = agent;
         BB = bb;
 
-        // OLD
-        // manually deep duplicate every transition (and therefore condition)
-        // otherwise instantiated scenes will share the same resource, which will cripple transition logic
-        // transition.ResourceLocalToScene = true;
-        // foreach (var condition in transition.Conditions)
-        // {
-        //     condition.ResourceLocalToScene = true;
-        // }
-        //var dupedTransition = (StateTransition)transition.DuplicateDeep(Resource.DeepDuplicateMode.Internal); // TODO: ensure this is the correct duplicate mode! may need 'All'
-        // foreach (var condition in dupedTransition.Conditions.Where(c => c.IsValid()))
-        // {
-        //     condition.Init(agent, bb);
-        // }
-        // UniqueTransitions.Add(dupedTransition!);
-
-        // --- IMPORTANT ---
-        // Transitions are now stateless resources, so we don't need to duplicate them.
-        // We just add them to the UniqueTransitions list (or just use Transitions directly if UniqueTransitions is redundant).
-        // For now, let's populate UniqueTransitions to keep the rest of the code working.
-        foreach (var transition in Transitions.Where(t => t.IsValid()))
-        {
-            UniqueTransitions.Add(transition);
-        }
-
-        if (UniqueTransitions.Count < Transitions.Count)
-        {
-            JmoLogger.Error(this, $"State '{Name}' has an empty Transitions slot; that move can never happen.");
-        }
-
-        foreach (var t in UniqueTransitions)
-        {
-            var target = GetNodeOrNull<State>(t.TargetStatePath);
-            if (target != null)
-            {
-                _resolvedTransitions[t] = target;
-            }
-            else
-            {
-                JmoLogger.Error(this, $"Transition '{t.ResourceName}'s NodePath {t.TargetStatePath}) was not found!");
-            }
-        }
+        ReportUnusableRules();
+        _moves = StateMoves.For(this);
 
         _statContextRegistration.Resolve(BB, ActiveStatContext);
         _quirkRegistration.Resolve(BB, MovementQuirks, this);
@@ -181,6 +173,7 @@ public partial class State : Node, IState
     {
         _entryMark = BB != null && BB.TryGet<Jmodot.Core.Combat.CombatLog>(BBDataSig.CombatLog, out var log) && log != null
             ? log.Mark() : Jmodot.Core.Combat.CombatLogMark.Origin;
+        _loggedStops.Clear();
         _statContextRegistration.Apply();
         _quirkRegistration.Register();
 
@@ -217,7 +210,7 @@ public partial class State : Node, IState
         OnProcessPhysics(delta);
         if (IsActive)
         {
-            CheckTransitions();
+            AskMoves();
         }
     }
 
@@ -273,50 +266,66 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// Asks the exported transitions in order and stops at the first one that is made. A move the running
-    /// state refuses is passed over, so an urgent move behind it is still asked on the same tick.
+    /// Asks this state's moves in order and stops at the first one that is made. A move the running state refuses
+    /// is passed over, so an urgent move behind it is still asked on the same tick.
     /// </summary>
-    private void CheckTransitions()
+    private void AskMoves()
     {
-        foreach (var transition in UniqueTransitions)
+        foreach (var move in _moves)
         {
-            if (!transition.IsValid())
+            var stopped = IsStoppedByGuard(move);
+            if (stopped && _loggedStops.Contains(move.Rule)) { continue; }
+            if (!move.Rule.AreConditionsMet(Agent, BB, _entryMark)) { continue; }
+
+            if (stopped)
             {
+                _loggedStops.Add(move.Rule);
+                JmoLogger.Debug(this, $"[HSM] The guard of '{Name}' stops '{move.Target.Name}' from taking over.");
                 continue;
             }
 
-            // A transition with an empty path is invalid.
-            if (transition.TargetStatePath == null || transition.TargetStatePath.IsEmpty)
+            if (!move.Target.IsValid())
             {
+                JmoLogger.Error(this, $"'{Name}' cannot make a move: its target state was freed.");
                 continue;
             }
 
-            // A transition with no conditions is not checked automatically.
-            // It must be triggered manually by emitting the TransitionState signal from state logic.
-            if (transition.Conditions.Count == 0)
+            // The compound reads the rule while the signal runs, and Godot signals run their handlers inline.
+            ActiveRule = move.Rule;
+            MoveCommitted = false;
+            EmitSignal(SignalName.TransitionState, this, move.Target, move.Rule.Urgent, move.Propagates);
+            ActiveRule = null;
+            if (MoveCommitted) { return; }
+        }
+    }
+
+    private bool IsStoppedByGuard(in StateMove move)
+        => move.Rule is StateEntryRule rule && !rule.Beats(move.Target == this ? InnerGuard : GuardInForce);
+
+    private void ReportUnusableRules()
+    {
+        if (Transitions.Any(t => !t.IsValid()))
+        {
+            JmoLogger.Error(this, $"State '{Name}' has an empty Transitions slot; that move can never happen.");
+        }
+        if (EntryRules.Any(rule => !rule.IsValid()))
+        {
+            JmoLogger.Error(this, $"State '{Name}' has an empty Entry Rules slot; that rule can never take over.");
+        }
+        foreach (var t in Transitions.Where(t => t.IsValid()))
+        {
+            if (t.TargetStatePath == null || t.TargetStatePath.IsEmpty || GetNodeOrNull<State>(t.TargetStatePath) == null)
             {
-                continue;
+                JmoLogger.Error(this, $"Transition '{t.ResourceName}' of '{Name}' finds no state at '{t.TargetStatePath}'.");
             }
+        }
+    }
 
-            bool conditionsMet = transition.AreConditionsMet(Agent, BB, _entryMark);
-
-            if (conditionsMet && _resolvedTransitions.TryGetValue(transition, out State targetState))
-            {
-                if (!targetState.IsValid())
-                {
-                    JmoLogger.Error(this, $"Transition condition met, but NodePath '{transition.TargetStatePath}' did not resolve to a valid State node.");
-                    continue;
-                }
-
-                // Store the active transition so CompoundState can call OnTransitionCommitted
-                // on its conditions after a successful commit. Cleared after EmitSignal returns
-                // (Godot signals are synchronous — handler runs inline).
-                ActiveTransition = transition;
-                MoveCommitted = false;
-                EmitSignal(SignalName.TransitionState, this, targetState, transition.Urgent, transition.CanPropagateUp);
-                ActiveTransition = null;
-                if (MoveCommitted) { return; }
-            }
+    public override void _ValidateProperty(GColl.Dictionary property)
+    {
+        if (property["name"].AsStringName() == PropertyName.Takeovers)
+        {
+            property["usage"] = (long)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly | PropertyUsageFlags.ScriptVariable);
         }
     }
 
@@ -337,6 +346,11 @@ public partial class State : Node, IState
     internal void SetMovementQuirksForTest(GColl.Array<MovementQuirk3D> quirks) => MovementQuirks = quirks;
 
     internal void _TestAddTransition(StateTransition transition) => Transitions.Add(transition);
+    internal void _TestAddEntryRule(StateEntryRule rule) => EntryRules.Add(rule);
+    internal void _TestSetGuard(StateGuard guard) => Guard = guard;
+
+    /// <summary>Forgets every move, so only the test moves this state on. Call it after Init.</summary>
+    internal void _TestClearMoves() => _moves.Clear();
 #endif
     #endregion
 
@@ -360,6 +374,12 @@ public partial class State : Node, IState
             {
                 warnings.Add("Face Target needs a fallback profile; this AnimationClaimResolver is arbitration-only.");
             }
+        }
+
+        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Entry Rules", EntryRules));
+        if (EntryRules.Count > 0 && GetParent() is not CompoundState)
+        {
+            warnings.Add("Entry Rules are never asked here: this state has no CompoundState parent, so there is no sibling to take over from.");
         }
 
         for (int i = 0; i < Transitions.Count; i++)

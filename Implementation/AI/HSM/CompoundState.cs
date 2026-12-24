@@ -61,6 +61,8 @@ using Shared.GodotExceptions;
             }
         }
 
+        protected override StateGuard InnerGuard => PrimarySubState is { IsActive: true } inner ? inner.GuardInForce : StateGuard.Open;
+
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
 
         private DebugSMComponent _debugComponent;
@@ -232,10 +234,10 @@ using Shared.GodotExceptions;
             {
                 // Forward the active transition up the hierarchy so the committing
                 // CompoundState can call OnTransitionCommitted on its conditions.
-                ActiveTransition = oldSubState.ActiveTransition;
+                ActiveRule = oldSubState.ActiveRule;
                 MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
-                ActiveTransition = null;
+                ActiveRule = null;
                 oldSubState.MoveCommitted = MoveCommitted;
                 return;
             }
@@ -268,14 +270,13 @@ using Shared.GodotExceptions;
             oldSubState.MoveCommitted = true;
             PrimarySubState = newSubState;
             FiniteSubStates[PrimarySubState] = true;
-            // Capture the committed transition BEFORE Enter() — resilient to future
-            // re-entrant transitions that could clear the originating state's ActiveTransition.
-            var committedTransition = oldSubState.ActiveTransition;
+            // Read before Enter(): a move made while entering would clear it.
+            var committedRule = oldSubState.ActiveRule;
 
             PrimarySubState.Enter();
-            if (committedTransition != null)
+            if (committedRule != null)
             {
-                foreach (var condition in committedTransition.Conditions)
+                foreach (var condition in committedRule.Conditions)
                 {
                     if (condition.IsValid())
                     {
