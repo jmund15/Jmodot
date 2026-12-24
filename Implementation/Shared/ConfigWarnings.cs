@@ -147,6 +147,13 @@ public static class ConfigWarnings
     /// rendered fault, so the throw and the Inspector never disagree.
     /// </summary>
     /// <exception cref="NodeConfigurationException">The slot is empty, or faults on its own or against <paramref name="agent"/>.</exception>
+    /// <summary>Throws when the optional slot holds a resource that reports a fault; an empty slot passes.</summary>
+    public static void RequireValidSlot<T>(string slotLabel, T? slot, Node host) where T : Resource
+    {
+        var faults = ResourceSlotWarnings(slotLabel, slot, required: false);
+        if (faults.Length > 0) { throw new NodeConfigurationException(faults[0], host); }
+    }
+
     public static void RequireSlot<T>(string slotLabel, T? slot, Node agent, Node host) where T : Resource
     {
         var faults = SlotWarnings(slotLabel, slot, agent, required: true);

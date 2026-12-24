@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.AI.Navigation;
 using System.Collections.Generic;
 using System.Linq;
 using Core.Identification;
+using Core.Shared;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.AI.Perception;
 using Physics;
@@ -19,7 +20,7 @@ using Shared;
 /// Pairs with WaypointSteeringAction (_succeedOnReach=true) in a BT Sequence.
 /// </summary>
 [GlobalClass, Tool]
-public partial class CoverWaypointSelection : WaypointSelectionStrategy
+public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResourceConfigurationWarnings
 {
     /// <summary>
     /// Category to query from AIPerceptionManager3D for threat position.
@@ -27,8 +28,15 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy
     /// </summary>
     [Export] private Category? _threatCategory;
 
-    /// <summary>Legacy BB key fallback. Only used when _threatCategory is null.</summary>
-    [Export] private StringName _threatPositionKey = new("Critter_ThreatPosition");
+    /// <summary>
+    /// Blackboard key holding the threat's position, read when there is no category to query. Name it only where
+    /// something writes it.
+    /// </summary>
+    [Export] private StringName _threatPositionKey = new("");
+
+    public string[] GetResourceConfigurationWarnings() => _threatCategory == null && _threatPositionKey.IsEmpty
+        ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }
+        : System.Array.Empty<string>();
 
     [Export(PropertyHint.Range, "5.0, 25.0, 0.5")]
     private float _searchRadius = 12.0f;

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.AI.Navigation;
 
 using System.Collections.Generic;
 using Core.Identification;
+using Core.Shared;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.AI.Perception;
 using Shared;
@@ -17,7 +18,7 @@ using Shared;
 /// picks ONE destination and navigates to it via nav-mesh-routed pathfinding.
 /// </summary>
 [GlobalClass, Tool]
-public partial class ThreatAwareWaypointSelection : WaypointSelectionStrategy
+public partial class ThreatAwareWaypointSelection : WaypointSelectionStrategy, IResourceConfigurationWarnings
 {
     /// <summary>
     /// Category to query from AIPerceptionManager3D for threat position.
@@ -25,8 +26,15 @@ public partial class ThreatAwareWaypointSelection : WaypointSelectionStrategy
     /// </summary>
     [Export] private Category? _threatCategory;
 
-    /// <summary>Legacy BB key fallback. Only used when _threatCategory is null.</summary>
-    [Export] private StringName _threatPositionKey = new("Critter_ThreatPosition");
+    /// <summary>
+    /// Blackboard key holding the threat's position, read when there is no category to query. Name it only where
+    /// something writes it.
+    /// </summary>
+    [Export] private StringName _threatPositionKey = new("");
+
+    public string[] GetResourceConfigurationWarnings() => _threatCategory == null && _threatPositionKey.IsEmpty
+        ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }
+        : System.Array.Empty<string>();
 
     [Export(PropertyHint.Range, "5.0, 40.0, 0.5")]
     private float _fleeDistance = 20.0f;

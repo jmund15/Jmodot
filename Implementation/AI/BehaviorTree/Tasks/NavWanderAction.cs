@@ -58,6 +58,7 @@ public partial class NavWanderAction : SteeringBehaviorAction
     public override void Init(Node agent, IBlackboard bb)
     {
         base.Init(agent, bb);
+        ConfigWarnings.RequireValidSlot("Waypoint Strategy", _waypointStrategy, this);
         _rng = EntityRngResolver.Resolve(bb, SeedKinds.ZoneShape, Agent, this, this, ref _warnedNoSeed);
     }
 
