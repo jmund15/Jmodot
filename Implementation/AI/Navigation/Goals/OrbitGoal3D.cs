@@ -78,11 +78,12 @@ public partial class OrbitGoal3D : SteeredGoal3D
     {
         bool warned = false;
         float unit = EntityRngResolver.ResolveUnit(bb, SeedKinds.OrbitGoal, this, ref warned);
+        float direction = EntityRngResolver.ResolveUnit(bb, SeedKinds.OrbitDirection, this, ref warned);
 
         var runtime = new OrbitRuntime
         {
             Radius = Radius + (2f * unit - 1f) * RadiusSpread,
-            ActivationSign = unit < 0.5f ? 1f : -1f,
+            ActivationSign = direction < 0.5f ? 1f : -1f,
             ActivationTimeToFlip = FlipIntervalSeconds * (0.5f + 0.5f * unit),
         };
         runtime.ResetActivation();

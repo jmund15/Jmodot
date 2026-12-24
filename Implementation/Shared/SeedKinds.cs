@@ -46,6 +46,7 @@ public static class SeedKinds
     [SeedStreamKey("lag")] public const string Lag = "lag";
     [SeedStreamKey("probability_to_run")] public const string ProbabilityToRun = "probability_to_run";
     [SeedStreamKey("orbit_goal")] public const string OrbitGoal = "orbit_goal";
+    [SeedStreamKey("orbit_direction")] public const string OrbitDirection = "orbit_direction";
 
     // A body split off an existing one derives from its parent's entity seed plus its ordinal, so
     // several fragments promoting in one frame diverge from the parent and from each other.
