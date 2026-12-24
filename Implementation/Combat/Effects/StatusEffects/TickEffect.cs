@@ -18,7 +18,12 @@ public class TickEffect : ISpreadAwareCombatEffect
 {
     public PackedScene Prefab { get; private init; }
 
+    /// <summary>
+    /// Seconds the first status lasts; 0 or less never ends. A host may override it before the first apply.
+    /// A status caught by spread lasts the constructed length instead.
+    /// </summary>
     public float Duration { get; set; }
+    private readonly float _authoredDuration;
     public float Interval { get; init; }
     public ICombatEffect PerTickEffect { get; private init; } = null!;
     public PackedScene? PersistentVisuals { get; private init; }
@@ -54,6 +59,7 @@ public class TickEffect : ISpreadAwareCombatEffect
     {
         Prefab = prefab;
         Duration = duration;
+        _authoredDuration = duration;
         Interval = interval;
         PerTickEffect = perTickEffect;
         TickVisuals = tickVisuals;
@@ -96,7 +102,9 @@ public class TickEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Duration, Interval, PerTickEffect, TickVisuals, PersistentVisuals, Tags, StatusVisual);
+        // Whoever catches it from someone else must not inherit a host's override.
+        var duration = SpreadGeneration > 0 ? _authoredDuration : Duration;
+        runner.Setup(duration, Interval, PerTickEffect, TickVisuals, PersistentVisuals, Tags, StatusVisual);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);
