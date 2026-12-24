@@ -7,6 +7,10 @@ using Jmodot.Core.Actors;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.EffectDefinitions;
+using Jmodot.Core.Combat.Reactions;
+using Jmodot.Core.Combat.Status;
+using Jmodot.Implementation.Body.Segmented;
+using Jmodot.Implementation.Combat.Status;
 using Jmodot.Core.Components;
 using Jmodot.Core.Health;
 using Jmodot.Core.Movement;
@@ -58,6 +62,21 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <summary>Force required to shed this rider from a fresh attachment. Refills on each new attach; never regenerates mid-ride.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition MaxGripDefinition { get; private set; } = null!;
+
+    /// <summary>
+    /// A status the ridden body carries while this rider clings, one for each rider: put on as it arrives, kept up for
+    /// the ride and taken off as it leaves. A rider on one segment of a body puts it on the whole body. It must be a
+    /// revertible status with a short duration, which is how long it outlasts a rider that goes without letting go.
+    /// The status tag's stack policy decides how many riders add up. Empty: the ride only bites.
+    /// </summary>
+    [Export] public CombatEffectFactory? RideStatusFactory { get; private set; }
+
+    /// <summary>Seconds between tries to put the ride status on a body that refused it or lost it.</summary>
+    private const float RideStatusRetrySeconds = 0.5f;
+
+    private StatusRunner? _rideStatus;
+    private Node? _rideStatusBody;
+    private float _sinceRideStatusTry;
 
     /// <summary>Damage per second dealt to the host while attached.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition AttachDamagePerSecondDefinition { get; private set; } = null!;
@@ -249,6 +268,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         }
 
         if (!this.IsAttached) { return; }
+        this.KeepRideStatus((float)delta);
         if (!this.TryGetRideWorldPosition(out var anchor)) { return; }
 
         this._controller.Teleport(anchor);
@@ -278,6 +298,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this.Host = host;
         this._hostNode = host.GetUnderlyingNode();
         this.IsAttached = true;
+        this.PutOnRideStatus();
         this.AttachmentStarted.Invoke(host);
     }
 
@@ -650,6 +671,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         if (this.Host == null && !this.IsAttached) { return; }
 
         this.IsAttached = false;
+        this.TakeOffRideStatus();
         // Authority release BEFORE Host/_hostNode clear: PlaceClearOfHost reads the host to measure
         // its silhouette, so a detach that still holds the claim must place the body clear of the
         // host before those references go. The shed path releases earlier still, with a direction.
@@ -657,6 +679,60 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this.Host = null;
         this._hostNode = null;
         this.AttachmentEnded.Invoke(cause);
+    }
+
+    /// <summary>The body that moves when <paramref name="host"/> does: a segment is carried by the body it is part of.</summary>
+    private static Node MovingBodyOf(Node host)
+        => host.TryGetFirstChildOfType<BodySegment3D>(out var segment, includeSubChildren: false)
+            ? segment?.Host?.Owner ?? host
+            : host;
+
+    private bool HasRideStatus
+        => GodotObject.IsInstanceValid(this._rideStatus) && !this._rideStatus!.IsQueuedForDeletion();
+
+    private void PutOnRideStatus()
+    {
+        this._sinceRideStatusTry = 0f;
+        if (this.RideStatusFactory == null || this.Host == null) { return; }
+
+        var body = MovingBodyOf(this.Host.HostEntity);
+        if (!body.TryGetFirstChildOfType<CombatantComponent>(out var combatant, includeSubChildren: true) || combatant == null) { return; }
+
+        var source = (Node?)this._body ?? this;
+        var context = new HitContext { Attacker = source, Source = source, HitDirection = Vector3.Zero };
+        if (this.RideStatusFactory.Create(this._stats).Apply(combatant, context) is not StatusResult { Runner: { } runner })
+        {
+            return;
+        }
+
+        this._rideStatus = runner;
+        this._rideStatusBody = body;
+    }
+
+    // Each tick restarts the status's own clock. A segment can pass to another body mid-ride, and anything may strip
+    // a status, so a missing or misplaced one is put back.
+    private void KeepRideStatus(float delta)
+    {
+        if (this.RideStatusFactory == null || this.Host == null) { return; }
+
+        if (this.HasRideStatus && this._rideStatusBody == MovingBodyOf(this.Host.HostEntity))
+        {
+            (this._rideStatus as IDurationRefreshable)?.RefreshDuration(this._rideStatus!);
+            return;
+        }
+
+        this._sinceRideStatusTry += delta;
+        if (this._sinceRideStatusTry < RideStatusRetrySeconds) { return; }
+
+        this.TakeOffRideStatus();
+        this.PutOnRideStatus();
+    }
+
+    private void TakeOffRideStatus()
+    {
+        if (this.HasRideStatus) { this._rideStatus!.Cancel(); }
+        this._rideStatus = null;
+        this._rideStatusBody = null;
     }
 
     /// <inheritdoc />
