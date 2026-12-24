@@ -53,7 +53,8 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
     [Export, RequiredExport] private BaseFloatValueDefinition _knockbackDefinition = null!;
 
     /// <summary>
-    /// Multiplier for converting impact velocity to knockback force.
+    /// Multiplier for converting impact velocity to knockback force. Has no effect when the attacker
+    /// hits with its own body: only a separate source (a projectile, a thrown body) carries speed.
     /// Set to 0 for spells that use environmental force instead of combat knockback.
     /// </summary>
     [Export] public float KnockbackVelocityScaling { get; set; } = 1f;

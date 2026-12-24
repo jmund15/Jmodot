@@ -53,7 +53,8 @@ public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
     [Export(PropertyHint.Range, "1.0,10.0,0.01")] public float DefaultCritMultiplier { get; set; } = 1.5f;
 
     /// <summary>
-    /// Determines how much the impact speed of the projectile affects knockback.
+    /// Determines how much the impact speed of the projectile affects knockback. Has no effect when the
+    /// attacker hits with its own body.
     /// </summary>
     [ExportGroup("Knockback")]
     [Export] public float KnockbackVelocityScaling { get; set; } = 1f;
