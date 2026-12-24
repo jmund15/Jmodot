@@ -31,6 +31,10 @@ public enum DamageKind
     /// <summary>An outright kill applied by rule, not by a blow: out of bounds, a severed chain, a spell's end.
     /// Not a hit — no hit report is published; the death still is.</summary>
     Removal = 6,
+
+    /// <summary>Current health moving with a change of max health. Not a hit and not a heal: only
+    /// <see cref="IHealth.OnHealthChanged"/> reports it, plus the death it may bring.</summary>
+    Rescale = 7,
 }
 
 /// <summary>
