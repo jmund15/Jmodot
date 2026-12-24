@@ -15,7 +15,7 @@ using Implementation.Shared;
 /// earlier hits decayed by their gap to it. A hit keeps its band until it leaves the window, however late the check runs.
 /// </summary>
 [GlobalClass, Tool]
-public partial class ImpactWeightCondition : CombatLogCondition, Jmodot.Core.Shared.IResourceConfigurationWarnings
+public partial class ImpactWeightCondition : CombatLogCondition
 {
     /// <summary>
     /// Defers this transition while the victim's own push is pending (held, or queued and not yet applied by its
@@ -62,15 +62,6 @@ public partial class ImpactWeightCondition : CombatLogCondition, Jmodot.Core.Sha
         if (!(qualifying > 0f)) { return false; }
         float weight = log.PeakDecayedSince<HitReport>(mark, WithinSeconds, static r => r.Sustained ? 0f : r.Weight, push.Seconds);
         return float.IsFinite(weight) && weight >= min && (!max.HasValue || weight < max.Value);
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new System.Collections.Generic.List<string>();
-        if (MinWeight == null) { warnings.Add("Min Weight is required."); }
-        if (PoiseAttribute == null) { warnings.Add("Poise Attribute is required."); }
-        if (!(WithinSeconds > 0f) || !float.IsFinite(WithinSeconds)) { warnings.Add("Within Seconds must be finite and positive."); }
-        return warnings.ToArray();
     }
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb) => false;

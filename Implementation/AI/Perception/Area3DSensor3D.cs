@@ -34,7 +34,7 @@ using Strategies;
 /// Essential for flee/chase where the target moves within the sensor area.</item>
 /// </list>
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 {
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
@@ -283,10 +283,23 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     // Body signals bind here (not _Ready) so the first physics tick already has them; the helper re-arms
     // them, and the stat subscription OnPostInitialize binds, on every re-entry.
-    public override void _EnterTree() => SubscribeBodySignals();
+    public override void _EnterTree()
+    {
+        if (Engine.IsEditorHint()) { return; }
+        SubscribeBodySignals();
+    }
+
+    public override string[] _GetConfigurationWarnings()
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
     public override void _Ready()
     {
+        if (Engine.IsEditorHint())
+        {
+            SetPhysicsProcess(false);
+            return;
+        }
+
         // By type, not by name — turret.tscn names this child "ThreatShape" and
         // npc_template.tscn names it "AllySensorShape", both of which cached null.
         ResolveCollisionShape();

@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.AI.Navigation.Goals;
 using System.Collections.Generic;
 using Core.AI.BB;
 using Core.AI.Navigation.Considerations;
+using Core.Shared.Attributes;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Shared;
@@ -21,7 +22,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     /// How this step picks points to walk to. Required: with no strategy the step never picks, so
     /// the Inspector flags the empty slot.
     /// </summary>
-    [Export] public WaypointSelectionStrategy? Strategy { get; private set; }
+    [Export, RequiredExport] public WaypointSelectionStrategy? Strategy { get; private set; }
 
     /// <summary>Metres from the picked point at which it counts as reached.</summary>
     [Export(PropertyHint.Range, "0.5,10.0,0.1")] public float ReachDistance { get; private set; } = 1.5f;
@@ -146,7 +147,6 @@ public partial class WaypointGoal3D : MovementGoal3D
     public override string[] GetResourceConfigurationWarnings()
     {
         var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Strategy", Strategy, required: true));
         if (!HasValidReachDistance)
         {
             warnings.Add($"Reach Distance ({ReachDistance}) must be a positive, finite number of metres.");

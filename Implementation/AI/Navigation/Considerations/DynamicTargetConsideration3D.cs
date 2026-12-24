@@ -33,7 +33,7 @@ public enum TargetResponseMode
 /// lives in <see cref="TargetResponseScoring3D"/>, so goals score through the same owners.
 /// </summary>
 [GlobalClass, Tool]
-public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IResourceConfigurationWarnings, IAgentConfigurationWarnings
+public partial class DynamicTargetConsideration3D : BaseAIConsideration3D
 {
     #region Exports
 
@@ -95,16 +95,6 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IReso
 
     private static readonly Func<TargetMember, Vector3, float, Vector3> AvoidResponse =
         (_, toTarget, _) => -toTarget.Normalized();
-
-    public string[] GetResourceConfigurationWarnings()
-        => ConfigWarnings.ResourceSlotWarnings("Target", Target, required: false);
-
-    /// <summary>
-    /// The entity faults of the target this term reacts to, such as a category with no perception
-    /// manager, worded under the Target slot like this term's own resource warnings.
-    /// </summary>
-    public string[] GetAgentWarnings(Node agent)
-        => ConfigWarnings.AgentSlotWarnings("Target", Target, agent);
 
     #region Effective Parameter Accessors
 

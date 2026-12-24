@@ -9,6 +9,7 @@ using Core.AI.Navigation.Considerations;
 using Core.AI.Perception;
 using Core.AI;
 using Core.Shared;
+using Core.Shared.Attributes;
 using Jmodot.AI.Navigation;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.AI.Navigation.Goals;
@@ -30,7 +31,7 @@ public partial class MoveAction : SteeringBehaviorAction
     /// Where this step goes and when it ends. Required: an empty slot warns in the Inspector and
     /// throws at init. Empty targets follow the primary target, so the common case needs no key.
     /// </summary>
-    [Export] public MovementGoal3D? Goal { get; private set; }
+    [Export, RequiredExport] public MovementGoal3D? Goal { get; private set; }
 
     private GoalSteeringTerm? _adapter;
     private AIConsiderationRuntime? _runtime;
@@ -55,8 +56,6 @@ public partial class MoveAction : SteeringBehaviorAction
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>(base._GetConfigurationWarnings());
-        // The editor has no Init'ed agent, so the action itself stands in for the entity walk.
-        warnings.AddRange(ConfigWarnings.SlotWarnings("Goal", Goal, (Node?)Agent ?? this, required: true));
         if (Goal == null) { return warnings.ToArray(); }
 
         if (Goal.Steers && Goal.SteeringWeight == 0f)

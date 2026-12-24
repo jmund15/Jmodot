@@ -105,7 +105,7 @@ public static class NodeExts
     /// </example>
     public static void ValidateRequiredExports(this Node node)
     {
-        foreach (var member in RequiredExportMembers.For(node.GetType()))
+        foreach (var member in ExportMembers.RequiredOf(node.GetType()))
         {
             if (member.GetValue(node) == null)
             {

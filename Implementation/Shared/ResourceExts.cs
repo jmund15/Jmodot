@@ -41,7 +41,7 @@ public static class ResourceExts
             return;
         }
 
-        foreach (var member in RequiredExportMembers.For(resource.GetType()))
+        foreach (var member in ExportMembers.RequiredOf(resource.GetType()))
         {
             ValidateRequiredExportMember(member.GetValue(resource), member.Name, resource, visited);
         }
@@ -100,14 +100,14 @@ public static class ResourceExts
     /// </summary>
     public static IReadOnlyList<string> FindMissingRequiredExports(this Resource resource)
     {
-        return RequiredExportMembers.For(resource.GetType())
+        return ExportMembers.RequiredOf(resource.GetType())
             .Where(member => member.GetValue(resource) == null)
             .Select(member => member.Name)
             .ToList();
     }
 
     /// <summary>
-    /// Messages for every public <c>[Export]</c> number on <paramref name="resource"/> the Inspector could not
+    /// Messages for every <c>[Export]</c> number on <paramref name="resource"/> the Inspector could not
     /// have produced: a non-finite <see cref="float"/> or <see cref="double"/>, one outside its
     /// <see cref="PropertyHint.Range"/> (unless the hint's <c>or_greater</c> / <c>or_less</c> flag allows that
     /// side), or a <see cref="Color"/> with a non-finite channel. Never throws; empty means every numeric
@@ -116,23 +116,10 @@ public static class ResourceExts
     public static IReadOnlyList<string> FindOutOfRangeExports(this Resource resource)
     {
         var messages = new List<string>();
-        foreach (var property in resource.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var member in ExportMembers.Of(resource.GetType()))
         {
-            var export = property.GetCustomAttribute<ExportAttribute>();
-            if (export is null || property.GetIndexParameters().Length > 0)
-            {
-                continue;
-            }
-
-            var value = property.GetValue(resource);
-            var message = value switch
-            {
-                float f => OutOfRangeMessage(property.Name, f, f.ToString(CultureInfo.InvariantCulture), export, singlePrecision: true),
-                double d => OutOfRangeMessage(property.Name, d, d.ToString(CultureInfo.InvariantCulture), export, singlePrecision: false),
-                Color c => NonFiniteColorMessage(property.Name, c),
-                _ => null,
-            };
-            if (message != null)
+            if (member.Export != null
+                && OutOfRangeFault(member.Name, member.GetValue(resource), member.ValueType, member.Export) is { } message)
             {
                 messages.Add(message);
             }
@@ -214,6 +201,22 @@ public static class ResourceExts
         var rootType = scene.FindRootNativeClass();
         return rootType != null && (rootType == nativeClass || ClassDB.IsParentClass(rootType, nativeClass));
     }
+
+    /// <summary>
+    /// The fault of one exported number or color under the name <paramref name="name"/>, or null when the
+    /// Inspector could have produced <paramref name="value"/>. A value the engine hands back widened (a float
+    /// read as a double) is judged at the precision of <paramref name="declared"/>.
+    /// </summary>
+    internal static string? OutOfRangeFault(string name, object? value, System.Type declared, ExportAttribute export) => value switch
+    {
+        float f => OutOfRangeMessage(name, f, f.ToString(CultureInfo.InvariantCulture), export, singlePrecision: true),
+        double d when declared == typeof(float) => OutOfRangeFault(name, (float)d, declared, export),
+        double d => OutOfRangeMessage(name, d, d.ToString(CultureInfo.InvariantCulture), export, singlePrecision: false),
+        int or long => OutOfRangeMessage(name, System.Convert.ToDouble(value, CultureInfo.InvariantCulture),
+            System.Convert.ToString(value, CultureInfo.InvariantCulture)!, export, singlePrecision: false),
+        Color c => NonFiniteColorMessage(name, c),
+        _ => null,
+    };
 
     private static string? OutOfRangeMessage(string name, double value, string shown, ExportAttribute export, bool singlePrecision)
     {

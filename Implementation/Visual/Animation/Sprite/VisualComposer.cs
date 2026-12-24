@@ -149,7 +149,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
         {
             warnings.Add("Multiple slots authored SyncMode=Master; exactly one is allowed — animation sync will be scene-order dependent.");
         }
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
 

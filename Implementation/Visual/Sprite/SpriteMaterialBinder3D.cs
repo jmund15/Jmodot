@@ -88,7 +88,7 @@ public partial class SpriteMaterialBinder3D : Node
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         if (Body != null && string.IsNullOrWhiteSpace(Body.ResourcePath))
         {
             warnings.Add("Sprite material Body needs a loadable path.");

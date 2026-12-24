@@ -278,7 +278,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
             warnings.Add(missingDetector);
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }
 

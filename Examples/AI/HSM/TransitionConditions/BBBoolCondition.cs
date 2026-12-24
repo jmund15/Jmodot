@@ -1,6 +1,5 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
-using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Implementation.Shared;
@@ -11,7 +10,7 @@ using Jmodot.Core.Shared.Attributes;
 /// If equal to the given value, the condition returns true
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBBoolCondition : TransitionCondition, IResourceConfigurationWarnings
+public partial class BBBoolCondition : TransitionCondition
 {
     /// <summary>
     /// The key/name of the variable on the blackboard to check.
@@ -33,14 +32,5 @@ public partial class BBBoolCondition : TransitionCondition, IResourceConfigurati
         }
 
         return bbVal == Value;
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        if (string.IsNullOrEmpty(BBSignature))
-        {
-            return new[] { "'BB Signature' cannot be empty." };
-        }
-        return [];
     }
 }

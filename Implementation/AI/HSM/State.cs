@@ -335,7 +335,6 @@ public partial class State : Node, IState
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        warnings.AddRange(ConfigWarnings.QuirkSlotWarnings(MovementQuirks));
 
         if (FaceTarget != FaceTargetMode.Face && FaceTargetKey != null && !FaceTargetKey.IsEmpty)
         {
@@ -357,53 +356,38 @@ public partial class State : Node, IState
         for (int i = 0; i < Transitions.Count; i++)
         {
             var transition = Transitions[i];
-            if (transition == null)
-            {
-                warnings.Add($"Transition at index {i} is not assigned.");
-                continue;
-            }
+            if (transition == null) { continue; }
 
-            // Conditions are Resources, and Godot never calls _GetConfigurationWarnings on a
-            // Resource, so this node lends them its own rung. Matched on the interface rather than
-            // a concrete condition type: a type test here would silently skip every sibling
-            // condition that later needs validation. Placed ahead of the path checks because those
-            // `continue` out, and a transition with a bad path still has authorable conditions.
-            // Prefixed with the transition's identity: a state can hold several transitions and several
-            // conditions each, so an unattributed "'BB Signature' cannot be empty." does not tell the
-            // author which resource to open.
-            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Conditions", transition.Conditions)
-                .Select(w => $"Transition '{transition.ResourceName}' (index {i}): {w}"));
-
+            var slot = ConfigWarnings.SlotPath(this, nameof(Transitions), i, transition);
             var path = transition.TargetStatePath;
             if (path == null || path.IsEmpty)
             {
-                // This is already warned about in the resource, but good to have here too.
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) has no TargetStatePath assigned.");
+                warnings.Add($"{slot} has no TargetStatePath assigned.");
                 continue;
             }
 
             // The State node, unlike the resource, has a scene context and can validate the path.
             if (!HasNode(path))
             {
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) has an invalid TargetStatePath: '{path}'. The node was not found.");
+                warnings.Add($"{slot} has an invalid TargetStatePath: '{path}'. The node was not found.");
             }
             else if (GetNode(path) is not State)
             {
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) points to a node ('{path}') that is not a valid State.");
+                warnings.Add($"{slot} points to a node ('{path}') that is not a valid State.");
             }
             else if (!IsCommittableTarget(GetNode(path), transition.CanPropagateUp))
             {
                 warnings.Add(transition.CanPropagateUp
-                    ? $"Transition '{transition.ResourceName}' (index {i}) targets '{path}', which no ancestor " +
+                    ? $"{slot} targets '{path}', which no ancestor " +
                       "CompoundState holds as a direct child. CanPropagateUp forwards the transition upward, but " +
                       "some ancestor must own the target to commit it, so this one is rejected at the frame it fires."
-                    : $"Transition '{transition.ResourceName}' (index {i}) targets '{path}', which is not a sibling of " +
+                    : $"{slot} targets '{path}', which is not a sibling of " +
                       "this state. A transition commits on the parent CompoundState, which can only move between its own " +
                       "children, so this one is rejected at the frame it fires. Retarget it or set CanPropagateUp.");
             }
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
 

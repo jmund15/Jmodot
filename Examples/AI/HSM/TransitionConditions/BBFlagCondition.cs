@@ -1,6 +1,5 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
-using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Shared.Attributes;
@@ -12,7 +11,7 @@ using Implementation.Shared;
 /// <see cref="OnTransitionCommitted"/>, ensuring the flag survives if CanExit() blocks.
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBFlagCondition : TransitionCondition, IResourceConfigurationWarnings
+public partial class BBFlagCondition : TransitionCondition
 {
     /// <summary>
     /// The key/name of the boolean variable on the blackboard to check.
@@ -50,15 +49,6 @@ public partial class BBFlagCondition : TransitionCondition, IResourceConfigurati
         {
             bb.Set(BBFlagSignature, false);
         }
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        if (string.IsNullOrEmpty(BBFlagSignature))
-        {
-            return new[] { "'BB Flag Signature' cannot be empty." };
-        }
-        return [];
     }
 
     #region Test Helpers

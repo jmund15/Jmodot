@@ -9,7 +9,7 @@ using System;
 /// Supported on both <see cref="Godot.Node"/> (via NodeExts) and <see cref="Godot.Resource"/> (via ResourceExts).
 /// Members declared on base classes are checked too, private ones included; an unassigned member
 /// also reaches the editor dock wherever the host appends
-/// <see cref="Jmodot.Implementation.Shared.ConfigWarnings.RequiredExports"/>.
+/// <see cref="Jmodot.Implementation.Shared.ConfigWarnings.SetupFaults(Godot.Node)"/>.
 /// </summary>
 /// <remarks>
 /// Node usage:

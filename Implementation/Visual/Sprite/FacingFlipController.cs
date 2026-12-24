@@ -191,7 +191,7 @@ public partial class FacingFlipController : Node
             warnings.Add(profileProblem);
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
 
         return warnings.ToArray();
     }

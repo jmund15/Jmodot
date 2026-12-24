@@ -758,7 +758,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     #endregion
 
     public override string[] _GetConfigurationWarnings()
-        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
     #region Test Helpers
 #if TOOLS
