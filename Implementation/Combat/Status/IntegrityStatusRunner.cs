@@ -43,8 +43,8 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
     }
 
     /// <summary>
-    /// Gives back what decay took, never what chips took, up to one pool over the status's life. A stronger
-    /// incoming pool also raises this one by the difference.
+    /// Gives back what decay took, never what chips took: at most the incoming pool per call, and one pool
+    /// over the status's life. A stronger incoming pool also raises this one by the difference.
     /// </summary>
     public void RefreshDuration(StatusRunner source)
     {
@@ -55,7 +55,8 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
         CurrentIntegrity += stronger;
         _renewable += stronger;
 
-        var restored = Mathf.Min(_melted, _renewable);
+        // A weak dose must not renew a strong status in full.
+        var restored = Mathf.Min(Mathf.Min(_melted, _renewable), incoming.MaxIntegrity);
         CurrentIntegrity += restored;
         _melted -= restored;
         _renewable -= restored;
