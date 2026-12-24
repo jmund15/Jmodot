@@ -9,6 +9,7 @@ using Jmodot.Core.Movement;
 /// Provides a velocity offset that drags targets toward source velocity.
 /// Friction-independent: all entities are carried at the same rate regardless of their friction.
 /// DragRatio is intuitive: 1.0 = match source speed exactly, 0.5 = half source speed.
+/// It never carries a body past the source: what the body already does along the way counts.
 /// </summary>
 [GlobalClass]
 public partial class VelocityDragOffsetProvider3D : Area3D, IVelocityOffsetProvider3D
@@ -46,8 +47,12 @@ public partial class VelocityDragOffsetProvider3D : Area3D, IVelocityOffsetProvi
             return Vector3.Zero;
         }
 
-        // Return offset = source velocity * drag ratio
-        // This gets ADDED to whatever the player is doing
-        return _velocitySource.LinearVelocity * _dragRatio;
+        var velocity = _velocitySource.LinearVelocity;
+        float speed = velocity.Length();
+        if (!(speed > 0f)) { return Vector3.Zero; }
+
+        var along = velocity / speed;
+        float own = target is CharacterBody3D body ? body.Velocity.Dot(along) : 0f;
+        return along * Mathf.Clamp(speed - own, 0f, speed * _dragRatio);
     }
 }

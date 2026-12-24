@@ -122,7 +122,8 @@ public static class GroundOffsetCalculator
         return found;
     }
 
-    private static bool TryGetHalfExtents(Shape3D shape, out Vector3 halfExtents)
+    /// <summary>Half the size of <paramref name="shape"/> along each of its own axes. False for a shape with no such size.</summary>
+    public static bool TryGetHalfExtents(Shape3D shape, out Vector3 halfExtents)
     {
         switch (shape)
         {
