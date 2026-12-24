@@ -41,8 +41,10 @@ public partial class HealthFractionReachedCondition : TransitionCondition
 
         var answered = bb.TryGet<float>(AnsweredKey(), out var lowest) ? lowest : float.PositiveInfinity;
         float? found = null;
-        foreach (var threshold in ThresholdFractions)
+        // Indexed: enumerating a Godot array allocates, and this runs on every physics tick.
+        for (var i = 0; i < ThresholdFractions.Count; i++)
         {
+            var threshold = ThresholdFractions[i];
             if (!float.IsFinite(threshold) || !(fraction <= threshold) || !(threshold < answered)) { continue; }
             if (found == null || threshold < found) { found = threshold; }
         }
@@ -51,5 +53,7 @@ public partial class HealthFractionReachedCondition : TransitionCondition
     }
 
     // Per resource, on the entity's own blackboard: one Resource serves every entity that authors it.
-    private StringName AnsweredKey() => $"health_fraction_answered_{GetInstanceId()}";
+    private StringName? _answeredKey;
+
+    private StringName AnsweredKey() => _answeredKey ??= $"health_fraction_answered_{GetInstanceId()}";
 }
