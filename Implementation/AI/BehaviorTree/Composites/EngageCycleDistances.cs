@@ -15,14 +15,15 @@ public static class EngageCycleDistances
 
     /// <summary>
     /// Whether an engaged creature still holds its cycle: <paramref name="distance"/> lies inside
-    /// <paramref name="engage"/> grown by <paramref name="clearance"/> on both edges. The band itself is the
-    /// entry gate; the clearance is how far a creature already in the cycle may drift past it. An
-    /// unusable clearance holds to the band itself, and an unmeasured distance never holds.
+    /// [<paramref name="min"/>, <paramref name="max"/>] grown by <paramref name="clearance"/> on both edges.
+    /// Those bounds are the entry gate; the clearance is how far a creature already in the cycle may drift
+    /// past them. An unusable clearance holds to the bounds themselves, and an unmeasured distance never
+    /// holds.
     /// </summary>
-    public static bool HoldsEngagement(float distance, RangeBandResource engage, float clearance)
+    public static bool HoldsEngagement(float distance, float min, float max, float clearance)
     {
         float grow = UsableClearance(clearance);
-        return RangeBandResource.Contains(distance, engage.MinRange - grow, engage.MaxRange + grow);
+        return RangeBandResource.Contains(distance, min - grow, max + grow);
     }
 
     /// <summary>
@@ -45,6 +46,23 @@ public static class EngageCycleDistances
         return $"Position ring reaches {ring.Max:0.##} m, at or past the engage band's {engage.MaxRange:0.##} m " +
                "edge. A creature resting on its ring would sit outside its own entry gate; lower the Position " +
                "ring or raise the engage band.";
+    }
+
+    /// <summary>
+    /// Warns when no part of the position ring lies inside the hold, which is the reach
+    /// [<paramref name="min"/>, <paramref name="max"/>] grown by <paramref name="clearance"/>: a creature that walks
+    /// to its ring leaves the cycle, chases in and starts over.
+    /// </summary>
+    public static string? RingVsReach(Goals.GoalDistanceBand? position, float min, float max, float clearance)
+    {
+        if (!IsMemberBand(position)) { return null; }
+        var ring = position!.Value;
+        float grow = UsableClearance(clearance) + PositionTolerance;
+        if (ring.Min <= max + grow && ring.Max >= min - grow) { return null; }
+
+        return $"its Position ring is {ring.Min:0.##} to {ring.Max:0.##} m, but its reach is {min:0.##} {(max < float.MaxValue ? $"to {max:0.##} m" : "m and beyond")}. " +
+               "It gives up the attack each time it walks to the ring. Move the ring inside the reach, or give it an " +
+               "attack that reaches the ring.";
     }
 
     /// <summary>

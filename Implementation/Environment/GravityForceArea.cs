@@ -17,6 +17,9 @@ public partial class GravityForceArea : Area3D, IForceProvider3D
     /// </summary>
     [Export(PropertyHint.Range, "-5,5,0.01")] public float GravityScale { get; set; } = 1.0f;
 
+    /// <inheritdoc />
+    public bool IgnoresResistance => true;
+
     private Vector3 _cachedGravityDirection;
     private float _cachedGravityMagnitude;
     private bool _gravityInitialized;

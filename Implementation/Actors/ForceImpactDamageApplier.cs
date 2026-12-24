@@ -72,6 +72,14 @@ public partial class ForceImpactDamageApplier : Node, IComponent
     /// <summary>Target absorption coefficient (0..1, clamped). Null → 0.5 default.</summary>
     [Export] public BaseFloatValueDefinition? Absorption { get; private set; }
 
+    /// <summary>
+    /// How many times over the speed that carried the actor into a wall counts toward the damage. Raise it and being
+    /// swept into a wall hurts more, while a wall hit by a knockback and a bump into another body hurt the same. Every
+    /// actor points at one shared file, so one edit changes them all. Empty, or 1 and under: a carry counts as any other speed.
+    /// </summary>
+    [ExportGroup("Carried Into A Wall")]
+    [Export] public BaseFloatValueDefinition? CarriedSpeedWeight { get; private set; }
+
     private ImpactDetector? _detector;
     private HealthComponent? _health;
     private CombatantComponent? _combatant;
@@ -175,7 +183,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
             return;
         }
 
-        var damage = DamageProfile.CalculateDamage(info.SpeedAlongNormal);
+        var damage = DamageProfile.CalculateDamage(info.SpeedAlongNormal + (ExtraCarryWeight(info) * info.CarriedAlongNormal));
         if (damage <= 0f)
         {
             // VelocityThreshold inside the profile gates severity; the attribution gate
@@ -190,7 +198,8 @@ public partial class ForceImpactDamageApplier : Node, IComponent
         var (source, cause) = SourceAttributionResolver.ResolveWithCause(
             info, _combatLog, _forceReceiver, _self, SourceAttributionWindowSeconds);
 
-        if (RequireExternalCause && cause == ImpactCause.ColliderFallback)
+        // What carried it can be gone by the time the body lands, so a carried impact is its own evidence.
+        if (RequireExternalCause && cause == ImpactCause.ColliderFallback && info.CarriedAlongNormal <= 0f)
         {
             // No external evidence — the actor's own movement caused this collision
             // (attack lunge, leap landing, voluntary fall). Not a force-driven impact.
@@ -205,6 +214,14 @@ public partial class ForceImpactDamageApplier : Node, IComponent
         }
 
         ApplyVelocityLoss(damage, info.Collider);
+    }
+
+    /// <summary>How many times over the carried speed counts on top of the once it is in the impact's own speed.</summary>
+    private float ExtraCarryWeight(in ImpactInfo info)
+    {
+        if (info.GivesWay) { return 0f; }
+        float weight = CarriedSpeedWeight?.ResolveFloatValue(_launcherStats) ?? 1f;
+        return weight > 1f ? weight - 1f : 0f;
     }
 
     private void ApplyVelocityLoss(float damage, Node3D target)
@@ -287,6 +304,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
     #region Test Helpers
 #if TOOLS
     internal void SetRequireExternalCauseForTesting(bool value) => RequireExternalCause = value;
+    internal void SetCarriedSpeedWeightForTesting(BaseFloatValueDefinition? value) => CarriedSpeedWeight = value;
     internal void SetMassForTesting(BaseFloatValueDefinition? value) => Mass = value;
 #endif
     #endregion

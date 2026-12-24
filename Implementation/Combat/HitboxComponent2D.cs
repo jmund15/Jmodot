@@ -709,14 +709,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
             return false;
         }
 
-        if (Owner is ICombatExceptionProvider exceptionProvider)
-        {
-            var combatExceptions = exceptionProvider.CombatExceptionIds;
-            if (combatExceptions != null && combatExceptions.Contains(target.GetInstanceId()))
-            {
-                return true;
-            }
-        }
+        if (Owner is ICombatExceptionProvider provider && provider.Excepts(target)) { return true; }
 
         if (IsContinuous) { return false; }
 

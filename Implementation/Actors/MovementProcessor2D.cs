@@ -111,22 +111,20 @@ public class MovementProcessor2D : IMovementProcessor2D
         // --- 3. Apply External Forces (stored - will be affected by friction next frame) ---
         ApplyExternalForces(delta);
 
-        // --- 4. Get Velocity Offset (NOT stored - fresh each frame, friction-independent) ---
-        // Apply stability scaling BEFORE the collision-delta isolation logic below,
-        // so the already-scaled offset participates in both the Move() and the delta extraction.
-        var velocityOffset = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
+        // --- 4. Execute the Move, with the current carrying the body for this step only ---
+        MoveUnderCurrent();
+    }
 
-        // --- 5. Execute the Final Move with offset ---
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined);
-
-        // --- 6. Isolate collision delta and apply to base velocity only ---
-        var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+    /// <summary>
+    /// Moves the body with the velocity offsets on top for this step only, so friction never touches them and none
+    /// of them stays in the body's own velocity.
+    /// </summary>
+    private void MoveUnderCurrent()
+    {
+        var current = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
+        var handed = _controller.Velocity + current;
+        _controller.Move(current);
+        this.ResolveSlideImpacts(handed);
     }
 
     private void ResolveSlideImpacts(Vector2 moveVelocity)
@@ -167,21 +165,8 @@ public class MovementProcessor2D : IMovementProcessor2D
         // 2. Apply external forces
         this.ApplyExternalForces(delta);
 
-        // 3. Get velocity offset (friction-independent)
-        // Apply stability scaling BEFORE collision-delta isolation (see ProcessMovement for rationale).
-        var velocityOffset = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
-
-        // 4. Execute the move with offset, isolating collision effects
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined);
-
-        // 5. Apply collision delta to base velocity only
-        var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        // 3. Execute the move, with the current carrying the body for this step only
+        MoveUnderCurrent();
     }
 
     /// <summary>

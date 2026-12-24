@@ -53,6 +53,9 @@ public partial class GravityForceProvider3D : Node, IForceProvider3D
     /// </summary>
     [Export] public Core.Stats.Attribute? GravityScaleAttribute { get; set; }
 
+    /// <inheritdoc />
+    public bool IgnoresResistance => true;
+
     private CharacterBody3D _body = null!;
     private IBlackboard? _bb;
     // Lazily-cached IStatProvider — avoids the per-physics-tick BB.TryGet dictionary

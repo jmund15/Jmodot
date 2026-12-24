@@ -2,7 +2,9 @@ namespace Jmodot.Implementation.Physics;
 
 using Godot;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.Movement;
 using Jmodot.Core.Physics;
+using Jmodot.Implementation.Actors;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Core.Stats;
 
@@ -31,10 +33,35 @@ public static class ImpactPhysics
     }
 
     /// <summary>
+    /// How fast something else bears <paramref name="body"/> along right now: every current that moves it and, once a hold
+    /// has overpowered it, its own speed that way too, which the hold gave it. What a surface stops is no motion, so a body
+    /// pinned on a wall is borne at nothing. A body the engine moves tells nobody what bears it, and counts as borne at nothing.
+    /// </summary>
+    public static Vector3 BorneVelocity(Node body)
+    {
+        if (!body.TryGetFirstChildOfInterface<IBlackboard>(out var bb) || bb == null
+            || !bb.TryGet<ICharacterController3D>(BBDataSig.CharacterController, out var controller) || controller == null)
+        {
+            return (body as IImpactable)?.CarriedVelocity ?? Vector3.Zero;
+        }
+
+        var current = controller.CarriedVelocity;
+        if (!bb.TryGet<ExternalForceReceiver3D>(BBDataSig.ExternalForceReceiver, out var receiver) || receiver == null) { return current; }
+        var borne = receiver.RecentCarry;
+        float speed = borne.Length();
+        if (!(speed > 0f)) { return current; }
+        var way = borne / speed;
+        float given = Mathf.Min(controller.Velocity.Dot(way), speed - current.Dot(way));
+        return current + (way * Mathf.Max(0f, given));
+    }
+
+    /// <summary>
     /// Resolves a participating target and applies its new velocity once per pair per physics frame.
     /// A walker retains its post-slide velocity; other callers may apply the returned source velocity.
     /// A walker without an authored capability uses its movement stability and the default restitution.
     /// Non-participating targets return before source or stat lookups.
+    /// The contact closes at the speed both bodies move with, a current that carries either one included, and the kick
+    /// lands on the target's own velocity.
     /// A caller cancels its <see cref="ContinuingContactTracker"/> entry for <see cref="ImpactSolveOutcome.Separating"/> and
     /// <see cref="ImpactSolveOutcome.Inactive"/>: that contact can still resolve later, while a lost claim was resolved by its peer.
     /// </summary>
@@ -52,14 +79,19 @@ public static class ImpactPhysics
         }
         float stability = self?.Stability ?? (stabilityAttribute != null && fallbackStats != null
             ? ClampStability(fallbackStats.GetStatValue<float>(stabilityAttribute, 0f)) : 0f);
-        var result = ResolveElasticCollision(incomingVelocity, other.Velocity,
+        var targetMotion = other.Velocity + other.CarriedVelocity;
+        var result = ResolveElasticCollision(incomingVelocity, targetMotion,
             stability, other.Stability, normal,
             CombineRestitution(self?.BounceRestitution ?? DefaultRestitution, other.BounceRestitution),
             ClampMass(self?.Mass ?? 1f), ClampMass(other.Mass));
-        if (!result.IsValid) { return result; }
+        if (!result.IsValid)
+        {
+            ImpactFrameTracker.ReleasePair(source.GetInstanceId(), target.GetInstanceId());
+            return result;
+        }
         result = result.WithNewVelocities(
             incomingVelocity + Lift(result.NewVelocityA - incomingVelocity, self?.LaunchLiftDegrees ?? 0f),
-            other.Velocity + Lift(result.NewVelocityB - other.Velocity, other.LaunchLiftDegrees));
+            other.Velocity + Lift(result.NewVelocityB - targetMotion, other.LaunchLiftDegrees));
         other.ApplyImpactVelocity(result.NewVelocityB, source);
         return result;
     }

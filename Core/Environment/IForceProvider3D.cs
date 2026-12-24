@@ -22,4 +22,16 @@ public interface IForceProvider3D
     ///     provider's own declaration site, no marker interfaces required.
     /// </summary>
     bool IsCaptureForce => false;
+
+    /// <summary>
+    ///     Whether this provider's force reaches every body in full, however heavy or steady it is. Gravity overrides
+    ///     to true, because heavy things do not fall slower.
+    /// </summary>
+    bool IgnoresResistance => false;
+
+    /// <summary>
+    ///     How hard a capture provider holds <paramref name="target"/>, before the body's resistance. Override it when
+    ///     the push and the hold differ: a well pushes nothing on a body resting at its middle and holds it hardest.
+    /// </summary>
+    float GetHoldFor(Node3D target) => IsCaptureForce ? GetForceFor(target).Length() : 0f;
 }

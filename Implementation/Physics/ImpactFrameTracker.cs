@@ -37,6 +37,10 @@ public static class ImpactFrameTracker
         return _claimedPairs.Add(pair);
     }
 
+    /// <summary>Gives back a claim that resolved nothing, so the other body of the pair can still strike this frame.</summary>
+    public static void ReleasePair(ulong idA, ulong idB)
+        => _claimedPairs.Remove(idA < idB ? (idA, idB) : (idB, idA));
+
     /// <summary>Clears all tracked pairs and resets frame state. For testing only.</summary>
     public static void Reset()
     {

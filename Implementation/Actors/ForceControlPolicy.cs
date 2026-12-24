@@ -3,75 +3,57 @@ namespace Jmodot.Implementation.Actors;
 using Godot;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Stats;
+using Jmodot.Implementation.Physics;
 
 /// <summary>
-/// Per-entity policy bundling control-loss thresholds. Consumed by HSM transition
-/// conditions (<c>ControlLostCondition</c>/<c>ControlRegainedCondition</c>) to decide
-/// whether sustained source-filtered force/offset magnitudes from
-/// <see cref="ExternalForceReceiver3D"/> constitute "capture."
+/// How a body answers being held: how much it resists, how strong a hold overpowers it, and when it is free again.
+/// Hold is a provider's pull over the body's <see cref="Resistance"/>. One file can serve every body, because what
+/// differs between them is read from their stats.
 /// </summary>
-/// <remarks>
-/// Designer-tunable per-entity via .tres assets — wizard, enemies, bosses can each carry
-/// their own policy with appropriate thresholds.
-/// </remarks>
-// Deliberately concrete, not abstract: one strategy exists today. When a second lands
-// (windup-accumulating winds, stat-modulated stability resistance), this becomes an abstract
-// base + ThresholdForceControlPolicy subclass. Until then, simplicity wins — don't pre-abstract.
 [GlobalClass, Tool]
 public partial class ForceControlPolicy : Resource
 {
-    /// <summary>
-    /// In-memory fallback policy with the default thresholds. Used by conditions when
-    /// no <see cref="ForceControlPolicy"/> Export is wired on the scene — keeps
-    /// null-policy callers safe instead of forcing every actor to author a .tres.
-    /// </summary>
+    /// <summary>What a receiver with no policy of its own answers with: no slots filled, the default thresholds.</summary>
     public static readonly ForceControlPolicy Default = new();
 
-    /// <summary>
-    /// When false, the force axis is ignored entirely — magnitudes from capture-tagged
-    /// <see cref="Jmodot.Core.Environment.IForceProvider3D"/> contributors do not contribute to control-loss evaluation.
-    /// Used for entities immune to force-based capture (rooted bosses, heavy armor).
-    /// </summary>
-    [ExportGroup("Force Axis")]
-    [Export] public bool EnableForceAxis { get; set; } = true;
+    /// <summary>How heavy the body is. Twice the mass is pushed, dragged and swept half as easily. Empty counts as 1.</summary>
+    [ExportGroup("Resistance")]
+    [Export] public BaseFloatValueDefinition? Mass { get; set; }
 
-    /// <summary>Force magnitude that must be sustained for one evaluation tick to trigger capture.</summary>
-    [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float ForceLossThreshold { get; set; } = 5.0f;
+    /// <summary>How big the body is. A body twice its size is held half as easily. Empty counts as 1.</summary>
+    [Export] public BaseFloatValueDefinition? Size { get; set; }
 
-    /// <summary>Force magnitude must drop below this for capture to release (hysteresis lower bound).</summary>
-    [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float ForceRegainThreshold { get; set; } = 1.0f;
+    /// <summary>How firmly the body stands, whatever its weight: 0 not at all, 1 like twice its mass, 5 rooted. Empty counts as 0.</summary>
+    [Export] public BaseFloatValueDefinition? Stability { get; set; }
 
-    /// <summary>
-    /// When false, the offset axis is ignored entirely. Used for entities immune to
-    /// drag/carry effects from waves, currents, conveyors-tagged-as-capture, etc.
-    /// </summary>
-    [ExportGroup("Offset Axis")]
-    [Export] public bool EnableOffsetAxis { get; set; } = true;
-
-    /// <summary>Offset magnitude that must be sustained for one evaluation tick to trigger capture.</summary>
-    [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float OffsetLossThreshold { get; set; } = 3.0f;
-
-    /// <summary>Offset magnitude must drop below this for capture to release (hysteresis lower bound).</summary>
-    [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float OffsetRegainThreshold { get; set; } = 0.5f;
+    /// <summary>The hold that overpowers a body and takes its control. Raise it and every body is harder to sweep up.</summary>
+    [ExportGroup("Hold")]
+    [Export(PropertyHint.Range, "0.1,50.0,0.1")] public float LossThreshold { get; set; } = 14f;
 
     /// <summary>
-    /// Scales effective force magnitudes before they are compared against the thresholds above.
-    /// 1.0 = full effect; lower values = entity resists capture forces; 0.0 = effective immunity.
-    /// Assign a <see cref="ConstantFloatDefinition"/> for flat tuning, or an
-    /// <see cref="AttributeFloatDefinition"/> to drive resistance from a per-entity stat. Null → 1.0.
+    /// The hold under which a body is free: nothing carries it below this, and control comes back. Raise it and a
+    /// weakening hold lets go sooner. It stays below the hold that overpowers; between the two a body is dragged along
+    /// and still in control, unless it was already overpowered.
     /// </summary>
-    /// <remarks>
-    /// The graded form is deliberate: a heavy or armoured entity resists capture proportionally with
-    /// no per-entity code, where a binary immunity switch would need an enumerated exception list.
-    /// </remarks>
-    [ExportGroup("Stability")]
-    [Export] public BaseFloatValueDefinition? StabilityMultiplier { get; set; }
+    [Export(PropertyHint.Range, "0.0,50.0,0.1")] public float RegainThreshold { get; set; } = 11f;
+
+    /// <summary>Mass x size x (1 + stability): what every outside push on the body is divided by. Always above zero.</summary>
+    public float Resistance(IStatProvider? stats)
+        => ImpactPhysics.ClampMass(this.Mass?.ResolveFloatValue(stats) ?? 1f)
+           * ImpactPhysics.ClampMass(this.Size?.ResolveFloatValue(stats) ?? 1f)
+           * (1f + ImpactPhysics.ClampStability(this.Stability?.ResolveFloatValue(stats) ?? 0f));
 
     /// <summary>
-    /// Resolves <see cref="StabilityMultiplier"/> against <paramref name="stats"/>, falling back to
-    /// 1.0 (full effect) when unauthored. Every consumer resolves through here so the fallback has
-    /// one home and the two capture conditions cannot drift apart on it.
+    /// How much of a carry a hold gives a body: none up to <see cref="RegainThreshold"/>, all of it from
+    /// <see cref="LossThreshold"/>, a straight line between. A body that is not <paramref name="overpowered"/> still
+    /// fights and takes half: with more, one walking the way it is carried would keep pace with its carrier and never
+    /// be held hard enough to be taken.
     /// </summary>
-    public float ResolveStabilityMultiplier(IStatProvider? stats) =>
-        this.StabilityMultiplier?.ResolveFloatValue(stats) ?? 1.0f;
+    public float CarryShare(float hold, bool overpowered)
+    {
+        float share = this.LossThreshold > this.RegainThreshold
+            ? Mathf.Clamp((hold - this.RegainThreshold) / (this.LossThreshold - this.RegainThreshold), 0f, 1f)
+            : hold >= this.LossThreshold ? 1f : 0f;
+        return overpowered ? share : share * 0.5f;
+    }
 }

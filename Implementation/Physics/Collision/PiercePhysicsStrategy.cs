@@ -32,9 +32,9 @@ public partial class PiercePhysicsStrategy : CollisionPhysicsStrategy
             PhysicsCollisionExceptionRegistry.Add(body, target);
         }
 
-        // Apply velocity retention (speed loss per pierce)
+        // Apply velocity retention (speed loss per pierce) to the body's own speed: the current pierced nothing.
         var controller = host.Controller;
-        controller.SetVelocity(controller.PreMoveVelocity * velocityRetention);
+        controller.SetVelocity((controller.PreMoveVelocity - controller.PreMoveCurrent) * velocityRetention);
 
         return PhysicsApplyResult.Applied;
     }

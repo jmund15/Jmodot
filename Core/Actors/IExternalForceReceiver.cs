@@ -1,5 +1,8 @@
 namespace Jmodot.Core.Actors;
 
+using Jmodot.Core.Stats;
+using Jmodot.Implementation.Actors;
+
 /// <summary>
 /// Dimension-neutral contract behind the shared <c>BBDataSig.ExternalForceReceiver</c> key.
 /// The 2D and 3D receivers publish under one key so consumers address the concept rather than
@@ -34,4 +37,16 @@ public interface IExternalForceReceiver
     /// when no provider is active. Used for sustained-force damage attribution.
     /// </summary>
     Node? GetDominantForceSourceNode(Node target);
+
+    /// <summary>
+    /// How strongly <paramref name="target"/> is held right now: every capture provider's pull over the body's
+    /// resistance, the number <see cref="ControlPolicy"/>'s two thresholds are compared with.
+    /// </summary>
+    float GetHold(Node target, IStatProvider? stats) => GetCaptureForceMagnitude(target);
+
+    /// <summary>The policy that says what a hold does to this body.</summary>
+    ForceControlPolicy ControlPolicy => ForceControlPolicy.Default;
+
+    /// <summary>Whether something is carrying the body along, or was a moment ago.</summary>
+    bool IsCarried => false;
 }
