@@ -174,7 +174,7 @@ internal static class GraphGenerator
     internal const int RouteScanPerTrial = 64;
 
     // Placement rules thin the rooms a route may hold, so one trial per pair re-rolls whole floors far more often.
-    private static int s_routeCompositionCeiling = 6;
+    private static int s_routeCompositionCeiling = 4;
 
     /// <summary>
     ///     Hard ceiling on the failed trials the composer spends per anchor pair. The per-pair budget is
