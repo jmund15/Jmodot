@@ -68,6 +68,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
     private IStatProvider? _stats;
     private IHealth? _health;
     private Node3D _entity = null!;
+    private IAttachmentRider? _ownRider;
     private JmoRng _rng = null!;
     private bool _warnedMissingSeed;
     private bool _warnedUnmeasuredBounds;
@@ -219,6 +220,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
             pose);
 
         this._records.Add(record);
+        this.SetPhysicsProcess(true);
         this.BodyGraphChanged();
         this.SubscribeTreeExiting(rider);
         rider.OnReserved(this, localAnchor);
@@ -242,6 +244,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         // Booked on another host. A second record would double-book its footprint and leave the losing
         // host holding a rider that answers to someone else.
         if (rider.Host != null) { return false; }
+        if (this.IsCarriedBy(rider)) { return false; }
 
         var footprint = Mathf.Max(rider.Footprint, 0f);
         var bounds = this.MeasureBounds();
@@ -250,6 +253,20 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
 
         // Float epsilon: a rider whose footprint exactly fills the remaining budget must fit.
         return this.UsedFootprint + footprint <= capacity + 0.0001f;
+    }
+
+    /// <summary>
+    /// True when <paramref name="rider"/> is this host's own entity or a body carrying it, at any depth. Seating it would
+    /// close a ring of bodies each placed by the next, with none left standing on anything.
+    /// </summary>
+    private bool IsCarriedBy(IAttachmentRider rider)
+    {
+        for (var carrier = this._ownRider; carrier != null; carrier = (carrier.Host as AttachmentHostComponent3D)?._ownRider)
+        {
+            if (ReferenceEquals(carrier, rider)) { return true; }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -395,13 +412,25 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (index < 0) { return false; }
         if (!GodotObject.IsInstanceValid(this._entity) || !this._entity.IsInsideTree()) { return false; }
 
-        // Pose art is drawn on a host-sized canvas with the rider already at the right body spot, so a
-        // posed rider rides the host's own origin — applying the anchor too would double the offset the
-        // art already bakes in. LocalAnchor keeps its fling-direction role either way.
-        worldPosition = this._records[index].Pose != null
-            ? this._entity.GlobalPosition
+        worldPosition = this.TrySeatOnBody(this._records[index], out var seat) ? seat
+            : this._records[index].Pose != null ? this._entity.GlobalPosition
             : this._entity.ToGlobal(this._records[index].LocalAnchor);
         return true;
+    }
+
+    /// <inheritdoc />
+    public float SortingLeadFor(SpriteBase3D art)
+        => GodotObject.IsInstanceValid(this._entity) && this._entity.IsInsideTree() ? this.AnchorProfile.SortingLeadFor(this._entity, art) : 0f;
+
+    /// <summary>
+    /// The seat the profile gives a posed rider on this body. False for a pose-less rider, which sits at its anchor, and
+    /// under a profile that seats no pose: pose art is drawn on a host-sized canvas with the rider already at the right
+    /// spot, so on the host it was drawn over the rider rides the origin, and adding the anchor would double that offset.
+    /// </summary>
+    private bool TrySeatOnBody(AttachmentRecord record, out Vector3 seat)
+    {
+        seat = Vector3.Zero;
+        return record.Pose != null && this.AnchorProfile.TrySeatPose(this._entity, record.Pose, record.Rider.IsArtMirrored, out seat);
     }
 
     /// <summary>
@@ -450,6 +479,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (index < 0) { return false; }
 
         this._records.RemoveAt(index);
+        this.SetPhysicsProcess(this._records.Count > 0);
         this.BodyGraphChanged();
         this.UnsubscribeTreeExiting(rider);
         this.RiderDetached.Invoke(rider, cause);
@@ -514,9 +544,11 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
 
     private Vector3 FlingDirectionFor(AttachmentRecord record, Vector3 origin, Vector3? impactDirection)
     {
-        var anchorWorld = GodotObject.IsInstanceValid(this._entity) && this._entity.IsInsideTree()
-            ? this._entity.ToGlobal(record.LocalAnchor)
-            : record.LocalAnchor;
+        var anchorWorld = record.LocalAnchor;
+        if (GodotObject.IsInstanceValid(this._entity) && this._entity.IsInsideTree())
+        {
+            anchorWorld = this.TrySeatOnBody(record, out var seat) ? seat : this._entity.ToGlobal(record.LocalAnchor);
+        }
 
         return AttachmentShedResolver.ResolveFlingDirection(anchorWorld, origin, impactDirection);
     }
@@ -623,6 +655,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         bb.TryGet<IStatProvider>(BBDataSig.Stats, out this._stats);
         bb.TryGet<HurtboxComponent3D>(BBDataSig.HurtboxComponent, out this._hurtbox);
         bb.TryGet<IHealth>(BBDataSig.HealthComponent, out this._health);
+        bb.TryGet<IAttachmentRider>(BBDataSig.AttachmentRider, out this._ownRider);
         this._rng = EntityRngResolver.ResolveEntityScoped(bb, SeedKinds.AttachmentPlace, this, ref this._warnedMissingSeed);
 
         IsInitialized = true;
@@ -633,6 +666,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
     public void OnPostInitialize()
     {
         ProcessMode = ProcessModeEnum.Inherit;
+        // Every creature carries a host and few are ever ridden, so an empty one costs no tick.
+        this.SetPhysicsProcess(this._records.Count > 0);
 
         // Idempotent: OnPostInitialize re-runs on pool reuse and scene rebind.
         this.SubscribeHostDeath();

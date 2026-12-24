@@ -141,6 +141,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     public bool IsAttached { get; private set; }
 
     /// <inheritdoc />
+    public bool IsArtMirrored { get; internal set; }
+
+    /// <inheritdoc />
     public float Footprint => this.FootprintDefinition?.ResolveFloatValue(this._stats) ?? 0f;
 
     /// <inheritdoc />
@@ -440,20 +443,41 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         var flatDirection = AttachmentShedResolver.ResolveFlingDirection(
             this.GlobalPosition, hostRoot.GlobalPosition, exitDirection);
 
-        var anchor = this.Host.TryGetAnchorWorldPosition(this, out var worldAnchor)
-            ? worldAnchor
-            : hostRoot.GlobalPosition;
+        var origin = hostRoot.GlobalPosition;
         var currentPosition = this._controller.GetUnderlyingNode() is Node3D bodyNode
             ? bodyNode.GlobalPosition
             : this.GlobalPosition;
         var requiredDistance = this.MeasureRequiredSeparation(hostRoot, currentPosition);
-        var currentDistance = JmoMath.HorizontalDistance(anchor, currentPosition);
-        var deficit = Mathf.Max(0f, requiredDistance - currentDistance);
         this._collisionExceptionRequiredDistance = requiredDistance;
         this.BeginCollisionException(hostRoot);
-        if (deficit <= 0f) { return; }
+        if (JmoMath.HorizontalDistance(origin, currentPosition) >= requiredDistance) { return; }
 
-        this._controller.Teleport(anchor + new Vector3(flatDirection.X, 0f, flatDirection.Z) * deficit);
+        // A rider leaves at the height it clung to. The floor under the host is the lowest it may start from.
+        var start = origin with { Y = Mathf.Max(origin.Y, currentPosition.Y) };
+        this._controller.Teleport(this.StopAtWall(start, flatDirection * requiredDistance));
+    }
+
+    /// <summary>
+    /// <paramref name="start"/> moved by <paramref name="step"/>, or as far as the rider's body fits before the first thing
+    /// it would collide with: a host pressed against a wall must not put its rider on the far side.
+    /// </summary>
+    private Vector3 StopAtWall(Vector3 start, Vector3 step)
+    {
+        if (this._body == null || !this._body.IsInsideTree() || step.IsZeroApprox()) { return start + step; }
+
+        var radius = this.MeasureBodyRadius(this._body, this._body.GlobalPosition);
+        var ahead = step.Normalized();
+        var probe = start + (Vector3.Up * ProbeHeight);
+        var mask = this._bodyCollisionSuspended ? this._savedCollisionMask : this._body.CollisionMask;
+        var query = PhysicsRayQueryParameters3D.Create(probe, probe + step + (ahead * radius), mask);
+        var ignored = new Godot.Collections.Array<Rid> { this._body.GetRid() };
+        if (this._collisionExceptionHost != null) { ignored.Add(this._collisionExceptionHost.GetRid()); }
+        query.Exclude = ignored;
+        var hit = this._body.GetWorld3D().DirectSpaceState.IntersectRay(query);
+        if (hit.Count == 0) { return start + step; }
+
+        var room = start.DistanceTo(hit["position"].AsVector3() - (Vector3.Up * ProbeHeight)) - radius;
+        return start + (ahead * Mathf.Max(0f, room));
     }
 
     private float MeasureRequiredSeparation(Node3D hostRoot, Vector3 currentPosition)
@@ -552,6 +576,8 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <summary>Fallback radius when the host or rider has no owned collision shape.</summary>
     private const float DefaultClearRadius = 1f;
+    /// <summary>Metres above the body's origin a wall is looked for, so the floor it stands on is not taken for one.</summary>
+    private const float ProbeHeight = 0.3f;
     private const float CollisionExceptionBudgetSeconds = 0.5f;
 
     /// <summary>
