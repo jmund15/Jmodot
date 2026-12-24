@@ -101,11 +101,15 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
     #endregion
 
     /// <summary>
-    /// Zone center captured on first evaluation (self-managed mode only).
-    /// Persists across BT register/unregister cycles for "home base" behavior.
-    /// Reset via ResetSelfZone() for redeployment scenarios.
+    /// The agent's own zone center, captured on its first evaluation when no Boundary Zone Key is set. The
+    /// steering processor keeps it for the agent's life, so re-registering the consideration keeps the same home.
     /// </summary>
-    private Vector3? _selfZoneCenter;
+    private sealed class ZoneRuntime : AIConsiderationRuntime
+    {
+        public Vector3? Center;
+    }
+
+    public override AIConsiderationRuntime? CreateRuntime(IBlackboard? blackboard) => new ZoneRuntime();
 
     protected override Dictionary<Vector3, float> CalculateBaseScores(
         DirectionSet3D directions,
@@ -117,7 +121,8 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
 
         if (_zoneShape != null)
         {
-            return CalculateShapeBasedScores(scores, directions, context3D, blackboard);
+            return CalculateShapeBasedScores(
+                scores, directions, context3D, blackboard, NarrowRuntime<ZoneRuntime>(runtime));
         }
 
         if (_boundaryZoneKey != null && !_boundaryZoneKey.IsEmpty)
@@ -136,9 +141,10 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
         Dictionary<Vector3, float> scores,
         DirectionSet3D directions,
         SteeringDecisionContext3D context3D,
-        IBlackboard blackboard)
+        IBlackboard blackboard,
+        ZoneRuntime? runtime)
     {
-        if (!TryResolveCenter(context3D.AgentPosition, blackboard, out var zoneCenter))
+        if (!TryResolveCenter(context3D.AgentPosition, blackboard, runtime, out var zoneCenter))
         {
             return scores;
         }
@@ -210,7 +216,8 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
     /// <summary>
     /// Resolves the zone center from self-managed state or BB.
     /// </summary>
-    private bool TryResolveCenter(Vector3 agentPosition, IBlackboard blackboard, out Vector3 center)
+    private bool TryResolveCenter(
+        Vector3 agentPosition, IBlackboard blackboard, ZoneRuntime? runtime, out Vector3 center)
     {
         if (_boundaryZoneKey != null && !_boundaryZoneKey.IsEmpty)
         {
@@ -224,9 +231,14 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
             return true;
         }
 
-        // Self-managed center: capture agent position on first evaluation
-        _selfZoneCenter ??= agentPosition;
-        center = _selfZoneCenter.Value;
+        if (runtime == null)
+        {
+            center = Vector3.Zero;
+            return false;
+        }
+
+        runtime.Center ??= agentPosition;
+        center = runtime.Center.Value;
         return true;
     }
 
@@ -265,12 +277,6 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
             scores[dir] = Mathf.Min(1f, scores[dir] + penalty);
         }
     }
-
-    /// <summary>
-    /// Clears the self-managed zone center. Next evaluation re-captures agent position.
-    /// Call when redeploying a pooled critter to a new location.
-    /// </summary>
-    public void ResetSelfZone() => _selfZoneCenter = null;
 
     #region Static Math (Shared)
 
@@ -396,8 +402,9 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
     /// pre-clamp scores this class produces.
     /// </summary>
     internal Dictionary<Vector3, float> CalculateBaseScoresForTest(
-        DirectionSet3D directions, SteeringDecisionContext3D context3D, IBlackboard blackboard) =>
-        CalculateBaseScores(directions, context3D, blackboard, null);
+        DirectionSet3D directions, SteeringDecisionContext3D context3D, IBlackboard blackboard,
+        AIConsiderationRuntime? runtime) =>
+        CalculateBaseScores(directions, context3D, blackboard, runtime);
 #endif
     #endregion
 }
