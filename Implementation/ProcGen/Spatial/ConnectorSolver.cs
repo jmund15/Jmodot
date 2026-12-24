@@ -451,23 +451,26 @@ internal static class ConnectorSolver
         int direction = Sign(from.Face);
         int aAxis = AxisValue(from.AnchorCells, axis);
         int bAxis = AxisValue(to.AnchorCells, axis);
-        int outside = direction > 0 ? Math.Max(aAxis, bAxis) + 1 : Math.Min(aAxis, bAxis) - 1;
-
         int aTangent = TangentValue(from.AnchorCells, tangent);
         int bTangent = TangentValue(to.AnchorCells, tangent);
-        int tangentDistance = Math.Abs(bTangent - aTangent);
-        if (tangentDistance == 0)
+        if (aTangent == bTangent)
         {
             yield break;
         }
 
-        Vector3I firstCorner = SetAxis(from.AnchorCells, axis, outside);
-        Vector3I secondCorner = SetAxis(to.AnchorCells, axis, outside);
-        Vector3I[] points = { from.AnchorCells, firstCorner, secondCorner, to.AnchorCells };
-        List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width);
-        if (boxes.Count > 0)
+        // The crossing lane runs one cell beyond the farther door's square, or failing that straight through it.
+        int farthest = direction > 0 ? Math.Max(aAxis, bAxis) : Math.Min(aAxis, bAxis);
+        for (int beyond = 1; beyond >= 0; beyond--)
         {
-            yield return new Path(boxes, PolylineLength(points), Math.Abs(outside - aAxis));
+            int outside = farthest + (direction * beyond);
+            Vector3I firstCorner = SetAxis(from.AnchorCells, axis, outside);
+            Vector3I secondCorner = SetAxis(to.AnchorCells, axis, outside);
+            Vector3I[] points = { from.AnchorCells, firstCorner, secondCorner, to.AnchorCells };
+            List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width);
+            if (boxes.Count > 0)
+            {
+                yield return new Path(boxes, PolylineLength(points), Math.Abs(outside - aAxis));
+            }
         }
     }
 
