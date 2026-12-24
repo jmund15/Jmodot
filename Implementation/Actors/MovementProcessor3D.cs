@@ -159,12 +159,8 @@ public class MovementProcessor3D : IMovementProcessor3D
         DrainImpulses();
 
         // --- 3. Apply External Forces (stored - will be affected by friction next frame) ---
-        ApplyExternalForces(delta);
-
-        // --- 4. Get Velocity Offset (NOT stored - fresh each frame, friction-independent) ---
-        // Apply stability scaling BEFORE the collision-delta isolation logic below,
-        // so the already-scaled offset participates in both the Move() and the delta extraction.
-        var velocityOffset = ScaleByStability(_forceReceiver3D.GetTotalVelocityOffset(_owner));
+        // --- 4. ...and take the velocity offset (NOT stored - fresh each frame, friction-independent) ---
+        var velocityOffset = ApplyExternalForces(delta);
 
         // --- 5. Execute the Final Move with offset ---
         // Store base velocity before adding offset, so we can isolate collision effects
@@ -172,7 +168,7 @@ public class MovementProcessor3D : IMovementProcessor3D
         var combined = baseVelocity + velocityOffset;
         _controller.SetVelocity(combined);
         _controller.Move();
-        this.ResolveSlideImpacts(combined);
+        this.ResolveSlideImpacts(combined - _forceReceiver3D.RecentCarry);
 
         // --- 6. Isolate collision delta and apply to base velocity only ---
         // After MoveAndSlide, velocity may differ from combined due to collisions.
@@ -181,9 +177,13 @@ public class MovementProcessor3D : IMovementProcessor3D
         var postCollision = _controller.Velocity;
         this.WarnOnLaunch(combined, postCollision);
         var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        _controller.SetVelocity(baseVelocity + OwnPartOf(collisionDelta, velocityOffset));
     }
 
+    /// <summary>
+    /// Strikes what the move ran into. <paramref name="moveVelocity"/> leaves out what carries the body: bodies in one
+    /// current share its motion, so they touch at the speed they move against it and do not knock each other out of it.
+    /// </summary>
     private void ResolveSlideImpacts(Vector3 moveVelocity)
     {
         _slideContacts.Advance();
@@ -246,24 +246,20 @@ public class MovementProcessor3D : IMovementProcessor3D
         // 1. Still apply any impulses that might occur
         DrainImpulses();
 
-        // 2. Apply external forces
-        this.ApplyExternalForces(delta);
-
-        // 3. Get velocity offset (friction-independent)
-        // Apply stability scaling BEFORE collision-delta isolation (see ProcessMovement for rationale).
-        var velocityOffset = ScaleByStability(_forceReceiver3D.GetTotalVelocityOffset(_owner));
+        // 2-3. Apply external forces and take the velocity offset (friction-independent)
+        var velocityOffset = this.ApplyExternalForces(delta);
 
         // 4. Execute the move with offset, isolating collision effects
         var baseVelocity = _controller.Velocity;
         var combined = baseVelocity + velocityOffset;
         _controller.SetVelocity(combined);
         _controller.Move();
-        this.ResolveSlideImpacts(combined);
+        this.ResolveSlideImpacts(combined - _forceReceiver3D.RecentCarry);
 
         // 5. Apply collision delta to base velocity only
         var postCollision = _controller.Velocity;
         var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        _controller.SetVelocity(baseVelocity + OwnPartOf(collisionDelta, velocityOffset));
     }
 
     /// <summary>
@@ -334,25 +330,24 @@ public class MovementProcessor3D : IMovementProcessor3D
         ClearImpulses();
     }
 
-    private void ApplyExternalForces(float delta)
+    /// <summary>
+    /// What a collision took from the body's own velocity. The offset pays first, up to all of itself, because what
+    /// stops a carried body stops its carry: charged to the body, the stopped carry would throw it backwards.
+    /// </summary>
+    private static Vector3 OwnPartOf(Vector3 collisionDelta, Vector3 offset)
     {
-        var externalForce = this._forceReceiver3D.GetTotalForce(this._owner);
-        this._controller.AddVelocity(ScaleByStability(externalForce) * delta);
+        var way = offset.Normalized();
+        return collisionDelta + (way * Mathf.Clamp(-collisionDelta.Dot(way), 0f, offset.Length()));
     }
 
     /// <summary>
-    /// Scales an incoming force/offset vector by the actor's stability resistance factor.
-    /// Returns the input unchanged when no stability attribute is wired. This is the single
-    /// consumer site; route all external force/offset reads through here to avoid double-dipping.
+    /// Adds what pushes the body from outside to its velocity, and returns the offset for this tick's move alone. The
+    /// receiver has already taken off what the body resists.
     /// </summary>
-    private Vector3 ScaleByStability(Vector3 force)
+    private Vector3 ApplyExternalForces(float delta)
     {
-        if (_stabilityAttr == null)
-        {
-            return force;
-        }
-
-        var stability = _stats.GetStatValue<float>(_stabilityAttr, 0f);
-        return StabilityScaling.ScaleForce(force, stability);
+        var push = _forceReceiver3D.Resolve(_owner, _stats);
+        _controller.AddVelocity((push.Acceleration * delta) + push.Toss);
+        return push.Drift + push.Carry;
     }
 }

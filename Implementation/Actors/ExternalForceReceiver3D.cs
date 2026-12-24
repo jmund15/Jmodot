@@ -6,6 +6,17 @@ using Core.Actors;
 using Core.AI.BB;
 using Core.Environment;
 using Core.Pooling;
+using Core.Stats;
+using Shared;
+
+/// <summary>What the outside world does to a body in one tick, with the body's resistance already taken off.</summary>
+/// <param name="Acceleration">Forces, to add to the body's velocity over the tick.</param>
+/// <param name="Drift">Offsets nothing holds the body with: wind, belts. Added to this tick's move only.</param>
+/// <param name="Carry">The share of a capture source's motion its hold gives the body. Added to this tick's move only.</param>
+/// <param name="Toss">
+/// The last carry, on the one tick after a carry ends, to add to the body's own velocity: what carried it lets go and it flies on.
+/// </param>
+public readonly record struct ExternalPush(Vector3 Acceleration, Vector3 Drift, Vector3 Carry, Vector3 Toss);
 
 /// <summary>
 ///     A component that should be attached to any character or actor that can be affected
@@ -22,6 +33,15 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     /// </summary>
     public (StringName Key, object Value)? Provision => (BBDataSig.ExternalForceReceiver, this);
 
+    /// <summary>How long a carry that ended still counts as the reason a body moves: for its toss, and for a wall it hits.</summary>
+    private const float CarryMemorySeconds = 0.1f;
+
+    /// <summary>
+    /// What a pull, a drag or a wave can do to this body. Empty: the body takes every push in full, is never
+    /// overpowered and is never tossed, as loose things are.
+    /// </summary>
+    [Export] public ForceControlPolicy? ControlPolicy { get; set; }
+
     #region IExternalForceReceiver
 
     /// <inheritdoc/>
@@ -36,6 +56,20 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     public Node? GetDominantForceSourceNode(Node target)
         => target is Node3D t ? GetDominantForceSource(t).source : null;
 
+    ForceControlPolicy IExternalForceReceiver.ControlPolicy => this.ControlPolicy ?? ForceControlPolicy.Default;
+
+    /// <inheritdoc/>
+    public float GetHold(Node target, IStatProvider? stats)
+    {
+        if (target is not Node3D body) { return 0f; }
+        float pull = 0f;
+        foreach (var provider in this.EnumerateActiveCaptureForceProviders()) { pull += provider.GetHoldFor(body); }
+        return pull / (this.ControlPolicy?.Resistance(stats) ?? 1f);
+    }
+
+    /// <inheritdoc/>
+    public bool IsCarried => this.RecentCarry != Vector3.Zero;
+
     #endregion
 
     // Using HashSets provides efficient add/remove operations and prevents duplicates.
@@ -46,8 +80,18 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     // Track signal connection state - Godot signals throw errors when disconnecting nonexistent handlers
     private bool _signalsConnected;
 
+    private Vector3 _borne;
+    private ulong _borneTick;
+    private Vector3 _owedToss;
+
     public override void _Ready()
     {
+        if (this.ControlPolicy is { } policy && !(policy.RegainThreshold < policy.LossThreshold))
+        {
+            JmoLogger.Error(this, $"[Force] ControlPolicy frees a body at a hold of {policy.RegainThreshold}, which is not below the "
+                + $"{policy.LossThreshold} that overpowers it: a body on the edge would flicker between the two.");
+        }
+
         // Connect signals only if not already connected (prevents duplicates on pool reuse)
         if (!_signalsConnected)
         {
@@ -69,6 +113,8 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         // Clearing them would break gravity since _Ready() doesn't re-run on pool activation.
         _activeAreaProviders.Clear();
         _activeOffsetProviders.Clear();
+        _borne = Vector3.Zero;
+        _owedToss = Vector3.Zero;
 
         // 2. Disconnect signals to prevent duplication on next activation
         // NOTE: Signals stay connected across pool cycles since _signalsConnected persists.
@@ -109,6 +155,86 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         {
             _activeOffsetProviders.Remove(offsetProvider);
         }
+    }
+
+    /// <summary>
+    /// How fast and which way the body is being borne along: its carry, and as much of its own speed that way as its
+    /// carrier's pull has given it. Zero once a tenth of a second has passed without a carry.
+    /// </summary>
+    public Vector3 RecentCarry
+        => Engine.GetPhysicsFrames() - this._borneTick <= CarryMemorySeconds * Engine.PhysicsTicksPerSecond ? this._borne : Vector3.Zero;
+
+    /// <summary>
+    /// Everything outside <paramref name="target"/> that moves it this tick. Call it once per movement tick: it is what
+    /// remembers a carry and pays the toss. Without a <see cref="ControlPolicy"/> the body takes every push in full and
+    /// <paramref name="stats"/> is never read.
+    /// </summary>
+    public ExternalPush Resolve(Node3D target, IStatProvider? stats)
+    {
+        if (this.ControlPolicy is not { } policy)
+        {
+            return new ExternalPush(this.GetTotalForce(target), this.GetTotalVelocityOffset(target), Vector3.Zero, Vector3.Zero);
+        }
+
+        float resistance = policy.Resistance(stats);
+        Vector3 free = Vector3.Zero, resisted = Vector3.Zero;
+        float? pull = null;
+        AddForces(this._activeAreaProviders, target, ref free, ref resisted, ref pull);
+        AddForces(this._internalProviders, target, ref free, ref resisted, ref pull);
+
+        float share = policy.CarryShare((pull ?? 0f) / resistance);
+        Vector3 drift = Vector3.Zero, carry = Vector3.Zero;
+        float fastest = 0f;
+        bool carried = false;
+        foreach (var provider in this._activeOffsetProviders)
+        {
+            if (!GodotObject.IsInstanceValid((GodotObject)provider)) { continue; }
+            var offset = provider.GetVelocityOffsetFor(target);
+            // Where nothing here pulls at all, a capture source still moves things, as an ordinary current does.
+            if (!provider.IsCaptureOffset || pull == null)
+            {
+                drift += offset;
+                continue;
+            }
+            carry += offset;
+            fastest = Mathf.Max(fastest, offset.Length());
+            carried |= share > 0f;
+        }
+        carry = carry.LimitLength(fastest) * share;
+
+        if (carried) { this.RememberCarry(target, carry, share); }
+        return new ExternalPush(free + (resisted / resistance), drift / resistance, carry, carried ? Vector3.Zero : this.TakeToss());
+    }
+
+    private static void AddForces(HashSet<IForceProvider3D> providers, Node3D target, ref Vector3 free, ref Vector3 resisted, ref float? pull)
+    {
+        foreach (var provider in providers)
+        {
+            if (!GodotObject.IsInstanceValid((GodotObject)provider)) { continue; }
+            if (provider.IgnoresResistance) { free += provider.GetForceFor(target); }
+            else { resisted += provider.GetForceFor(target); }
+            if (!provider.IsCaptureForce) { continue; }
+            float hold = provider.GetHoldFor(target);
+            // One field can offer itself as a force and as an offset and give only the offset. Then it does not pull.
+            if (hold > 0f || provider is not IVelocityOffsetProvider3D) { pull = (pull ?? 0f) + hold; }
+        }
+    }
+
+    // A carry of zero is remembered too: the body already goes as fast as its carrier, and letting go adds nothing.
+    private void RememberCarry(Node3D target, Vector3 carry, float share)
+    {
+        var way = (carry != Vector3.Zero ? carry : this._borne).Normalized();
+        float own = target is CharacterBody3D body ? Mathf.Max(0f, body.Velocity.Dot(way)) : 0f;
+        this._borne = carry + (way * own * share);
+        this._borneTick = Engine.GetPhysicsFrames();
+        this._owedToss = carry;
+    }
+
+    private Vector3 TakeToss()
+    {
+        var toss = this.IsCarried ? this._owedToss : Vector3.Zero;
+        this._owedToss = Vector3.Zero;
+        return toss;
     }
 
     /// <summary>
