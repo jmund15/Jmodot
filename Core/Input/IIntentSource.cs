@@ -27,6 +27,12 @@ public interface IIntentSource
     /// profile means no rebindable device, so prompts can't be rendered for them.
     /// </summary>
     InputMappingProfile? CurrentProfile => null;
+
+    /// <summary>
+    /// Raised with the new profile when <see cref="CurrentProfile"/> changes (a device switch), so on-screen
+    /// prompts can follow it. A source with no profile never raises it.
+    /// </summary>
+    event System.Action<InputMappingProfile> ProfileChanged { add { } remove { } }
 }
 
 public static class IntentSourceExtensions
