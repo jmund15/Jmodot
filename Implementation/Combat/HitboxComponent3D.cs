@@ -142,6 +142,12 @@ using AI.BB;
         /// </para>
         /// </summary>
         public IEffectFactorySource? FactorySource { get; set; }
+
+        /// <summary>
+        /// Optional veto on targets: a hurtbox this returns true for is never struck.
+        /// Cleared on pool reset.
+        /// </summary>
+        public Predicate<HurtboxComponent3D>? Spares { get; set; }
         #endregion
 
         #region Private State
@@ -542,6 +548,7 @@ using AI.BB;
             // Clear the factory source for clean pool state — the game-layer owner re-installs it on
             // pool acquire, mirroring the interceptor's re-wire contract.
             FactorySource = null;
+            Spares = null;
             _noFoldTargetLatch = null;
             _unmarkedSlotDamageLatch = null;
 
@@ -827,6 +834,8 @@ using AI.BB;
                 Shared.JmoLogger.Debug(this, $"[Impact] TryHitHurtbox BLOCKED - collision exception with {hurtbox.Owner?.Name}");
                 return;
             }
+
+            if (Spares != null && Spares(hurtbox)) { return; }
 
             // 2. Capacity Cap Check (pre-accept)
             // All-must-agree: if any provider says "no more hits", deactivate the hitbox
