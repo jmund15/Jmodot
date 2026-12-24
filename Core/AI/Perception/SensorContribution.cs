@@ -19,10 +19,11 @@ internal class SensorContribution
     public double LastUpdateTime;
     public double ExitTime;
 
-    public float CurrentConfidence => SensingActive
+    public float CurrentConfidence => ConfidenceAt(GameClock.NowSeconds);
+
+    public float ConfidenceAt(double nowSeconds) => SensingActive
         ? BaseConfidence
-        : DecayStrategy?.CalculateConfidence(BaseConfidence,
-            (float)(GameClock.NowSeconds - ExitTime)) ?? 0f;
+        : DecayStrategy?.CalculateConfidence(BaseConfidence, (float)(nowSeconds - ExitTime)) ?? 0f;
 
     public bool IsAlive => CurrentConfidence > 0.001f;
 }

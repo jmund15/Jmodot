@@ -219,13 +219,13 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         if (contributions.Count == 0)
         {
             this._sensorContributions.Remove(target);
-            this.LetMemoryDecay(target);
+            this.LetMemoryDecay(target, contributions.Values);
             return;
         }
 
         if (!sensing)
         {
-            this.LetMemoryDecay(target);
+            this.LetMemoryDecay(target, contributions.Values);
             return;
         }
 
@@ -262,11 +262,12 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     }
 
     /// <summary>
-    ///     Every sensor lost the target: the memory goes to its remembered state once and decays on its own clock.
+    ///     Every sensor lost the target: the memory goes to its remembered state once and decays on the clock of the
+    ///     sense that remembers it longest.
     ///     Re-fusing the still-decaying contributions here would republish them as a fresh sighting, and with no
     ///     later sensor event to re-fuse again, the memory would stay at that confidence for good.
     /// </summary>
-    private void LetMemoryDecay(Node3D target)
+    private void LetMemoryDecay(Node3D target, IEnumerable<SensorContribution> rememberedBy)
     {
         if (!this._memoryByTarget.TryGetValue(target, out var info) || !info.IsSensing)
         {
@@ -281,6 +282,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             identity: info.Identity!,
             confidence: 0f,
             decayStrategy: info.Identity?.ResolvePerceptionDecay() ?? this.FallbackDecayStrategy));
+        info.RememberBy(rememberedBy.ToArray());
         this.AddToCategoryCache(info);
         this.MemoryUpdatedEventHandler.Invoke(this, info);
     }

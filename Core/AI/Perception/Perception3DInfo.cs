@@ -1,5 +1,7 @@
 namespace Jmodot.Core.AI.Perception;
 
+using System;
+using System.Collections.Generic;
 using Identification;
 using Implementation.AI.Perception.Strategies;
 using Implementation.Shared;
@@ -11,6 +13,7 @@ using Implementation.Shared;
 /// </summary>
 public class Perception3DInfo
 {
+    private IReadOnlyList<SensorContribution> _rememberedBy = Array.Empty<SensorContribution>();
     private float _baseConfidence;
     private MemoryDecayStrategy? _decayStrategy;
     private bool _sensingActive = true;
@@ -47,13 +50,24 @@ public class Perception3DInfo
     ///     Calculates confidence at a specific point in time.
     ///     While actively sensed, returns the raw sensor confidence regardless of time.
     ///     After exit, applies the decay strategy using elapsed time since exit; a null strategy never fades.
+    ///     Where several senses remember the target, the surest of them counts, so a memory lasts as long as the
+    ///     sense that remembers it longest.
     /// </summary>
     public float GetConfidenceAt(double nowSeconds)
     {
         if (_sensingActive) { return _baseConfidence; }
         var elapsed = (float)(nowSeconds - _exitTime);
-        return _decayStrategy?.CalculateConfidence(_baseConfidence, elapsed) ?? _baseConfidence;
+        float confidence = _decayStrategy?.CalculateConfidence(_baseConfidence, elapsed) ?? _baseConfidence;
+        foreach (var contribution in _rememberedBy)
+        {
+            confidence = Mathf.Max(confidence, contribution.ConfidenceAt(nowSeconds));
+        }
+
+        return confidence;
     }
+
+    /// <summary>Hands over the senses that lost the target. Each fades on its own clock until the target is sensed again.</summary>
+    internal void RememberBy(IReadOnlyList<SensorContribution> contributions) => _rememberedBy = contributions;
 
     /// <summary>
     ///     Projects the target's position forward using its last known velocity,
@@ -101,6 +115,7 @@ public class Perception3DInfo
         }
 
         _sensingActive = true;
+        _rememberedBy = Array.Empty<SensorContribution>();
         this.LastKnownPosition = latestPercept3D.LastKnownPosition;
         this.LastKnownVelocity = latestPercept3D.LastKnownVelocity;
         this.Identity = latestPercept3D.Identity;
