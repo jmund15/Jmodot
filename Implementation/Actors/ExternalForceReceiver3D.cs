@@ -64,7 +64,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         if (target is not Node3D body) { return 0f; }
         float pull = 0f;
         foreach (var provider in this.EnumerateActiveCaptureForceProviders()) { pull += provider.GetHoldFor(body); }
-        return pull / (this.ControlPolicy?.Resistance(stats) ?? 1f);
+        return pull > 0f ? pull / (this.ControlPolicy?.Resistance(stats) ?? 1f) : 0f;
     }
 
     /// <inheritdoc/>
@@ -179,13 +179,16 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
             return new ExternalPush(this.GetTotalForce(target), this.GetTotalVelocityOffset(target), Vector3.Zero, Vector3.Zero);
         }
 
-        float resistance = policy.Resistance(stats);
+        float? known = null;
+        float Resistance() => known ??= policy.Resistance(stats);
+        Vector3 Resisted(Vector3 push) => push == Vector3.Zero ? push : push / Resistance();
+
         Vector3 free = Vector3.Zero, resisted = Vector3.Zero;
         float? pull = null;
         AddForces(this._activeAreaProviders, target, ref free, ref resisted, ref pull);
         AddForces(this._internalProviders, target, ref free, ref resisted, ref pull);
 
-        float hold = (pull ?? 0f) / resistance;
+        float hold = pull > 0f ? pull.Value / Resistance() : 0f;
         this._overpowered = hold >= policy.LossThreshold || (this._overpowered && hold >= policy.RegainThreshold);
         float share = policy.CarryShare(hold, this._overpowered);
         Vector3 drift = Vector3.Zero, carry = Vector3.Zero;
@@ -208,7 +211,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         carry = carry.LimitLength(fastest) * share;
 
         if (carried) { this.RememberCarry(target, carry, share); }
-        return new ExternalPush(free + (resisted / resistance), drift / resistance, carry, carried ? Vector3.Zero : this.TakeToss());
+        return new ExternalPush(free + Resisted(resisted), Resisted(drift), carry, carried ? Vector3.Zero : this.TakeToss());
     }
 
     private static void AddForces(HashSet<IForceProvider3D> providers, Node3D target, ref Vector3 free, ref Vector3 resisted, ref float? pull)
