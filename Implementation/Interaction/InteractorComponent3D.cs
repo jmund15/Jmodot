@@ -27,7 +27,7 @@ using Implementation.Shared;
 /// Provisioned BB keys: <see cref="BBDataSig.Interactor"/> (this component, published in Phase 0).</para>
 /// </summary>
 [GlobalClass]
-public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProvider
+public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProvider, ITaker3D
 {
     /// <inheritdoc />
     public (StringName Key, object Value)? Provision => (BBDataSig.Interactor, this);
@@ -79,6 +79,17 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
         target.Interact(_agent);
         Interacted.Invoke(target);
         JmoLogger.Info(this, $"[Interaction] dispatched interact to {(target as Node)?.Name}");
+    }
+
+    /// <inheritdoc />
+    public uint TakeLayers => CollisionMask;
+
+    /// <inheritdoc />
+    public TakeReach ReachOf(Node3D thing)
+    {
+        if (!IsInitialized || thing is not IInteractable3D interactable || !interactable.CanInteract(_agent)) { return TakeReach.None; }
+        if (interactable == CurrentTarget) { return TakeReach.Next; }
+        return _interactablesInRange.Contains(interactable) ? TakeReach.InReach : TakeReach.Far;
     }
 
     private void RecomputeTarget()
