@@ -14,6 +14,7 @@ namespace Jmodot.Implementation.Shared;
 /// </summary>
 public static class SeedKinds
 {
+    [SeedStreamKey("run")] public const string Run = "run";
     [SeedStreamKey("attack")] public const string Attack = "attack";
     [SeedStreamKey("spawn")] public const string Spawn = "spawn";
     [SeedStreamKey("hit")] public const string Hit = "hit";

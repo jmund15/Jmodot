@@ -16,4 +16,10 @@ public abstract partial class IntentSourceNode : Node, IIntentSource
     /// to expose their applied profile.
     /// </summary>
     public virtual InputMappingProfile? CurrentProfile => null;
+
+    /// <inheritdoc cref="IIntentSource.ProfileChanged"/>
+    public event System.Action<InputMappingProfile>? ProfileChanged;
+
+    /// <summary>A subclass that drives <see cref="CurrentProfile"/> calls this after it changes.</summary>
+    protected void RaiseProfileChanged(InputMappingProfile profile) => ProfileChanged?.Invoke(profile);
 }

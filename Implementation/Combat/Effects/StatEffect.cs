@@ -46,6 +46,8 @@ public struct StatEffect : IRevertibleCombatEffect
         Handle = null;
     }
 
+    public IRevertibleCombatEffect CreateApplication() => new StatEffect(Attribute, Modifier, Tags, Visual);
+
     public CombatResult? Apply(ICombatant target, HitContext context, float incomingMagnitudeScale = 1.0f)
     {
         // Use Blackboard
