@@ -88,6 +88,10 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
 
     #region Public API
 
+    /// <summary>The combatant that hits on this hurtbox are forwarded to. Null before
+    /// <see cref="Initialize"/>; check <see cref="CanReceiveHit"/> before acting on it.</summary>
+    public ICombatant Combatant => _combatant;
+
     /// <summary>
     /// Checks whether this hurtbox can currently accept a hit.
     /// Extracted from <see cref="ProcessHit"/> so callers (notably <see cref="HitboxComponent3D"/>'s
