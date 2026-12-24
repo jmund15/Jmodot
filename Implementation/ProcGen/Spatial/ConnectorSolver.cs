@@ -8,7 +8,8 @@ using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 
 /// <summary>An accepted corridor: its boxes and its length in cells. Between facing doors the length counts the gap, so
-/// only touching doors are zero; every other shape is measured junction to junction, a junction being the square of the
+/// only touching doors are zero there; every other shape is measured junction to junction, and is zero when two
+/// perpendicular doors open onto one square; a junction being the square of the
 /// corridor's width where it starts, turns or ends.</summary>
 internal readonly record struct ConnectorPath(IReadOnlyList<(Vector3I Origin, Vector3I Size)> Boxes, int LengthCells);
 
@@ -24,7 +25,7 @@ internal enum DoorRelation
     /// <summary>Same axis, same face direction.</summary>
     SameDirection,
 
-    /// <summary>Perpendicular axes, neither face pointing away from the other door.</summary>
+    /// <summary>Perpendicular axes, the faces pointing toward the other door's line.</summary>
     CornerFacing,
 
     /// <summary>Perpendicular axes, at least one face pointing away from the other door.</summary>
@@ -58,7 +59,8 @@ internal static class ConnectorSolver
 
     /// <summary>
     ///     Length, as <see cref="ConnectorPath" /> states it, of the shortest corridor between two doors, ignoring other
-    ///     rooms, obstacles and the cap. Zero when the doors abut (one anchor, opposite faces). Null when either face is not cardinal, the ports
+    ///     rooms, obstacles and the cap. Zero when the doors abut (one anchor, opposite faces) or two perpendicular doors
+    ///     open onto one square. Null when either face is not cardinal, the ports
     ///     differ in width or level,
     ///     or no family <paramref name="policy" /> offers joins them: under <see cref="ConnectorPolicy.Closable" /> a
     ///     back-to-back pair has none, exactly as in <see cref="Solve" />. Also null when the shortest corridor is longer
@@ -145,7 +147,7 @@ internal static class ConnectorSolver
         }
 
         if (from.WidthCells <= 0 || from.WidthCells != to.WidthCells || from.AnchorCells.Y != to.AnchorCells.Y ||
-            envelopeSize.X <= 0 || envelopeSize.Y <= 0 || envelopeSize.Z <= 0 || maxLengthCells <= 0)
+            envelopeSize.X <= 0 || envelopeSize.Y <= 0 || envelopeSize.Z <= 0 || maxLengthCells < 0)
         {
             return null;
         }
@@ -256,6 +258,25 @@ internal static class ConnectorSolver
         {
             yield return path;
         }
+
+        // A door may open onto the side of a lane, so a plain L can still join the pair. One that runs behind either
+        // doorway is inside a room whatever surrounds it, and the estimate must not offer it.
+        foreach (Path? path in new[] { LPath(from, to, width), LPathAtB(from, to, width) })
+        {
+            if (path.HasValue && !RunsBehind(path.Value.Boxes, fromDoor) && !RunsBehind(path.Value.Boxes, toDoor))
+            {
+                yield return path.Value;
+            }
+        }
+    }
+
+    private static bool RunsBehind(IReadOnlyList<(Vector3I Origin, Vector3I Size)> boxes, WorldPort door)
+    {
+        Vector3I size = Axis(door.Face) == 0 ? new Vector3I(1, 1, door.WidthCells) : new Vector3I(door.WidthCells, 1, 1);
+        Vector3I origin = Sign(door.Face) > 0
+            ? SetAxis(door.AnchorCells, Axis(door.Face), AxisValue(door.AnchorCells, Axis(door.Face)) - 1)
+            : door.AnchorCells;
+        return boxes.Any(box => Intersects(box.Origin, box.Size, origin, size));
     }
 
     // The width×width square just outside a door, named by its lowest corner, which is what every path point is. On −X
@@ -281,9 +302,11 @@ internal static class ConnectorSolver
             : new Vector3I(from.AnchorCells.X, from.AnchorCells.Y, to.AnchorCells.Z);
         Vector3I[] points = { from.AnchorCells, corner, to.AnchorCells };
         List<(Vector3I Origin, Vector3I Size)> boxes = BuildBoxes(points, width);
+
+        // Two doors that open onto one square have no leg to sweep; the square is the whole corridor.
         if (boxes.Count == 0)
         {
-            return null;
+            boxes.Add((from.AnchorCells, new Vector3I(width, 1, width)));
         }
 
         return new Path(boxes, PolylineLength(points), FirstCornerDistance(from.AnchorCells, corner, fromAxis));
