@@ -78,6 +78,17 @@ public partial class SoundEffectComponent : Node, IComponent
 
     public Node GetUnderlyingNode() => this;
 
+    public override string[] _GetConfigurationWarnings()
+    {
+        var entity = Owner ?? GetParent();
+        if (Profile == null || entity == null) { return System.Array.Empty<string>(); }
+        return
+        [
+            .. ConfigWarnings.ResourceSlotWarnings("Entries", Profile.Entries),
+            .. ConfigWarnings.AgentSlotWarnings("Entries", Profile.Entries, entity),
+        ];
+    }
+
     private void Subscribe()
     {
         if (_animationOrchestrator != null)
