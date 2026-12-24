@@ -193,12 +193,16 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     /// duration, not to change which sources are honored.
     /// </para>
     /// </remarks>
-    public virtual void RefreshDuration(StatusRunner source)
+    public virtual bool RefreshDuration(StatusRunner source)
     {
         if (TryGetSourceDuration(source, out var duration))
         {
             // An endless dose never replaces a timed one, and a timed dose never shortens an endless one.
-            if (duration > 0f && IsTimed) { SetDuration(duration); }
+            if (duration > 0f && IsTimed)
+            {
+                SetDuration(duration);
+                return true;
+            }
         }
         else
         {
@@ -206,6 +210,8 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
             // shape drops the incoming status.
             JmoLogger.Warning(this, $"[Status] RefreshDuration ignored source without a duration concept: {source?.GetType().Name ?? "null"}");
         }
+
+        return false;
     }
 
     /// <summary>

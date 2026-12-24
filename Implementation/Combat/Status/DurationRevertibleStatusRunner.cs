@@ -57,13 +57,14 @@ public partial class DurationRevertibleStatusRunner : StatusRunner, IDurationRef
     private void OnDurationExpired() => Stop();
 
     /// <summary>Restarts the timer with the incoming duration; the applied effect is left in place.</summary>
-    public void RefreshDuration(StatusRunner source)
+    public bool RefreshDuration(StatusRunner source)
     {
         // A stopped timer is an endless status, which a timed dose never shortens.
-        if (source is not DurationRevertibleStatusRunner { Duration: > 0f } incoming || _durationTimer.IsStopped()) { return; }
+        if (source is not DurationRevertibleStatusRunner { Duration: > 0f } incoming || _durationTimer.IsStopped()) { return false; }
 
         _durationTimer.WaitTime = incoming.Duration;
         _durationTimer.Start();
+        return true;
     }
 
     protected override void OnStop(bool wasDispelled)

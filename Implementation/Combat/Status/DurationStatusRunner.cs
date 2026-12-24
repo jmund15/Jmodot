@@ -127,12 +127,15 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
     /// Any other shape leaves the current duration untouched — note this is narrower than
     /// <c>TickStatusRunner.RefreshDuration</c>, which also accepts a tick source.
     /// </remarks>
-    public void RefreshDuration(StatusRunner source)
+    public bool RefreshDuration(StatusRunner source)
     {
         if (source is DurationStatusRunner { Duration: > 0f } durationSource && _durationTimer?.IsStopped() == false)
         {
             SetDuration(durationSource.Duration);
+            return true;
         }
+
+        return false;
     }
 
     #endregion

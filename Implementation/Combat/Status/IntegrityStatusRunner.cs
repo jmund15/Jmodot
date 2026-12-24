@@ -46,9 +46,9 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
     /// Gives back what decay took, never what chips took: at most the incoming pool per call, and one pool
     /// over the status's life. A stronger incoming pool also raises this one by the difference.
     /// </summary>
-    public void RefreshDuration(StatusRunner source)
+    public bool RefreshDuration(StatusRunner source)
     {
-        if (source is not IntegrityStatusRunner { MaxIntegrity: > 0f } incoming) { return; }
+        if (source is not IntegrityStatusRunner { MaxIntegrity: > 0f } incoming) { return false; }
 
         var stronger = Mathf.Max(0f, incoming.MaxIntegrity - MaxIntegrity);
         MaxIntegrity += stronger;
@@ -60,6 +60,7 @@ public abstract partial class IntegrityStatusRunner : StatusRunner, IDurationRef
         CurrentIntegrity += restored;
         _melted -= restored;
         _renewable -= restored;
+        return true;
     }
 
     public override void Start(ICombatant target, HitContext context)

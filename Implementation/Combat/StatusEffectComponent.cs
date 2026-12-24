@@ -333,10 +333,10 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             {
                 var timed = oldest as IDurationModifiable;
                 float remaining = timed?.RemainingDuration ?? 0f;
-                refreshable.RefreshDuration(incomingRunner);
+                bool took = refreshable.RefreshDuration(incomingRunner);
                 // The runner has taken the incoming duration; Extend and Max fold the old time back in.
-                // An endless status has no remaining time to fold in.
-                if (timed != null && remaining > 0f && tag.StackPolicy?.DurationBehavior is DurationStackBehavior.Extend or DurationStackBehavior.Max)
+                // An endless status has no remaining time to fold in, and an ignored dose adds none.
+                if (took && timed != null && remaining > 0f && tag.StackPolicy?.DurationBehavior is DurationStackBehavior.Extend or DurationStackBehavior.Max)
                 {
                     timed.SetDuration(tag.StackPolicy.CalculateDuration(remaining, timed.RemainingDuration));
                 }
