@@ -52,12 +52,20 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     public StatAttribute SizeAttribute { get; set; } = null!;
 
     // --- Configurable Size Bounds ---
+
+    /// <summary>The smallest the body gets. A size stat under this (times any runtime multiplier) is clamped to it,
+    /// with no warning.</summary>
     [Export] public float MinSize { get; set; } = DEFAULT_MIN_SIZE;
+
+    /// <summary>The largest the body gets. A size stat over this (times any runtime multiplier) is clamped to it,
+    /// with no warning.</summary>
     [Export] public float MaxSize { get; set; } = DEFAULT_MAX_SIZE;
 
     /// <summary>
     /// If true, the whole body grows about its own origin: each shape and the visual root also move out in step with
-    /// their scale, so feet that stand on the origin stay on the floor. If false, each shape grows about its own centre.
+    /// their scale, whatever nodes sit between them and the body, so feet that stand on the origin stay on the floor.
+    /// The nodes between are read once, at initialization, and never moved. If false, each shape grows about its own
+    /// centre.
     /// </summary>
     [Export] public bool GrowFromOrigin { get; set; }
 
@@ -82,13 +90,16 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     private List<ScalableShapeEntry> _scalableShapes = new();
     private Vector3 _baseVisualScale = Vector3.One;
     private Vector3 _baseVisualPosition;
+    private Vector3 _visualPivot;
     private float _runtimeScaleMultiplier = 1f;
     private float _appliedScale = 1f;
 
     /// <summary>
-    /// Represents a collision shape and its cached base scale and position.
+    /// A collision shape, its cached base scale and position, and <paramref name="Pivot"/>: the body's origin as the
+    /// shape's parent sees it.
     /// </summary>
-    public readonly record struct ScalableShapeEntry(CollisionShape3D Shape, Vector3 BaseScale, Vector3 BasePosition);
+    public readonly record struct ScalableShapeEntry(
+        CollisionShape3D Shape, Vector3 BaseScale, Vector3 BasePosition, Vector3 Pivot);
 
     public bool IsInitialized { get; private set; }
     public event Action Initialized = delegate { };
@@ -143,6 +154,9 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         {
             _baseVisualScale = VisualRoot.Scale;
             _baseVisualPosition = VisualRoot.Position;
+            _visualPivot = agent != null && agent.IsAncestorOf(VisualRoot)
+                ? OriginSeenByParent(VisualRoot, agent)
+                : Vector3.Zero;
         }
 
         // Subscribe to size changes
@@ -221,23 +235,36 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
                 continue;
             }
             entry.Shape.Scale = SizeScalingUtils.ApplyScale(entry.BaseScale, clampedSize);
-            MoveOut(entry.Shape, entry.BasePosition, clampedSize);
+            MoveOut(entry.Shape, entry.BasePosition, entry.Pivot, clampedSize);
         }
 
         // Scale visual root
         if (VisualRoot != null)
         {
             VisualRoot.Scale = SizeScalingUtils.ApplyScale(_baseVisualScale, clampedSize);
-            MoveOut(VisualRoot, _baseVisualPosition, clampedSize);
+            MoveOut(VisualRoot, _baseVisualPosition, _visualPivot, clampedSize);
         }
     }
 
-    // A node on the origin does not move, so its position stays free for whoever else drives it.
-    private void MoveOut(Node3D node, Vector3 basePosition, float size)
+    // A node on the body's origin does not move, so its position stays free for whoever else drives it.
+    // Written so that a size of one gives back the base position exactly.
+    private void MoveOut(Node3D node, Vector3 basePosition, Vector3 pivot, float size)
     {
-        if (!GrowFromOrigin || basePosition.IsZeroApprox()) { return; }
+        if (!GrowFromOrigin || basePosition.IsEqualApprox(pivot)) { return; }
 
-        node.Position = SizeScalingUtils.ApplyScale(basePosition, size);
+        node.Position = SizeScalingUtils.ApplyScale(basePosition, size) + (pivot * (1f - size));
+    }
+
+    // The root's origin in the space of the node's parent. A parent scaled to nothing has no such point.
+    private static Vector3 OriginSeenByParent(Node3D node, Node root)
+    {
+        var parentInRoot = Transform3D.Identity;
+        for (var ancestor = node.GetParent(); ancestor != null && ancestor != root; ancestor = ancestor.GetParent())
+        {
+            if (ancestor is Node3D spatial) { parentInRoot = spatial.Transform * parentInRoot; }
+        }
+
+        return parentInRoot.Basis.Determinant() == 0f ? Vector3.Zero : parentInRoot.AffineInverse().Origin;
     }
 
     // --- Cleanup ---
@@ -270,19 +297,20 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
             if (GodotObject.IsInstanceValid(entry.Shape))
             {
                 entry.Shape.Scale = entry.BaseScale;
-                MoveOut(entry.Shape, entry.BasePosition, 1f);
+                MoveOut(entry.Shape, entry.BasePosition, entry.Pivot, 1f);
             }
         }
         if (VisualRoot != null && GodotObject.IsInstanceValid(VisualRoot))
         {
             VisualRoot.Scale = _baseVisualScale;
-            MoveOut(VisualRoot, _baseVisualPosition, 1f);
+            MoveOut(VisualRoot, _baseVisualPosition, _visualPivot, 1f);
         }
 
         // 3. Clear cached state
         _scalableShapes.Clear();
         _baseVisualScale = Vector3.One;
         _baseVisualPosition = Vector3.Zero;
+        _visualPivot = Vector3.Zero;
         _runtimeScaleMultiplier = 1f;
         _appliedScale = 1f;
 
@@ -360,7 +388,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
 
         foreach (var shape in shapes)
         {
-            result.Add(new ScalableShapeEntry(shape, shape.Scale, shape.Position));
+            result.Add(new ScalableShapeEntry(shape, shape.Scale, shape.Position, OriginSeenByParent(shape, root)));
         }
 
         return result;
