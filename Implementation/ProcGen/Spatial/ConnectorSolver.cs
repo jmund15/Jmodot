@@ -107,6 +107,11 @@ internal static class ConnectorSolver
             {
                 shortest = path.Length;
             }
+
+            if (shortest == distance)
+            {
+                break;
+            }
         }
 
         return shortest <= maxCells ? shortest : null;

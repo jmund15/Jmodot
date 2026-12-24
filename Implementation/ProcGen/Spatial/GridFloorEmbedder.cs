@@ -671,9 +671,11 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
                     continue;
                 }
 
+                // Only a shorter bridge changes the answer, and capping at the best so far skips the rest unenumerated.
                 best = Math.Min(
                     best,
-                    ConnectorSolver.EstimateBridgeCells(windows.Value.AWindow, windows.Value.BWindow, state.Rules.Policy) ?? int.MaxValue);
+                    ConnectorSolver.EstimateBridgeCells(windows.Value.AWindow, windows.Value.BWindow, state.Rules.Policy, best)
+                        ?? int.MaxValue);
             }
         }
 
