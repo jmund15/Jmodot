@@ -571,6 +571,8 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
     #region Spread Evaluation
 
+    private const int MaxSpreadQueryHits = 512;
+
     /// <summary>
     /// Walks every active runner with a SpreadConfig and runs a single evaluation on each
     /// (regardless of cadence — for one-shot orchestration tests + non-time-driven contexts).
@@ -661,9 +663,11 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     }
 
     /// <summary>
-    /// Returns ICombatants in <paramref name="radius"/> world-units around the host target's
-    /// position whose nodes either ARE or HAVE-CHILD an ICombatant. Virtual so tests can
-    /// override with deterministic candidate sets without driving real physics queries.
+    /// Returns each ICombatant in <paramref name="radius"/> world-units around the host target's
+    /// position once: a body that is or contains one at any depth, or a hurtbox (for entities with no
+    /// body). An entity whose hurtbox cannot currently be hit is skipped, and other areas (sensors, hitboxes, zones)
+    /// reach nothing.
+    /// Virtual so tests can override with deterministic candidate sets without driving real physics queries.
     /// </summary>
     protected virtual IEnumerable<ICombatant> QueryNearbyTargets(ICombatant host, float radius, uint collisionMask = uint.MaxValue)
     {
@@ -678,28 +682,37 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         {
             Shape = new SphereShape3D { Radius = radius },
             Transform = new Transform3D(Basis.Identity, origin.GlobalPosition),
-            CollisionMask = collisionMask
+            CollisionMask = collisionMask,
+            CollideWithAreas = true
         };
 
-        var hits = space.IntersectShape(query);
+        // The engine's default of 32 results would let floor tiles and sensor areas crowd out combatants.
+        var hits = space.IntersectShape(query, MaxSpreadQueryHits);
         foreach (var hit in hits)
         {
             var collider = hit["collider"].As<Node3D>();
             if (collider == null || !IsInstanceValid(collider)) { continue; }
             if (collider == origin) { continue; }
 
-            // ICombatant may live as the collider itself, or as a sibling/child component.
             ICombatant? combatant = null;
-            if (collider is ICombatant c1) { combatant = c1; }
-            else
+            if (collider is HurtboxComponent3D hurtbox)
             {
-                foreach (var child in collider.GetChildren())
-                {
-                    if (child is ICombatant c2) { combatant = c2; break; }
-                }
+                if (hurtbox.CanReceiveHit()) { combatant = hurtbox.Combatant; }
+            }
+            else if (collider is not Area3D)
+            {
+                // ICombatant may be the body itself or sit anywhere under it. The search is breadth-first, so
+                // the body's own combatant wins over one belonging to something attached to it.
+                combatant = collider as ICombatant;
+                if (combatant == null) { collider.TryGetFirstChildOfInterface(out combatant); }
+                // The body cannot say whether the entity can be hit right now (a dodge roll, a knockdown); its hurtbox can.
+                if (combatant?.Blackboard is { } bb
+                    && bb.TryGet<HurtboxComponent3D>(BBDataSig.HurtboxComponent, out var ownHurtbox)
+                    && ownHurtbox?.CanReceiveHit() == false) { combatant = null; }
             }
 
-            if (combatant != null && combatant != host) { result.Add(combatant); }
+            // An entity is hit once per shape, by its body and by its hurtbox.
+            if (combatant != null && combatant != host && !result.Contains(combatant)) { result.Add(combatant); }
         }
 
         return result;

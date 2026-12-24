@@ -8,7 +8,8 @@ using Godot;
 /// Game-wide master seed for deterministic, reproducible runs.
 /// Derives per-system sub-seeds so each system's randomness is isolated.
 /// The root seed comes from a <c>--seed=N</c> user argument, else MasterSeed, else a unique
-/// auto-generated seed per session (<see cref="ResolveRootSeed"/>).
+/// auto-generated seed per session (<see cref="ResolveRootSeed"/>). Each run after the first
+/// derives its own seed from that root (<see cref="BeginRun"/>).
 /// </summary>
 public partial class SeedManager : Node
 {
@@ -16,6 +17,13 @@ public partial class SeedManager : Node
 
     public static SeedManager? Instance { get; private set; }
     private int _activeSeed;
+    private int _rootSeed;
+    private int _runsBegun;
+
+    /// <summary>
+    /// The seed every run-scoped system derives from. It is the root seed until the second
+    /// <see cref="BeginRun"/>, then the current run's own seed.
+    /// </summary>
     public int ActiveSeed => _activeSeed;
 
     /// <summary>
@@ -35,9 +43,45 @@ public partial class SeedManager : Node
         {
             JmoLogger.Warning(this, $"[SeedManager] No {SeedUserArg}=N argument and MasterSeed=0 — auto-generated seed; replay it with {SeedUserArg}={seed} or set MasterSeed in the inspector.");
         }
-        _activeSeed = seed;
-        HasActiveSeed = true;
+        SetRootSeed(seed);
         JmoLogger.Info(this, $"[SeedManager] SeedManager initialized. Active seed: {_activeSeed} (source: {source.ToString().ToLowerInvariant()})");
+    }
+
+    /// <summary>
+    /// Moves <see cref="ActiveSeed"/> to the next run's seed. Call once per run, before anything
+    /// belonging to that run reads the seed. The same root seed yields the same sequence of run seeds.
+    /// </summary>
+    public void BeginRun()
+    {
+        _activeSeed = DeriveRunSeed(_rootSeed, _runsBegun);
+        _runsBegun++;
+        JmoLogger.Info(this, $"[SeedManager] Run {_runsBegun} seed: {_activeSeed} (root {_rootSeed}). {SeedUserArg}={_activeSeed} builds these floors on a first run.");
+    }
+
+    /// <summary>
+    /// Takes back the last <see cref="BeginRun"/>, for a run that was never played (its scene failed to load),
+    /// so the next run gets the same seed. No effect before the first <see cref="BeginRun"/>.
+    /// </summary>
+    public void ReturnRun()
+    {
+        if (_runsBegun == 0) { return; }
+        _runsBegun--;
+        _activeSeed = _runsBegun == 0 ? _rootSeed : DeriveRunSeed(_rootSeed, _runsBegun - 1);
+    }
+
+    /// <summary>
+    /// Seed of the run at <paramref name="runIndex"/> (0-based). The first run takes
+    /// <paramref name="rootSeed"/> itself, so passing any run's seed as the root replays it first.
+    /// </summary>
+    public static int DeriveRunSeed(int rootSeed, int runIndex)
+        => runIndex == 0 ? rootSeed : DeriveChild(rootSeed, SeedKinds.Run, runIndex);
+
+    private void SetRootSeed(int seed)
+    {
+        _rootSeed = seed;
+        _activeSeed = seed;
+        _runsBegun = 0;
+        HasActiveSeed = true;
     }
 
     public const string SeedUserArg = "--seed";
@@ -182,11 +226,7 @@ public partial class SeedManager : Node
 
     #region Test Helpers
 #if TOOLS
-    internal void SetActiveSeedForTesting(int value)
-    {
-        _activeSeed = value;
-        HasActiveSeed = true;
-    }
+    internal void SetActiveSeedForTesting(int value) => SetRootSeed(value);
 
     internal static void SetInstanceForTesting(SeedManager? instance) => Instance = instance;
 #endif
