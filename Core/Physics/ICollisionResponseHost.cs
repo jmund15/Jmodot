@@ -8,7 +8,7 @@ using Jmodot.Implementation.Physics.Collision;
 
 /// <summary>
 /// The body-agnostic contract a host satisfies to delegate collision <em>response</em> to
-/// <see cref="ICollisionResponder"/>. Segregates the responder's needs from the kinematic-only
+/// <see cref="ICollisionResponder"/>. Segregates the responder's needs from the controller-backed
 /// <see cref="ICollisionHost"/>: the responder resolves a decision (category match, count,
 /// thresholds, self-damage) against this surface alone, so a non-kinematic body — a RigidBody,
 /// a ray-based beam — plugs in without faking an <see cref="Jmodot.Core.Movement.ICharacterController3D"/>.

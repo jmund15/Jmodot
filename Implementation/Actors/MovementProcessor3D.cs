@@ -159,31 +159,30 @@ public class MovementProcessor3D : IMovementProcessor3D
         DrainImpulses();
 
         // --- 3. Apply External Forces (stored - will be affected by friction next frame) ---
-        // --- 4. ...and take the velocity offset (NOT stored - fresh each frame, friction-independent) ---
-        var velocityOffset = ApplyExternalForces(delta);
-
-        // --- 5. Execute the Final Move with offset ---
-        // Store base velocity before adding offset, so we can isolate collision effects
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined - _forceReceiver3D.RecentCarry);
-
-        // --- 6. Isolate collision delta and apply to base velocity only ---
-        // After MoveAndSlide, velocity may differ from combined due to collisions.
-        // We extract what collision changed and apply that to the base velocity,
-        // discarding the offset cleanly without corrupting post-collision velocity.
-        var postCollision = _controller.Velocity;
-        this.WarnOnLaunch(combined, postCollision);
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + OwnPartOf(collisionDelta, velocityOffset));
+        // --- 4. Execute the Move, with what bears the body along carrying it for this step only ---
+        var (handed, moved) = MoveUnderCurrent(ApplyExternalForces(delta));
+        this.WarnOnLaunch(handed, moved);
     }
 
     /// <summary>
-    /// Strikes what the move ran into. <paramref name="moveVelocity"/> leaves out what carries the body: bodies in one
-    /// current share its motion, so they touch at the speed they move against it and do not knock each other out of it.
+    /// Moves the body with <paramref name="current"/> on top for this step only, so friction never touches it and none
+    /// of it stays in the body's own velocity. Returns the velocity the step was given and the one it left.
     /// </summary>
+    private (Vector3 Handed, Vector3 Moved) MoveUnderCurrent(Vector3 current)
+    {
+        var handed = _controller.Velocity + current;
+        _controller.Move(current);
+        var moved = _controller.Velocity + current;
+        // On a current's first step the bodies that have yet to move do not show that it carries them too, so only the
+        // body's own speed strikes. A contact that leaves open is asked again on the next step.
+        bool begins = current != Vector3.Zero && !_wasCarried;
+        _wasCarried = current != Vector3.Zero;
+        this.ResolveSlideImpacts(begins ? handed - current : handed);
+        return (handed, moved);
+    }
+
+    private bool _wasCarried;
+
     private void ResolveSlideImpacts(Vector3 moveVelocity)
     {
         _slideContacts.Advance();
@@ -246,20 +245,8 @@ public class MovementProcessor3D : IMovementProcessor3D
         // 1. Still apply any impulses that might occur
         DrainImpulses();
 
-        // 2-3. Apply external forces and take the velocity offset (friction-independent)
-        var velocityOffset = this.ApplyExternalForces(delta);
-
-        // 4. Execute the move with offset, isolating collision effects
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined - _forceReceiver3D.RecentCarry);
-
-        // 5. Apply collision delta to base velocity only
-        var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + OwnPartOf(collisionDelta, velocityOffset));
+        // 2-3. Apply external forces and execute the move, with what bears the body along carrying it for this step only
+        MoveUnderCurrent(this.ApplyExternalForces(delta));
     }
 
     /// <summary>
@@ -328,16 +315,6 @@ public class MovementProcessor3D : IMovementProcessor3D
         }
 
         ClearImpulses();
-    }
-
-    /// <summary>
-    /// What a collision took from the body's own velocity. The offset pays first, up to all of itself, because what
-    /// stops a carried body stops its carry: charged to the body, the stopped carry would throw it backwards.
-    /// </summary>
-    private static Vector3 OwnPartOf(Vector3 collisionDelta, Vector3 offset)
-    {
-        var way = offset.Normalized();
-        return collisionDelta + (way * Mathf.Clamp(-collisionDelta.Dot(way), 0f, offset.Length()));
     }
 
     /// <summary>

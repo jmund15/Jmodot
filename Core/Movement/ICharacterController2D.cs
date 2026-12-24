@@ -44,6 +44,11 @@ public interface ICharacterController2D : IGodotNodeInterface, IVelocityProvider
     Vector2 PreMoveVelocity { get; }
 
     /// <summary>
+    /// The share of <see cref="PreMoveVelocity"/> a carrying current added. The rest was the body's own.
+    /// </summary>
+    Vector2 PreMoveCurrent { get; }
+
+    /// <summary>
     /// Gets the last velocity of the character that was NOT zero. Useful for calculations
     /// needing a non-zero value (movement, aiming, etc.)
     /// </summary>
@@ -73,6 +78,12 @@ public interface ICharacterController2D : IGodotNodeInterface, IVelocityProvider
     ///     This method should be called once at the end of all velocity calculations for a frame.
     /// </summary>
     void Move();
+
+    /// <summary>
+    ///     <see cref="Move()"/> with a carrying current on top for this step only. The current never
+    ///     becomes the body's own velocity (<see cref="Jmodot.Implementation.Physics.CarryingCurrent"/>).
+    /// </summary>
+    void Move(Vector2 current);
 
     /// <summary>
     ///     Bypasses all physics simulation for one frame and immediately moves the body to the
