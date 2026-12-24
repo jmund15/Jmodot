@@ -160,8 +160,9 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     }
 
     /// <summary>
-    /// How fast and which way the body is being borne along: its carry, and as much of its own speed that way as its
-    /// carrier's pull has given it. Zero once a tenth of a second has passed without a carry.
+    /// How fast and which way the body is being borne along: its carry and, once it is overpowered, its own speed that
+    /// way, which its carrier's pull has given it. Before that it moves by itself, and its own speed is no carry. Zero once
+    /// a tenth of a second has passed without a carry.
     /// </summary>
     public Vector3 RecentCarry
         => Engine.GetPhysicsFrames() - this._borneTick <= CarryMemorySeconds * Engine.PhysicsTicksPerSecond ? this._borne : Vector3.Zero;
@@ -228,7 +229,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     private void RememberCarry(Node3D target, Vector3 carry, float share)
     {
         var way = (carry != Vector3.Zero ? carry : this._borne).Normalized();
-        float own = target is CharacterBody3D body ? Mathf.Max(0f, body.Velocity.Dot(way)) : 0f;
+        float own = this._overpowered ? Mathf.Max(0f, target.ResolveLinearVelocity().Dot(way)) : 0f;
         this._borne = carry + (way * own * share);
         this._borneTick = Engine.GetPhysicsFrames();
         this._owedToss = carry;

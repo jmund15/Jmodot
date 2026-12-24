@@ -4,6 +4,7 @@ using Godot;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Environment;
 using Jmodot.Core.Movement;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Provides a velocity offset that drags targets toward source velocity.
@@ -52,7 +53,7 @@ public partial class VelocityDragOffsetProvider3D : Area3D, IVelocityOffsetProvi
         if (!(speed > 0f)) { return Vector3.Zero; }
 
         var along = velocity / speed;
-        float own = target is CharacterBody3D body ? body.Velocity.Dot(along) : 0f;
+        float own = target.ResolveLinearVelocity().Dot(along);
         return along * Mathf.Clamp(speed - own, 0f, speed * _dragRatio);
     }
 }
