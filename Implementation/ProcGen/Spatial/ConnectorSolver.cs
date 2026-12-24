@@ -24,7 +24,7 @@ internal enum DoorRelation
     /// <summary>Same axis, same face direction.</summary>
     SameDirection,
 
-    /// <summary>Perpendicular axes, the faces pointing toward the other door's line.</summary>
+    /// <summary>Perpendicular axes, neither face pointing away from the other door.</summary>
     CornerFacing,
 
     /// <summary>Perpendicular axes, at least one face pointing away from the other door.</summary>
@@ -586,6 +586,7 @@ internal static class ConnectorSolver
     {
         int axisFrom = Axis(from.Face);
         int axisTo = Axis(to.Face);
+        // Between perpendicular doors, level counts as ahead: one door then opens onto the side of the other's lane.
         if (axisFrom == axisTo)
         {
             int delta = AxisValue(to.AnchorCells, axisFrom) - AxisValue(from.AnchorCells, axisFrom);
@@ -594,7 +595,7 @@ internal static class ConnectorSolver
 
         int deltaFrom = AxisValue(to.AnchorCells, axisFrom) - AxisValue(from.AnchorCells, axisFrom);
         int deltaTo = AxisValue(from.AnchorCells, axisTo) - AxisValue(to.AnchorCells, axisTo);
-        return Math.Sign(deltaFrom) == Sign(from.Face) && Math.Sign(deltaTo) == Sign(to.Face);
+        return deltaFrom * Sign(from.Face) >= 0 && deltaTo * Sign(to.Face) >= 0;
     }
 
     private static bool SameTangent(WorldPort from, WorldPort to, int width)
