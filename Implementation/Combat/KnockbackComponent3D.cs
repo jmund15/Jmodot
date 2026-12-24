@@ -121,6 +121,12 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// <summary>Cap on the lift speed (m/s), whatever the push or the mass.</summary>
 	[Export(PropertyHint.Range, "0,10,0.1,suffix:m/s")] public float PopMaxSpeed { get; private set; } = 1.5f;
 
+	/// <summary>
+	/// Only a hit carrying one of these tags lifts the body. Empty = every push lifts. A push that comes with no
+	/// hit (a direct <see cref="ApplyKnockback(Vector3, float, Node, bool)"/> call) carries no tags.
+	/// </summary>
+	[Export] public Godot.Collections.Array<CombatTag> PopTags { get; private set; } = new();
+
 	private KnockbackHoldConfig? _hold;
 	/// <summary>Optional victim-only pause before launch. Empty applies pushes immediately without freezing.</summary>
 	[Export] public KnockbackHoldConfig? Hold
@@ -258,7 +264,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		if (result is not IForceCarrier carrier || carrier.Force <= 0f) { return; }
 
 		var preserveVertical = (result as KnockbackResult)?.PreserveVertical ?? false;
-		Apply(carrier.Direction, carrier.Force, result.Source, preserveVertical, result.Sustained);
+		Apply(carrier.Direction, carrier.Force, result.Source, preserveVertical, result.Sustained, Lifts(result.Tags));
 	}
 
 	/// <summary>
@@ -274,9 +280,12 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// <see cref="PreserveVertical"/>: false here still preserves Y if the receiver asks for it.
 	/// </param>
 	public void ApplyKnockback(Vector3 direction, float incomingForce, Node? attributedSource = null, bool preserveVertical = false)
-		=> Apply(direction, incomingForce, attributedSource, preserveVertical, sustained: false);
+		=> Apply(direction, incomingForce, attributedSource, preserveVertical, sustained: false, Lifts(null));
 
-	private void Apply(Vector3 direction, float incomingForce, Node? attributedSource, bool preserveVertical, bool sustained)
+	private bool Lifts(IEnumerable<CombatTag>? tags)
+		=> PopTags.Count == 0 || (tags != null && tags.Any(PopTags.Contains));
+
+	private void Apply(Vector3 direction, float incomingForce, Node? attributedSource, bool preserveVertical, bool sustained, bool lifts)
 	{
 		if (!float.IsFinite(incomingForce) || incomingForce <= 0f)
 		{
@@ -295,7 +304,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		var now = _unscaledSeconds();
 		var shaping = new KnockbackShaping(
 			Damping: sustained ? 1f : KnockbackPolicy.DampingFactor(now - _lastAppliedAt, RepeatWindowSeconds, RepeatFactor),
-			PopRatio: VerticalPop ? PopFactor : 0f,
+			PopRatio: VerticalPop && lifts ? PopFactor : 0f,
 			PopMaxImpulse: PopMaxSpeed * mass);
 		if (!sustained) { _lastAppliedAt = now; }
 		var resolved = KnockbackPolicy.Resolve(direction, incomingForce, stability, PreserveVertical || preserveVertical, shaping);
@@ -511,6 +520,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	internal void SetStability(BaseFloatValueDefinition? value) => Stability = value;
 	internal void SetMass(BaseFloatValueDefinition? value) => Mass = value;
 	internal void SetPreserveVertical(bool value) => PreserveVertical = value;
+	internal void SetPopTagsForTesting(params CombatTag[] tags) => PopTags = new(tags);
 	internal void SetShapingForTesting(float windowSeconds, float repeatFactor, bool verticalPop, float popFactor, float popMaxSpeed, Func<double> unscaledSeconds)
 	{
 		RepeatWindowSeconds = windowSeconds;
