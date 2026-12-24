@@ -16,7 +16,7 @@ using Shared;
 /// A damage effect that scales damage and knockback based on distance from the epicenter.
 /// Closer targets take more damage/knockback; farther targets take less.
 /// </summary>
-public struct DistanceScaledDamageEffect : ICombatEffect
+public struct DistanceScaledDamageEffect : IDamageEffect
 {
     public readonly float BaseDamage;
     public readonly float BaseKnockback;
@@ -60,6 +60,15 @@ public struct DistanceScaledDamageEffect : ICombatEffect
         CritEffectIndex = critEffectIndex;
     }
 
+    public float DamageFor(in HitContext context)
+    {
+        if (_damageFalloff == null) { return BaseDamage; }
+
+        return _damageFalloff.ShouldAffect(context.DistanceFromEpicenter)
+            ? BaseDamage * _damageFalloff.GetMultiplier(context.DistanceFromEpicenter)
+            : 0f;
+    }
+
     public CombatResult? Apply(ICombatant target, HitContext context, float incomingMagnitudeScale = 1.0f)
     {
         // 1. Check if we should affect this target at all
@@ -69,10 +78,9 @@ public struct DistanceScaledDamageEffect : ICombatEffect
         }
 
         // 2. Calculate distance-based multipliers
-        float damageMultiplier = _damageFalloff?.GetMultiplier(context.DistanceFromEpicenter) ?? 1f;
         float knockbackMultiplier = _knockbackFalloff?.GetMultiplier(context.DistanceFromEpicenter) ?? 1f;
 
-        float finalDamage = BaseDamage * damageMultiplier;
+        float finalDamage = DamageFor(context);
 
         // Resolved: crit baked into BaseDamage at the factory. DeferredPerHit: roll now from this hit's
         // lineage seed and apply the multiplier after distance scaling (product is commutative with the

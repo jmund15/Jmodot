@@ -24,7 +24,7 @@ using Shared;
 /// (silent param-order swap risk: <c>BaseKnockback</c> ↔ <c>MaxRange</c> are both
 /// <c>float</c>).
 /// </remarks>
-public class DamageEffect : ICombatEffect
+public class DamageEffect : IDamageEffect
 {
     public float DamageAmount { get; init; }
     public bool IsCritical { get; init; }
@@ -66,6 +66,8 @@ public class DamageEffect : ICombatEffect
     public VisualEffect? Visual { get; init; }
 
     /// <summary>Init-syntax constructor: <c>new DamageEffect { DamageAmount = ..., ... }</c>.</summary>
+    public float DamageFor(in HitContext context) => DamageAmount;
+
     public DamageEffect() { }
 
     /// <summary>
