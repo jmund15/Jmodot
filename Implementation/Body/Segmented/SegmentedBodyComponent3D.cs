@@ -460,6 +460,12 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             var instance = this.SegmentScene.Instantiate<Node3D>();
             // Local pose before AddChild: a GlobalPosition write outside the tree is dropped.
             instance.Position = position;
+            // Before AddChild, so the unit's bootstrap reads it rather than seeding from where it lands.
+            if (this.TryResolveHeadSeed(out var headSeed)
+                && instance.TryGetFirstChildOfInterface<IBlackboard>(out var unitBB) && unitBB != null)
+            {
+                unitBB.Set(BBDataSig.EntitySeed, SeedManager.DeriveChild(headSeed, SeedKinds.Segment, k));
+            }
             container.AddChild(instance);
             instance.GlobalPosition = position;
             NormalizeWorldBasis(instance);

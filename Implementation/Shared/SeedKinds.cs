@@ -50,4 +50,7 @@ public static class SeedKinds
     // A body split off an existing one derives from its parent's entity seed plus its ordinal, so
     // several fragments promoting in one frame diverge from the parent and from each other.
     [SeedStreamKey("progeny")] public const string Progeny = "progeny";
+
+    // A segmented body's units derive from their head's entity seed plus their place in the chain.
+    [SeedStreamKey("segment")] public const string Segment = "segment";
 }
