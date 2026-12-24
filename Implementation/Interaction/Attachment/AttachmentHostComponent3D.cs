@@ -241,6 +241,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         // until it does.
         if (!this.IsInitialized) { return false; }
         if (!IsRiderAlive(rider)) { return false; }
+        // A dead body lingers while it fades or lies knocked out.
+        if (this._health is { IsDead: true } || this.HostEntity.IsQueuedForDeletion()) { return false; }
         // Booked on another host. A second record would double-book its footprint and leave the losing
         // host holding a rider that answers to someone else.
         if (rider.Host != null) { return false; }
