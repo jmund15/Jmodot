@@ -501,8 +501,26 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         var capacity = this.Capacity;
         while (this._records.Count > 0 && this.UsedFootprint > capacity + 0.0001f)
         {
-            this.Detach(this._records[this.WeakestClaimIndex()].Rider, DetachCause.CapacityRevoked);
+            this.Evict(this._records[this.WeakestClaimIndex()]);
         }
+    }
+
+    /// <summary>
+    /// A rider that no longer fits leaves as a shaken one does, so it cannot land straight back. A reservation has not
+    /// arrived, so there is nothing to throw.
+    /// </summary>
+    private void Evict(AttachmentRecord record)
+    {
+        var rider = record.Rider;
+        if (record.Phase == AttachmentPhase.Reserved || !IsRiderAlive(rider))
+        {
+            this.Detach(rider, DetachCause.CapacityRevoked);
+            return;
+        }
+
+        var direction = this.FlingDirectionFor(record, this.HostEntity.GlobalPosition, null);
+        this.ReleaseRecord(rider, DetachCause.Shed);
+        rider.OnShed(direction, record.RemainingGrip, 0f, this.GetUnderlyingNode());
     }
 
     private int WeakestClaimIndex()

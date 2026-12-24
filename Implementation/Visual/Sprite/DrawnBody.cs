@@ -21,6 +21,9 @@ public sealed class DrawnBody
     private static readonly ConditionalWeakTable<Node3D, DrawnBody> Bodies = new();
 
     private readonly List<SpriteBase3D> _sprites = new();
+    // Taken before the body is first posed: a squash writes the sprite's own scale, growth scales a parent.
+    private readonly Dictionary<SpriteBase3D, Vector3> _restScales = new();
+    private readonly List<(SpriteBase3D Sprite, DrawnShape Shape)> _looks = new();
     private SpriteBase3D? _current;
 
     private DrawnBody(Node3D entity) => this.CollectSprites(entity);
@@ -37,8 +40,40 @@ public sealed class DrawnBody
         return body;
     }
 
-    /// <summary>Square metres of body drawn at its current scale; 0 when the entity shows no readable art.</summary>
-    public float Area => this.TryPick(out var sprite, out var shape) ? AreaOf(sprite, shape) : 0f;
+    /// <summary>
+    /// Square metres the body usually takes: the middle size of all the pictures and clips it can show, each at the
+    /// scale its sprite had when this body was first read, grown or shrunk as the nodes above it are. No pose changes it.
+    /// 0 when the entity has no readable art.
+    /// </summary>
+    public float UsualArea
+    {
+        get
+        {
+            if (this._looks.Count == 0)
+            {
+                foreach (var sprite in this._sprites)
+                {
+                    foreach (var shape in DrawnShape.AllOf(sprite)) { this._looks.Add((sprite, shape)); }
+                }
+            }
+
+            if (this._looks.Count == 0) { return 0f; }
+
+            var areas = this._looks.ConvertAll(look => this.RestAreaOf(look.Sprite, look.Shape));
+            areas.Sort();
+            return areas[areas.Count / 2];
+        }
+    }
+
+    private float RestAreaOf(SpriteBase3D sprite, DrawnShape shape)
+    {
+        var above = sprite.GetParent() is Node3D parent ? parent.GlobalBasis : Basis.Identity;
+        var turned = above * new Basis(sprite.Quaternion);
+        var rest = this._restScales[sprite];
+        var (up, restUp) = sprite.Axis == Vector3.Axis.Y ? (turned.Z, rest.Z) : (turned.Y, rest.Y);
+        return shape.PixelsPerFrame * sprite.PixelSize * sprite.PixelSize
+            * turned.X.Length() * Mathf.Abs(rest.X) * up.Length() * Mathf.Abs(restUp);
+    }
 
     /// <summary>
     /// The world position of the drawn pixel nearest <paramref name="spot"/>, and the axes the body is drawn along: X is
@@ -151,5 +186,8 @@ public sealed class DrawnBody
         // body's art from everything hung on it. An entity built wholly in code has only unowned art, and that is its body.
         this._sprites.AddRange(all.FindAll(sprite => ReferenceEquals(sprite.Owner, entity)));
         if (this._sprites.Count == 0) { this._sprites.AddRange(all); }
+
+        this._looks.Clear();
+        foreach (var sprite in this._sprites) { this._restScales.TryAdd(sprite, sprite.Scale); }
     }
 }

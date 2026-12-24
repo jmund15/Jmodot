@@ -36,12 +36,27 @@ public sealed class DrawnShape
 
     /// <summary>The shape <paramref name="sprite"/> draws now, or null when it has no texture whose pixels can be read.</summary>
     public static DrawnShape? Of(SpriteBase3D sprite)
+        => Of(sprite, sprite is AnimatedSprite3D animated ? animated.Animation : null);
+
+    /// <summary>Every shape <paramref name="sprite"/> can draw: one for a sheet, one for each of its clips.</summary>
+    public static IEnumerable<DrawnShape> AllOf(SpriteBase3D sprite)
     {
-        var key = KeyOf(sprite);
+        var clips = sprite is AnimatedSprite3D { SpriteFrames: { } frames }
+            ? Array.ConvertAll(frames.GetAnimationNames(), static name => (StringName?)name)
+            : new StringName?[] { null };
+        foreach (var clip in clips)
+        {
+            if (Of(sprite, clip) is { } shape) { yield return shape; }
+        }
+    }
+
+    private static DrawnShape? Of(SpriteBase3D sprite, StringName? clip)
+    {
+        var key = KeyOf(sprite, clip);
         if (key.Art == 0) { return null; }
         if (Known.TryGetValue(key, out var known)) { return known; }
 
-        var shape = Read(FramesOf(sprite));
+        var shape = Read(FramesOf(sprite, clip));
         Known[key] = shape;
         return shape;
     }
@@ -69,16 +84,16 @@ public sealed class DrawnShape
     private readonly record struct Sheet(byte[] Data, int Width, int Height);
 
     // A viewport's texture is a live picture, never the body's art.
-    private static Key KeyOf(SpriteBase3D sprite) => sprite switch
+    private static Key KeyOf(SpriteBase3D sprite, StringName? clip) => sprite switch
     {
         Sprite3D { Texture: { } texture } still when texture is not ViewportTexture => new Key(
             texture.GetInstanceId(), "", still.Hframes, still.Vframes, still.RegionEnabled ? still.RegionRect : default),
-        AnimatedSprite3D { SpriteFrames: { } clips } animated => new Key(
-            clips.GetInstanceId(), animated.Animation.ToString(), 1, 1, default),
+        AnimatedSprite3D { SpriteFrames: { } clips } when clip != null => new Key(
+            clips.GetInstanceId(), clip.ToString(), 1, 1, default),
         _ => default,
     };
 
-    private static List<Frame> FramesOf(SpriteBase3D sprite)
+    private static List<Frame> FramesOf(SpriteBase3D sprite, StringName? clip)
     {
         var frames = new List<Frame>();
         switch (sprite)
@@ -86,8 +101,8 @@ public sealed class DrawnShape
             case Sprite3D { Texture: { } texture } still:
                 AddSheetFrames(frames, still, texture);
                 break;
-            case AnimatedSprite3D { SpriteFrames: { } clips } animated when clips.HasAnimation(animated.Animation):
-                AddClipFrames(frames, clips, animated.Animation);
+            case AnimatedSprite3D { SpriteFrames: { } clips } when clip != null && clips.HasAnimation(clip):
+                AddClipFrames(frames, clips, clip);
                 break;
         }
 
