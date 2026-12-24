@@ -735,7 +735,7 @@ internal static class GraphGenerator
                 }
 
                 PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
-                if (!this.CommitRoute(pair, prov, routeOrdinal))
+                if (!this.CommitRoute(pair, prov, routeOrdinal, spec.EffectiveConstraints))
                 {
                     this._g.RollbackTo(cp);
                     this._ordinal = ordinalBase;
@@ -962,7 +962,7 @@ internal static class GraphGenerator
             }
 
             PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
-            if (!this.CommitRoute(pair, prov, routeOrdinal))
+            if (!this.CommitRoute(pair, prov, routeOrdinal, spec.EffectiveConstraints))
             {
                 this._g.RollbackTo(cp);
                 return false;
@@ -980,7 +980,11 @@ internal static class GraphGenerator
             return true;
         }
 
-        private bool CommitRoute(AnchorPair pair, List<(StringName Id, INodeTemplate Template)> prov, int routeOrdinal)
+        // Route nodes obey the same hard filters as every other placement. A false return can leave part of the
+        // route in the graph, so the caller checkpoints first and rolls back.
+        private bool CommitRoute(
+            AnchorPair pair, List<(StringName Id, INodeTemplate Template)> prov, int routeOrdinal,
+            IReadOnlyList<SlotConstraint> constraints)
         {
             // Resolve the FULL entry/exit port chain BEFORE mutating the graph. The previous form
             // committed every node up front and then walked binding ports, so a mid-walk bail (a route
@@ -998,34 +1002,38 @@ internal static class GraphGenerator
                 IGraphPort? entry = FirstSparePort(step.Template, prevPortType, claimed);
                 if (entry == null)
                 {
-                    return false; // no compatible entry port — commit nothing
+                    return false; // no compatible entry port
                 }
 
                 claimed.Add(entry.Name);
                 IGraphPort? exit = FirstSparePort(step.Template, requiredType: default, claimed);
                 if (exit == null)
                 {
-                    return false; // no spare exit to continue / close — commit nothing
+                    return false; // no spare exit to continue / close
                 }
 
                 plan.Add((entry, exit));
                 prevPortType = exit.Type;
             }
 
-            // Full chain resolved (closure onto Y is topological). Mutate atomically: add all route
-            // nodes, then wire X → n1 → … → Y in the same order the pre-staging path did.
-            var nodes = new List<GraphNode>(prov.Count);
-            foreach (var step in prov)
-            {
-                nodes.Add(this._g.AddNode(step.Id, step.Template));
-            }
-
+            // Full chain resolved (closure onto Y is topological). Add and wire X → n1 → … → Y node by node, so
+            // each constraint sees the route laid so far.
             GraphNode prevNode = pair.X;
             IGraphPort prevPort = pair.XPort;
-            for (int i = 0; i < nodes.Count; i++)
+            for (int i = 0; i < prov.Count; i++)
             {
-                this._g.Connect(prevNode, prevPort, nodes[i], plan[i].Entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
-                prevNode = nodes[i];
+                INodeTemplate template = prov[i].Template;
+                // The last node also neighbours Y, so it is judged from that side too.
+                if (!this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
+                    || (i == prov.Count - 1
+                        && !this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints)))
+                {
+                    return false;
+                }
+
+                GraphNode node = this._g.AddNode(prov[i].Id, template);
+                this._g.Connect(prevNode, prevPort, node, plan[i].Entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
+                prevNode = node;
                 prevPort = plan[i].Exit;
             }
 
