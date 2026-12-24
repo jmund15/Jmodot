@@ -142,11 +142,6 @@ public static class ConfigWarnings
         return warnings;
     }
 
-    /// <summary>
-    /// The init-time form of <see cref="SlotWarnings{T}"/> for a required slot: throws the first
-    /// rendered fault, so the throw and the Inspector never disagree.
-    /// </summary>
-    /// <exception cref="NodeConfigurationException">The slot is empty, or faults on its own or against <paramref name="agent"/>.</exception>
     /// <summary>Throws when the optional slot holds a resource that reports a fault; an empty slot passes.</summary>
     public static void RequireValidSlot<T>(string slotLabel, T? slot, Node host) where T : Resource
     {
@@ -154,6 +149,11 @@ public static class ConfigWarnings
         if (faults.Length > 0) { throw new NodeConfigurationException(faults[0], host); }
     }
 
+    /// <summary>
+    /// The init-time form of <see cref="SlotWarnings{T}"/> for a required slot: throws the first
+    /// rendered fault, so the throw and the Inspector never disagree.
+    /// </summary>
+    /// <exception cref="NodeConfigurationException">The slot is empty, or faults on its own or against <paramref name="agent"/>.</exception>
     public static void RequireSlot<T>(string slotLabel, T? slot, Node agent, Node host) where T : Resource
     {
         var faults = SlotWarnings(slotLabel, slot, agent, required: true);
