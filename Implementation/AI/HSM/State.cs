@@ -112,6 +112,13 @@ public partial class State : Node, IState
     /// </summary>
     internal StateTransition? ActiveTransition { get; set; }
 
+    /// <summary>
+    /// Whether the move this state asked for last was made. The compound that makes the move sets it, and each
+    /// compound that handed the move up copies it down. <see cref="IsActive"/> cannot answer this: a state that
+    /// restarted itself is active again.
+    /// </summary>
+    internal bool MoveCommitted { get; set; }
+
     public void Init(Node agent, IBlackboard bb)
     {
         Agent = agent;
@@ -266,8 +273,8 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// Iterates through the exported transitions, resolves their NodePaths,
-    /// and triggers the first one whose conditions are met.
+    /// Asks the exported transitions in order and stops at the first one that is made. A move the running
+    /// state refuses is passed over, so an urgent move behind it is still asked on the same tick.
     /// </summary>
     private void CheckTransitions()
     {
@@ -305,9 +312,10 @@ public partial class State : Node, IState
                 // on its conditions after a successful commit. Cleared after EmitSignal returns
                 // (Godot signals are synchronous — handler runs inline).
                 ActiveTransition = transition;
+                MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, targetState, transition.Urgent, transition.CanPropagateUp);
                 ActiveTransition = null;
-                return;
+                if (MoveCommitted) { return; }
             }
         }
     }

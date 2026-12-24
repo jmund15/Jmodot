@@ -64,7 +64,7 @@ using Shared.GodotExceptions;
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
 
         private DebugSMComponent _debugComponent;
-        private (State from, State to)? _lastGuardedTransition;
+        private readonly HashSet<(State from, State to)> _loggedRefusals = new();
         private List<IDebugPanelProvider>? _nestedProviders;
 
         #region IDebugNestingProvider
@@ -221,11 +221,9 @@ using Shared.GodotExceptions;
             // Primarily used for exported StateTransitions in the inspector that don't have all the contextual informtion about the running state.
             if (!urgent && !PrimarySubState.CanExit(newSubState))
             {
-                var guardKey = (PrimarySubState, newSubState);
-                if (_lastGuardedTransition != guardKey)
+                if (_loggedRefusals.Add((PrimarySubState, newSubState)))
                 {
                     JmoLogger.Debug(this, $"[HSM] Transition Guard prevents '{PrimarySubState.Name}' from transitioning to '{newSubState}'.");
-                    _lastGuardedTransition = guardKey;
                 }
                 return;
             }
@@ -235,8 +233,10 @@ using Shared.GodotExceptions;
                 // Forward the active transition up the hierarchy so the committing
                 // CompoundState can call OnTransitionCommitted on its conditions.
                 ActiveTransition = oldSubState.ActiveTransition;
+                MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
                 ActiveTransition = null;
+                oldSubState.MoveCommitted = MoveCommitted;
                 return;
             }
 
@@ -264,7 +264,8 @@ using Shared.GodotExceptions;
             PrimarySubState.Exit();
             FiniteSubStates[PrimarySubState] = false;
 
-            _lastGuardedTransition = null;
+            _loggedRefusals.Clear();
+            oldSubState.MoveCommitted = true;
             PrimarySubState = newSubState;
             FiniteSubStates[PrimarySubState] = true;
             // Capture the committed transition BEFORE Enter() — resilient to future
