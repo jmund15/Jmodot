@@ -167,13 +167,14 @@ internal static class GraphGenerator
     internal const int RouteCompositionPairs = 5;
 
     /// <summary>
-    ///     How many sequences <c>CommitRoute</c> may reject (port types that do not chain) per trial of
+    ///     How many sequences <c>CommitRoute</c> may reject (port types that do not chain, or a placement rule) per trial of
     ///     <see cref="RouteCompositionCeiling" /> before the composer ends an anchor pair. A rejection spends no trial, so
     ///     without this bound an authored pool or <c>Length.Max</c> could walk an unbounded enumeration.
     /// </summary>
     internal const int RouteScanPerTrial = 64;
 
-    private static int s_routeCompositionCeiling = 1;
+    // Placement rules thin the rooms a route may hold, so one trial per pair re-rolls whole floors far more often.
+    private static int s_routeCompositionCeiling = 6;
 
     /// <summary>
     ///     Hard ceiling on the failed trials the composer spends per anchor pair. The per-pair budget is
@@ -190,13 +191,18 @@ internal static class GraphGenerator
     /// </summary>
     internal static IEnumerable<IReadOnlyList<INodeTemplate>> RouteSequences(
         IReadOnlyList<INodeTemplate> ordered, IReadOnlyList<int> lengths)
-    {
-        int n = ordered.Count;
-        if (n == 0)
-        {
-            yield break;
-        }
+        => RouteSequences(ordered, ordered, ordered, lengths);
 
+    /// <summary>
+    ///     <see cref="RouteSequences(IReadOnlyList{INodeTemplate}, IReadOnlyList{int})" /> with the end rooms drawn
+    ///     from their own lists: the first from <paramref name="openers" />, the last from
+    ///     <paramref name="closers" />, those between from <paramref name="ordered" />. A one-room route takes the
+    ///     openers that are also closers.
+    /// </summary>
+    internal static IEnumerable<IReadOnlyList<INodeTemplate>> RouteSequences(
+        IReadOnlyList<INodeTemplate> openers, IReadOnlyList<INodeTemplate> ordered, IReadOnlyList<INodeTemplate> closers,
+        IReadOnlyList<int> lengths)
+    {
         foreach (int length in lengths)
         {
             if (length < 1)
@@ -204,20 +210,39 @@ internal static class GraphGenerator
                 continue;
             }
 
-            long count = SequenceCount(n, length);
+            IReadOnlyList<IReadOnlyList<INodeTemplate>> slots = RouteSlots(openers, ordered, closers, length);
+            long count = SequenceCount(slots);
             for (long index = 0; index < count; index++)
             {
                 var sequence = new INodeTemplate[length];
                 long rest = index;
                 for (int position = 0; position < length; position++)
                 {
-                    sequence[position] = ordered[(int)(rest % n)];
+                    int n = slots[position].Count;
+                    sequence[position] = slots[position][(int)(rest % n)];
                     rest /= n;
                 }
 
                 yield return sequence;
             }
         }
+    }
+
+    // The rooms each position of a route of this length may hold.
+    private static IReadOnlyList<IReadOnlyList<INodeTemplate>> RouteSlots(
+        IReadOnlyList<INodeTemplate> openers, IReadOnlyList<INodeTemplate> ordered, IReadOnlyList<INodeTemplate> closers,
+        int length)
+    {
+        if (length == 1)
+        {
+            return new[] { openers.Where(closers.Contains).ToList() };
+        }
+
+        var slots = new IReadOnlyList<INodeTemplate>[length];
+        Array.Fill(slots, ordered);
+        slots[0] = openers;
+        slots[length - 1] = closers;
+        return slots;
     }
 
     /// <summary>
@@ -238,18 +263,24 @@ internal static class GraphGenerator
             .ToList();
     }
 
-    // n^length, saturating at long.MaxValue so a pathological pool or length cannot overflow a budget sum.
-    private static long SequenceCount(int n, int length)
+    // The product of the slot sizes, saturating at long.MaxValue so a pathological pool or length cannot overflow a
+    // budget sum. An empty slot makes it 0.
+    private static long SequenceCount(IReadOnlyList<IReadOnlyList<INodeTemplate>> slots)
     {
         long count = 1;
-        for (int i = 0; i < length; i++)
+        foreach (IReadOnlyList<INodeTemplate> slot in slots)
         {
-            if (count > long.MaxValue / n)
+            if (slot.Count == 0)
+            {
+                return 0;
+            }
+
+            if (count > long.MaxValue / slot.Count)
             {
                 return long.MaxValue;
             }
 
-            count *= n;
+            count *= slot.Count;
         }
 
         return count;
@@ -607,11 +638,18 @@ internal static class GraphGenerator
                     break;
                 }
 
+                var pair = new AnchorPair(X, xPort, Y, yPort);
+                (List<INodeTemplate> openers, List<INodeTemplate> closers) = this.RouteEnds(pair, spec.EffectiveConstraints);
+                if (openers.Count == 0 || closers.Count == 0)
+                {
+                    continue; // no room may sit at one end, so the pair has no route and takes none of the tries
+                }
+
                 pairsTried++;
                 this._anchorReservedPorts.Add(PortKey(X.Id, xPort.Name));
                 this._anchorReservedPorts.Add(PortKey(Y.Id, yPort.Name));
 
-                bool laid = this.ComposeRoute(new AnchorPair(X, xPort, Y, yPort), spec, passKey, out int spent, out long rejected);
+                bool laid = this.ComposeRoute(pair, openers, closers, spec, passKey, out int spent, out long rejected);
                 trialsSpent += spent;
                 sequencesScanned += spent + rejected;
                 if (laid)
@@ -625,7 +663,7 @@ internal static class GraphGenerator
 
             failureDetail =
                 $"A guaranteed alternate route could not be laid on the frozen spine: {trialsSpent} trials over {pairsTried} anchor pairs ({eligible.Count} eligible); " +
-                $"{sequencesScanned} sequences scanned, {sequencesScanned - trialsSpent} rejected by port chaining before a trial.";
+                $"{sequencesScanned} sequences scanned, {sequencesScanned - trialsSpent} rejected by port chaining or a placement rule before a trial.";
             return false;
         }
 
@@ -633,6 +671,23 @@ internal static class GraphGenerator
         // type is CommitRoute's job, so no entry-type filter applies here.
         private List<INodeTemplate> RouteAlphabet()
             => this._config.TemplatePool.Where(t => t.Ports.Count >= 2).ToList();
+
+        // The rooms that may open the pair's route (entered from X's door and admitted beside X) and those that may close
+        // it (admitted beside Y). Judged on the graph as it stands, which is what CommitRoute sees at Y: a route not yet
+        // joined to Y changes nothing a rule reads there.
+        private (List<INodeTemplate> Openers, List<INodeTemplate> Closers) RouteEnds(
+            AnchorPair pair, IReadOnlyList<SlotConstraint> constraints)
+        {
+            List<INodeTemplate> alphabet = this.RouteAlphabet();
+            var openers = alphabet
+                .Where(t => FirstSparePort(t, pair.XPort.Type, new HashSet<StringName>()) != null
+                    && this.PassesConstraints(t, new PortSlot(pair.X, pair.XPort), constraints))
+                .ToList();
+            var closers = alphabet
+                .Where(t => this.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
+                .ToList();
+            return (openers, closers);
+        }
 
         // Route lengths the composer may lay: Length.Min (at least 1) up to Length.Max, ascending, keeping
         // only those that fit the live room budget. A length that does not fit is skipped, never shortened.
@@ -691,7 +746,9 @@ internal static class GraphGenerator
         // and is rolled back, including the node ordinals it consumed. The budget is
         // min(sequence count, RouteCompositionCeiling); rejected sequences are bounded separately at
         // RouteCompositionCeiling * RouteScanPerTrial, after which the pair ends. Consumes one route ordinal, like LayRouteBetween.
-        private bool ComposeRoute(AnchorPair pair, AlternateRouteSpec spec, string passKey, out int trialsSpent, out long sequencesRejected)
+        private bool ComposeRoute(
+            AnchorPair pair, List<INodeTemplate> openers, List<INodeTemplate> closers, AlternateRouteSpec spec,
+            string passKey, out int trialsSpent, out long sequencesRejected)
         {
             trialsSpent = 0;
             sequencesRejected = 0;
@@ -710,17 +767,19 @@ internal static class GraphGenerator
                 RouteStrideCells(alphabet));
 
             this.ShuffleSeeded(alphabet, passKey, pair.X.Id);
+            List<INodeTemplate> orderedOpeners = alphabet.Where(openers.Contains).ToList();
+            List<INodeTemplate> orderedClosers = alphabet.Where(closers.Contains).ToList();
 
             long sequenceCount = 0;
             foreach (int length in lengths)
             {
-                long forLength = SequenceCount(alphabet.Count, length);
+                long forLength = SequenceCount(RouteSlots(orderedOpeners, alphabet, orderedClosers, length));
                 sequenceCount = sequenceCount > long.MaxValue - forLength ? long.MaxValue : sequenceCount + forLength;
             }
 
             long budget = Math.Min(sequenceCount, RouteCompositionCeiling);
             long scanCap = (long)RouteCompositionCeiling * RouteScanPerTrial;
-            foreach (IReadOnlyList<INodeTemplate> sequence in RouteSequences(alphabet, lengths))
+            foreach (IReadOnlyList<INodeTemplate> sequence in RouteSequences(orderedOpeners, alphabet, orderedClosers, lengths))
             {
                 if (trialsSpent >= budget || sequencesRejected >= scanCap)
                 {

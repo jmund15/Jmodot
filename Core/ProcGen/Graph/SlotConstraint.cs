@@ -13,6 +13,10 @@ using Jmodot.Implementation.ProcGen.Graph;
 ///         single <c>.tres</c> can be shared across consumers without cross-stomp
 ///         (see arch_rule_transition_condition_stateless).
 ///     </para>
+///     <para>
+///         <b>A refusal holds while unjoined rooms are added.</b> The loop composer asks once which rooms may sit beside
+///         an anchor, so rooms that do not yet connect to that anchor must not turn a refusal into an admission.
+///     </para>
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class SlotConstraint : Resource
