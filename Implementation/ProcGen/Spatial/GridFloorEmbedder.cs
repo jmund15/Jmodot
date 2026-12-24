@@ -1172,6 +1172,12 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         return neighborInfo.Ports;
     }
 
+    // A declared pair is stale when an earlier loop re-bound onto one of its doors: the graph still names the door,
+    // the layout no longer has it free.
+    private static bool IsBoundElsewhere(
+        StringName otherId, StringName otherPort, StringName nodeId, StringName myPort, SearchState state) =>
+        state.BoundPorts.Contains((otherId, otherPort)) || state.BoundPorts.Contains((nodeId, myPort));
+
     private static IEnumerable<(ISpatialPort AnchorPort, ISpatialPort MyPort)> PortPairs(
         IGraphEdge anchorEdge,
         StringName anchorId,
@@ -1186,7 +1192,11 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             (StringName anchorPortName, StringName myPortName) = anchorEdge.From.Id == anchorId
                 ? (anchorEdge.FromPort, anchorEdge.ToPort)
                 : (anchorEdge.ToPort, anchorEdge.FromPort);
-            yield return (PortByName(anchorInfo, anchorPortName), PortByName(info, myPortName));
+            if (!IsBoundElsewhere(anchorId, anchorPortName, nodeId, myPortName, state))
+            {
+                yield return (PortByName(anchorInfo, anchorPortName), PortByName(info, myPortName));
+            }
+
             yield break;
         }
 
@@ -1341,7 +1351,11 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             (StringName otherPortName, StringName myPortName) = edge.From.Id == otherId
                 ? (edge.FromPort, edge.ToPort)
                 : (edge.ToPort, edge.FromPort);
-            yield return (PortByName(otherInfo, otherPortName), PortByName(info, myPortName));
+            if (!IsBoundElsewhere(otherId, otherPortName, nodeId, myPortName, state))
+            {
+                yield return (PortByName(otherInfo, otherPortName), PortByName(info, myPortName));
+            }
+
             yield break;
         }
 
