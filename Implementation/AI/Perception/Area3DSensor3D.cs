@@ -64,6 +64,14 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     private float _pollInterval = 0.25f;
 
     /// <summary>
+    /// What this sensor reports is felt nearby, not seen: steering can keep clear of it, but it never enters
+    /// memory, so nothing picks it as a target. For a sensor that keeps a crowd apart, walls or no walls.
+    /// </summary>
+    [Export] private bool _proximityOnly;
+
+    public bool ProximityOnly => _proximityOnly;
+
+    /// <summary>
     /// When enabled, overlap alone is not detection: a body only produces percepts while an
     /// occlusion ray from this sensor to it is clear. Blocked bodies stay tracked and re-check
     /// every physics frame, so a target stepping out of cover (or a wall being broken through)
@@ -498,6 +506,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     internal void SetContinuousTracking(bool enabled) => _continuousTracking = enabled;
     internal void SetStaticBodyPolling(bool enabled) => _staticBodyPolling = enabled;
     internal void SetRequireLineOfSight(bool enabled) => _requireLineOfSight = enabled;
+    internal void SetProximityOnly(bool enabled) => _proximityOnly = enabled;
     internal void SetSightInterval(float seconds) => _sightInterval = seconds;
     internal void SetOcclusionMask(uint mask)
     {
