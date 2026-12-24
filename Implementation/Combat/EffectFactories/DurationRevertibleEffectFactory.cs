@@ -13,7 +13,7 @@ using Effects.StatusEffects;
 using Shared;
 
 [GlobalClass, Tool]
-public partial class DurationRevertibleEffectFactory : CombatEffectFactory
+public partial class DurationRevertibleEffectFactory : CombatEffectFactory, IEndlessEffectFactory
 {
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     [Export, RequiredExport] public BaseFloatValueDefinition Duration { get; set; } = null!;
@@ -26,21 +26,38 @@ public partial class DurationRevertibleEffectFactory : CombatEffectFactory
     {
         this.ValidateRequiredExports();
 
+        var revertEffect = Build(Duration.ResolveFloatValue(stats), endless: false, stats, seed);
+        revertEffect.SpreadConfig = Spread;
+        return revertEffect;
+    }
+
+    /// <inheritdoc />
+    public ICombatEffect CreateEndless(Jmodot.Core.Stats.IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    {
+        this.ValidateRequiredExports();
+
+        return Build(0f, endless: true, stats, seed);
+    }
+
+    private DurationRevertEffect Build(
+        float duration, bool endless, Jmodot.Core.Stats.IStatProvider? stats, EffectCreationSeed? seed)
+    {
         var effect = RevertibleEffect.Create(stats, seed);
         if (effect is not IRevertibleCombatEffect revertibleEffect)
         {
             JmoLogger.Error(this, $"{RevertibleEffect.ResourcePath}'s effect is not revertible!");
             throw new System.InvalidOperationException($"DurationRevertibleEffectFactory: RevertibleEffect does not produce an IRevertibleCombatEffect");
         }
-        var revertEffect = new DurationRevertEffect(
+        return new DurationRevertEffect(
             Runner,
-            Duration.ResolveFloatValue(stats),
+            duration,
             revertibleEffect,
             PersistentVisuals,
             Tags,
             TargetVisualEffect
-        );
-        revertEffect.SpreadConfig = Spread;
-        return revertEffect;
+        )
+        {
+            IsEndless = endless,
+        };
     }
 }

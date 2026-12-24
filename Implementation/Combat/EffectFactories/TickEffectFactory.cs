@@ -15,7 +15,7 @@ using Effects.StatusEffects;
 using Shared;
 
 [GlobalClass, Tool]
-public partial class TickEffectFactory : CombatEffectFactory
+public partial class TickEffectFactory : CombatEffectFactory, IEndlessEffectFactory
 {
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     [Export] public BaseFloatValueDefinition Duration { get; set; } = new ConstantFloatDefinition(1.0f);
@@ -31,17 +31,27 @@ public partial class TickEffectFactory : CombatEffectFactory
     {
         this.ValidateRequiredExports();
 
-        var effect = new TickEffect(
+        var effect = Build(Duration.ResolveFloatValue(stats), stats, seed);
+        effect.SpreadConfig = Spread;
+        return effect;
+    }
+
+    /// <inheritdoc />
+    public ICombatEffect CreateEndless(IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    {
+        this.ValidateRequiredExports();
+
+        return Build(0f, stats, seed);
+    }
+
+    private TickEffect Build(float duration, IStatProvider? stats, EffectCreationSeed? seed)
+        => new(
             Runner,
-            Duration.ResolveFloatValue(stats),
+            duration,
             Interval.ResolveFloatValue(stats),
             PerTickEffect.Create(stats, seed),
             TickVisuals,
             PersistentVisuals,
             Tags,
-            TargetVisualEffect
-            );
-        effect.SpreadConfig = Spread;
-        return effect;
-    }
+            TargetVisualEffect);
 }
