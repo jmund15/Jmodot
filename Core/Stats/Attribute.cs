@@ -23,7 +23,7 @@ public partial class Attribute : Resource
     /// <summary>Display unit suffix (e.g. "s", "m/s"); blank = dimensionless.</summary>
     [Export] public string Unit { get; private set; } = "";
 
-    /// <summary>Authoring-time bound only: tools clamp editors and lint authored values to [MinValue, MaxValue] by Step. Nothing at runtime clamps a resolved stat to it.</summary>
+    /// <summary>Authoring-time bound only: tools clamp editors and lint authored values to [MinValue, MaxValue] by Step. Nothing at runtime clamps a resolved stat to it, unless the reader asks (<c>AttributeFloatDefinition.WithinRange</c>).</summary>
     [ExportSubgroup("Range")]
     [Export] public bool HasRange { get; private set; }
     [Export] public float MinValue { get; private set; }

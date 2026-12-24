@@ -20,6 +20,12 @@ public partial class AttributeFloatDefinition : BaseFloatValueDefinition
     /// </summary>
     [Export] public float DefaultValue { get; set; } = 0f;
 
+    /// <summary>
+    /// Holds the stat inside its attribute's own range, for a stat whose effect stops there (a body that grows to
+    /// double and no further). Off, or on an attribute with no range, the raw stat is read. The default is never touched.
+    /// </summary>
+    [Export] public bool WithinRange { get; set; }
+
     public AttributeFloatDefinition() { }
 
     public AttributeFloatDefinition(Attribute attribute, float defaultValue = 0f)
@@ -35,6 +41,9 @@ public partial class AttributeFloatDefinition : BaseFloatValueDefinition
             return DefaultValue;
         }
 
-        return stats.GetStatValue(SourceAttribute, DefaultValue);
+        float value = stats.GetStatValue(SourceAttribute, DefaultValue);
+        return WithinRange && SourceAttribute.HasRange
+            ? Mathf.Clamp(value, SourceAttribute.MinValue, SourceAttribute.MaxValue)
+            : value;
     }
 }
