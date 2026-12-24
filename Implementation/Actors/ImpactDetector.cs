@@ -33,7 +33,10 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
 {
     public (StringName Key, object Value)? Provision => (BBDataSig.ImpactDetector, this);
 
-    /// <summary>Pre-move velocity magnitude required for a contact to count as an impact.</summary>
+    /// <summary>
+    /// Pre-move velocity magnitude required for a contact to count as an impact. Against a fixed surface, whatever
+    /// carries the body into it counts a second time, so a slow carry still slams and a slow walk does not.
+    /// </summary>
     [Export(PropertyHint.Range, "0.1,100,0.1")]
     public float MinImpactSpeed { get; set; } = 6f;
 
@@ -56,6 +59,7 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
     private ICharacterController3D? _controller;
     private CharacterBody3D? _body;
     private CombatLog? _combatLog;
+    private ExternalForceReceiver3D? _forceReceiver;
 
     private HashSet<ulong> _inContactLastFrame = new();
     private HashSet<ulong> _newContactsThisFrame = new();
@@ -69,6 +73,7 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
     /// non-CharacterBody3D node. Soft: <see cref="BBDataSig.CombatLog"/> — when present, each
     /// rising-edge contact is also logged as an <see cref="ImpactResult"/> for HSM-side queryable
     /// lookback (WallImpactCondition); when absent the event-only path stays active.
+    /// Soft: <see cref="BBDataSig.ExternalForceReceiver"/> — says what part of the speed carried the body.
     /// </summary>
     public bool Initialize(IBlackboard bb)
     {
@@ -92,6 +97,7 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
         _newContactsThisFrame.Clear();
 
         bb.TryGet(BBDataSig.CombatLog, out _combatLog);
+        bb.TryGet(BBDataSig.ExternalForceReceiver, out _forceReceiver);
 
         IsInitialized = true;
         Initialized();
@@ -156,7 +162,9 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
         _newContactsThisFrame.Clear();
         var preMoveSpeed = _controller.PreMoveVelocity.Length();
 
-        if (preMoveSpeed < MinImpactSpeed)
+        var carry = _forceReceiver.IsValid() ? _forceReceiver!.RecentCarry : Vector3.Zero;
+
+        if (preMoveSpeed + carry.Length() < MinImpactSpeed)
         {
             // Below threshold — no impacts qualify. Reset BOTH buffers so a future high-speed
             // re-contact with the same collider fires as a rising edge.
@@ -182,10 +190,20 @@ public partial class ImpactDetector : Node, IComponent, IBlackboardProvider, IPo
                 continue;
             }
 
-            _newContactsThisFrame.Add(id);
             var normal = col.GetNormal();
-            var speedAlongNormal = ImpactInfo.ComputeSpeedAlongNormal(_controller.PreMoveVelocity, normal);
-            var info = new ImpactInfo(speedAlongNormal, preMoveSpeed, normal, collider);
+            // What carries this body may carry the one it bumps too, so between two bodies only the speed against the
+            // carrier counts. A fixed surface takes all of it.
+            bool isFixed = collider is not (CharacterBody3D or RigidBody3D);
+            var velocity = isFixed ? _controller.PreMoveVelocity : _controller.PreMoveVelocity - carry;
+            var speedAlongNormal = ImpactInfo.ComputeSpeedAlongNormal(velocity, normal);
+            var carriedAlongNormal = isFixed
+                ? MathF.Min(ImpactInfo.ComputeSpeedAlongNormal(carry, normal), speedAlongNormal)
+                : 0f;
+            var approachSpeed = velocity.Length();
+            if (approachSpeed + carriedAlongNormal < MinImpactSpeed) { continue; }
+
+            _newContactsThisFrame.Add(id);
+            var info = new ImpactInfo(speedAlongNormal, approachSpeed, normal, collider) { CarriedAlongNormal = carriedAlongNormal };
             Dispatch(info);
         }
 
@@ -256,6 +274,12 @@ public readonly record struct ImpactInfo(
     Godot.Vector3 Normal,
     Node3D Collider)
 {
+    /// <summary>
+    /// How much of <c>SpeedAlongNormal</c> is a carry (a wave, a drag) driving the body into the surface. Zero unless
+    /// the surface is fixed: two carried bodies that bump share their carrier's motion.
+    /// </summary>
+    public float CarriedAlongNormal { get; init; }
+
     /// <summary>
     /// Angle between the body's travel and the contact normal, in degrees: 0° is dead-on, 90° a
     /// parallel graze. Never NaN and never infinite — a non-finite or non-positive approach
