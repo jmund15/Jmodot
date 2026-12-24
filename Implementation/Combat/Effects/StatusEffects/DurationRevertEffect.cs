@@ -18,6 +18,8 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
 {
     public PackedScene Prefab { get; private init; }
     public float Duration { get; private init; }
+    /// <summary>An endless effect runs no duration timer: it reverts only when its runner is stopped.</summary>
+    public bool IsEndless { get; init; }
     public IRevertibleCombatEffect RevertEffect { get; private init; }
     public PackedScene? PersistentVisuals { get; private init; }
     public IEnumerable<CombatTag> Tags { get; private init; }
@@ -73,7 +75,7 @@ public class DurationRevertEffect : ISpreadAwareCombatEffect
         }
 
         // 4. Inject the Snapshot Data
-        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, StatusVisual);
+        runner.Setup(Duration, RevertEffect, PersistentVisuals, Tags, StatusVisual, IsEndless);
 
         // 4a. Wire spread (if configured) — see StatusEffectApplyHelper.WireSpread.
         StatusEffectApplyHelper.WireSpread(runner, this);
