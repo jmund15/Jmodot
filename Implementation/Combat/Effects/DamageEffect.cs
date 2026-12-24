@@ -65,7 +65,7 @@ public class DamageEffect : IDamageEffect
     public IEnumerable<CombatTag> Tags { get; init; } = [];
     public VisualEffect? Visual { get; init; }
 
-    /// <summary>Init-syntax constructor: <c>new DamageEffect { DamageAmount = ..., ... }</c>.</summary>
+    /// <inheritdoc/>
     public float DamageFor(in HitContext context) => DamageAmount;
 
     public float BaseDamage => DamageAmount;
@@ -88,6 +88,7 @@ public class DamageEffect : IDamageEffect
         Visual = Visual,
     };
 
+    /// <summary>Init-syntax constructor: <c>new DamageEffect { DamageAmount = ..., ... }</c>.</summary>
     public DamageEffect() { }
 
     /// <summary>
