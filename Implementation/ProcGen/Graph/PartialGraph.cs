@@ -272,6 +272,9 @@ internal sealed class PartialGraph
     /// <summary>Injects (or, with <c>null</c>, clears) a metrics mock that <see cref="TryGetMetrics" />
     /// returns regardless of spine state — lets rule tests drive PartialGraph before a spine exists.</summary>
     internal void SetMetricsForTest(IGraphMetrics? metrics) => this._mockMetrics = metrics;
+
+    /// <summary>Whether the current topology's metrics have been worked out.</summary>
+    internal bool HasMetricsSnapshotForTest => this._snapshot != null;
 #endif
     #endregion
 

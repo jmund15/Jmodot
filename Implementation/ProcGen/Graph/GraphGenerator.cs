@@ -1536,7 +1536,6 @@ internal static class GraphGenerator
             string passKey, StringName nodeId, int ordinal,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
         {
-            bool hasMetrics = this._g.TryGetMetrics(out _);
             var choices = new List<((INodeTemplate Template, PortSlot? Slot) Item, long Weight)>();
 
             if (anchors.Count == 0)
@@ -1559,7 +1558,7 @@ internal static class GraphGenerator
                             continue;
                         }
 
-                        choices.Add(((t, slot), this.PlacementWeightProduct(slot, t, weights, hasMetrics)));
+                        choices.Add(((t, slot), this.PlacementWeightProduct(slot, t, weights)));
                     }
                 }
             }
@@ -1576,7 +1575,7 @@ internal static class GraphGenerator
             return WeightedPick.Pick(choices, roll);
         }
 
-        private long PlacementWeightProduct(PortSlot? anchor, INodeTemplate t, IReadOnlyList<SlotWeight> weights, bool hasMetrics)
+        private long PlacementWeightProduct(PortSlot? anchor, INodeTemplate t, IReadOnlyList<SlotWeight> weights)
         {
             if (anchor == null)
             {
@@ -1587,7 +1586,7 @@ internal static class GraphGenerator
             var placement = new Placement(anchor, t);
             foreach (SlotWeight w in this._config.GlobalWeights.Concat(weights))
             {
-                if (w.RequiresMetrics && !hasMetrics)
+                if (w.RequiresMetrics && !this._g.TryGetMetrics(out _))
                 {
                     continue; // metrics snapshot not yet live (pre-Sink) — rule inactive
                 }
@@ -1601,11 +1600,10 @@ internal static class GraphGenerator
 
         private bool PassesConstraints(INodeTemplate t, PortSlot anchor, IReadOnlyList<SlotConstraint> constraints)
         {
-            bool hasMetrics = this._g.TryGetMetrics(out _);
             var placement = new Placement(anchor, t);
             foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
             {
-                if (c.RequiresMetrics && !hasMetrics)
+                if (c.RequiresMetrics && !this._g.TryGetMetrics(out _))
                 {
                     continue; // metrics-required constraint inactive pre-Sink
                 }
