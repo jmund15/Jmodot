@@ -80,6 +80,8 @@ internal sealed class SetupFaultWalk
 
             if (member.Required != null && IsUnassigned(value))
             {
+                if (member.Required.FilledByHost) { continue; }
+
                 var fault = prefix + ConfigWarnings.EmptyRequired(member.Name);
                 _faults.Add(member.Required.Consequence == null ? fault : $"{fault} {member.Required.Consequence}");
                 continue;
