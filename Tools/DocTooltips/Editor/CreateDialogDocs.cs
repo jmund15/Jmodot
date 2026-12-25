@@ -46,9 +46,12 @@ internal sealed partial class CreateDialogDocs : GodotObject
     /// <summary>Project setting selecting the surface. Authored in Project Settings, applied live.</summary>
     // Namespaced under the addon's canonical folder, the way every published Godot addon owns its
     // res://addons/<name>/ path — this is a convention reference, not a dependency on one consumer.
-    internal const string SettingPath = "addons/csharp_doc_tooltips/create_dialog_descriptions";
+    internal const string SettingPath = "addons/jmodot_editor_help/create_dialog_descriptions";
 
     private const Surface DefaultSurface = Surface.DescriptionPanel;
+
+    /// <summary>Where the setting was saved while the tooltips had a plugin of their own.</summary>
+    internal const string OldSettingPath = "addons/csharp_doc_tooltips/create_dialog_descriptions";
 
     private readonly ClassSummaryLookup _lookup = null!;
     private readonly List<ICreateDialogDocSurface> _attached = new();
@@ -77,11 +80,31 @@ internal sealed partial class CreateDialogDocs : GodotObject
     private bool IsInert => this._lookup == null;
 
     /// <summary>
+    /// Moves a value saved under <see cref="OldSettingPath"/> to <see cref="SettingPath"/> and removes the old
+    /// entry; a value already under the new name stays. Returns true when the settings changed, and the caller
+    /// then saves them.
+    /// </summary>
+    internal static bool CarryOverSetting()
+    {
+        if (!ProjectSettings.HasSetting(OldSettingPath)) { return false; }
+
+        if (!ProjectSettings.HasSetting(SettingPath))
+        {
+            ProjectSettings.SetSetting(SettingPath, ProjectSettings.GetSetting(OldSettingPath));
+        }
+
+        // A null value is how ProjectSettings erases an entry.
+        ProjectSettings.SetSetting(OldSettingPath, default);
+        return true;
+    }
+
+    /// <summary>
     /// Declares the setting so it appears in Project Settings with a named dropdown instead of a
-    /// bare integer. Writes <c>project.godot</c> only on the run that first introduces it.
+    /// bare integer. Writes <c>project.godot</c> only on the run that first introduces or renames it.
     /// </summary>
     internal static void RegisterSetting()
     {
+        bool carried = CarryOverSetting();
         bool isNew = !ProjectSettings.HasSetting(SettingPath);
         if (isNew)
         {
@@ -97,7 +120,7 @@ internal sealed partial class CreateDialogDocs : GodotObject
             { "hint_string", "Off,Match List Tooltips,Description Panel" },
         });
 
-        if (isNew)
+        if (carried || isNew)
         {
             ProjectSettings.Save();
         }
