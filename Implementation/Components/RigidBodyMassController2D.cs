@@ -138,14 +138,14 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
         var parent = GetParent();
         if (parent is RigidBody2D)
         {
-            return ConfigWarnings.RequiredExports(this);
+            return ConfigWarnings.SetupFaults(this);
         }
 
         return
         [
             $"RigidBodyMassController2D's parent must be a RigidBody2D, got " +
             $"{(parent == null ? "null" : parent.GetType().Name)}.",
-            .. ConfigWarnings.RequiredExports(this),
+            .. ConfigWarnings.SetupFaults(this),
         ];
     }
 

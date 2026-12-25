@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Input;
@@ -12,6 +13,9 @@ public partial class InputIntentVector2MagnitudeCondition : TransitionCondition
     [Export, RequiredExport] private InputAction _requiredAction = null!;
     [Export] private float _requiredIntentMagnitude;
     [Export] private NumericalConditionType _numericalCondition;
+
+    public override string RowText
+        => $"{RowWords.Slot(_requiredAction)} input {_numericalCondition.InWords()} {RowWords.Number(_requiredIntentMagnitude)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

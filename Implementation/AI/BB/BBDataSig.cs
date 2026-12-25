@@ -1,11 +1,14 @@
 namespace Jmodot.Implementation.AI.BB;
 
+using Jmodot.Core.Shared.Attributes;
+
 /// <summary>
 ///     Provides a centralized and performant registry of StringName keys for use with the Blackboard system.
 ///     Using a static registry combines the performance benefits of StringName with the discoverability and
 ///     typo-prevention of enums.
 /// </summary>
 /// <remarks>Use partial to allow for extensions for each new Godot Project.</remarks>
+[BBKeyClass]
 public static partial class BBDataSig
 {
     #region CORE_PROPERTIES

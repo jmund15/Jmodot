@@ -94,7 +94,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
     }
 
     public override string[] _GetConfigurationWarnings()
-        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
     /// <summary>
     /// Equips an item. Atomic: prior instance is fully torn down (with NodeRemoved events

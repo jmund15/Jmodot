@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.AI.HSM;
@@ -18,6 +19,9 @@ public partial class StatusActiveAnyTagCondition : TransitionCondition, IResourc
 {
     /// <summary>The shared list of statuses that take over a creature's behavior. Any one of them on the body counts.</summary>
     [Export, RequiredExport] public SuppressionProfileSet Statuses { get; set; } = null!;
+
+    public override string RowText
+        => $"{(Inverted ? "None" : "Any")} active of {RowWords.List(Tags, "or", "nothing")}";
 
     public override bool Check(Node agent, IBlackboard bb)
         => Statuses != null

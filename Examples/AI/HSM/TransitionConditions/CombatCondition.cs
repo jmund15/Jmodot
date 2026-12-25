@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Jmodot.Core.AI.BB;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,6 +29,12 @@ public partial class CombatCondition : CombatLogCondition
     [Export] public bool UseForceThreshold { get; set; } = false;
     [Export] public float MinForce { get; set; } = 0f;
     [Export] public float MaxForce { get; set; } = float.MaxValue;
+
+    public override string RowText
+        => $"Combat result: {ResultType.ToString().Capitalize().ToLowerInvariant()}"
+        + (UseAmountThreshold && RowWords.Band(MinAmount, MaxAmount) is { } amount ? $", amount {amount}" : "")
+        + (UseForceThreshold && RowWords.Band(MinForce, MaxForce) is { } force ? $", force {force}" : "")
+        + TagWords(RequiredTags, TagMode == TagMatchMode.All ? "and" : "or");
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb)
     {

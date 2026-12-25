@@ -155,37 +155,13 @@ public partial class OrbitGoal3D : SteeredGoal3D
         }
     }
 
+    /// <summary>The rules that take more than one field; the Inspector range of each field covers the rest.</summary>
     public override string[] GetResourceConfigurationWarnings()
     {
         var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        if (!HasValidRadius)
+        if (HasValidRadius && RadiusSpread >= Radius)
         {
-            warnings.Add($"Radius must be a finite distance greater than 0 (it is {Radius}).");
-        }
-        if (!HasValidSpread)
-        {
-            warnings.Add($"RadiusSpread must be at least 0 and less than Radius (it is {RadiusSpread}).");
-        }
-        if (!HasValidSoftness)
-        {
-            warnings.Add($"RadialSoftness must be greater than 0 (it is {RadialSoftness}).");
-        }
-        if (!HasValidFlipInterval)
-        {
-            warnings.Add("FlipIntervalSeconds must be a finite number of seconds; 0 means never " +
-                         $"reverse (it is {FlipIntervalSeconds}).");
-        }
-        if (!IsNonNegative(MirrorDeadzone))
-        {
-            warnings.Add($"MirrorDeadzone must be a finite speed of 0 or more (it is {MirrorDeadzone}).");
-        }
-        if (!IsNonNegative(HoldStandSpeed))
-        {
-            warnings.Add($"HoldStandSpeed must be a finite speed of 0 or more (it is {HoldStandSpeed}).");
-        }
-        if (!IsNonNegative(HoldBand))
-        {
-            warnings.Add($"HoldBand must be a finite distance of 0 or more (it is {HoldBand}).");
+            warnings.Add($"RadiusSpread must be less than Radius (it is {RadiusSpread}).");
         }
         if (!HasValidSignSource)
         {

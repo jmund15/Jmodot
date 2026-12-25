@@ -257,10 +257,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     {
         var warnings = new List<string>();
         if (_considerations.Count == 0 && _extraConsiderations.Count == 0) { warnings.Add("No considerations are assigned. The AI will have no environmental awareness."); }
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Considerations", _considerations));
-        warnings.AddRange(ConfigWarnings.AgentSlotWarnings("Considerations", _considerations, this));
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Extra Considerations", _extraConsiderations));
-        warnings.AddRange(ConfigWarnings.AgentSlotWarnings("Extra Considerations", _extraConsiderations, this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         if (MovementDirections == null || !MovementDirections.Directions.Any()) { warnings.Add("No movement directions are defined. The AI will not know how to score potential moves."); }
         return warnings.ToArray();
     }

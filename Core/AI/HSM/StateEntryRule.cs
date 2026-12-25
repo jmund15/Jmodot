@@ -1,8 +1,6 @@
 namespace Jmodot.Core.AI.HSM;
 
-using System.Collections.Generic;
 using Jmodot.Core.Shared;
-using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// When a state takes over from its siblings. It sits on the state that is entered and names no node, so any scene
@@ -27,15 +25,9 @@ public partial class StateEntryRule : MoveRule, IResourceConfigurationWarnings
     public bool Beats(StateGuard guard) => (int)Strength > (int)guard;
 
     public string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>();
-        if (Conditions.Count == 0)
-        {
-            warnings.Add("has no Conditions, so it never takes over. Add the check that should start this state.");
-        }
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Conditions", Conditions));
-        return warnings.ToArray();
-    }
+        => Conditions.Count > 0
+            ? System.Array.Empty<string>()
+            : new[] { "has no Conditions, so it never takes over. Add the check that should start this state." };
 
     #region Test Helpers
 #if TOOLS

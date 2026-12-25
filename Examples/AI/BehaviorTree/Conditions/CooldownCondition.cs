@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared;
 using Core.AI;
 using Core.AI.BB;
 using Core.AI.BehaviorTree.Conditions;
@@ -55,6 +56,9 @@ public partial class CooldownCondition : BTCondition
             OwnerTask.TaskStatusChanged -= OnParentStatusChanged;
         }
     }
+
+    public override string RowText
+        => $"{RowWords.Number(_cooldownDuration)} s since the last {(TriggerMode == CooldownTrigger.OnCheck ? "try" : "success")}";
 
     /// <summary>
     /// Checks if the action is ready to be performed. Behavior depends on TriggerMode.

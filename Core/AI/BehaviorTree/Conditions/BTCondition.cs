@@ -3,6 +3,7 @@ namespace Jmodot.Core.AI.BehaviorTree.Conditions;
 using BB;
 using Implementation.AI.BehaviorTree.Tasks;
 using Implementation.Shared;
+using Jmodot.Core.Shared;
 
 /// <summary>
 /// A base class for condition resources used by BehaviorTasks.
@@ -11,8 +12,11 @@ using Implementation.Shared;
 /// </summary>
 [GlobalClass]
 [Tool]
-public abstract partial class BTCondition : Resource
+public abstract partial class BTCondition : Resource, IRowText
 {
+    /// <summary>What this check tests, in words. The default names its type; a check with numbers or slots says them.</summary>
+    public virtual string RowText => RowWords.OfType(GetType());
+
     /// <summary>
     /// If a running task is aborted by this condition, should the task return SUCCESS?
     /// If false, the task will return FAILURE. This is useful for conditions like timers
@@ -49,7 +53,7 @@ public abstract partial class BTCondition : Resource
     {
         if (OwnerTask is not null && IsInstanceValid(OwnerTask) && OwnerTask != owner)
         {
-            JmoLogger.Error(this, $"BTCondition '{ResourceName}' is being shared. " +
+            JmoLogger.Error(this, $"Condition '{this.RowLabel()}' is being shared. " +
                 "Each instance must belong to exactly one task.");
             return;
         }

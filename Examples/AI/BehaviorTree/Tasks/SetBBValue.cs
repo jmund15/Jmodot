@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Tasks;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 
 using Core.AI;
@@ -15,7 +16,7 @@ public partial class SetBBValue : BehaviorAction
     /// <summary>
     /// The blackboard key this step writes. Required: an empty key writes nothing and warns in the Inspector.
     /// </summary>
-    [Export] public StringName Key { get; private set; }
+    [Export, BBKey] public StringName Key { get; private set; }
 
     /// <summary>The value stored under <see cref="Key"/> when the step runs.</summary>
     [Export] public Variant Value { get; private set; }

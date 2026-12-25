@@ -1,5 +1,7 @@
 namespace Jmodot.Core.AI.BB;
 
+using Jmodot.Core.Shared.Attributes;
+
 // BlackboardProvisionConfig.cs
 
 /// <summary>
@@ -12,7 +14,7 @@ public partial class BlackboardProvisionConfig : Resource
     [Export]
     private bool _enabled = true;
 
-    [Export]
+    [Export, BBKey]
     private StringName _key;
 
     /// <summary>

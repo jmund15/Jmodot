@@ -204,7 +204,7 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 	#region CONFIGURATION_WARNINGS
 
 	public override string[] _GetConfigurationWarnings()
-		=> [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
+		=> [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
 	#endregion
 

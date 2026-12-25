@@ -1,5 +1,7 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using System.Linq;
+using Jmodot.Core.Shared;
 using Godot;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.AI.HSM;
@@ -19,6 +21,9 @@ public partial class HealthFractionReachedCondition : TransitionCondition
     /// <summary>The complete set of health-fraction thresholds for this transition.</summary>
     [Export]
     public Godot.Collections.Array<float> ThresholdFractions { get; set; } = new();
+
+    public override string RowText
+        => $"Health down to {string.Join(" or ", ThresholdFractions.Select(RowWords.Percent))}";
 
     public override bool Check(Node agent, IBlackboard bb) => FindUnanswered(bb) != null;
 
