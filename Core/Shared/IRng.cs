@@ -1,5 +1,7 @@
 namespace Jmodot.Core.Shared;
 
+using System.Collections.Generic;
+
 /// <summary>
 ///     Engine-agnostic seeded random-number contract: the scalar draws the procedural-generation
 ///     kernel consumes. Deliberately Godot-free (no <c>Vector2/3</c> direction helpers — those return
@@ -30,4 +32,21 @@ public interface IRng
 
     /// <summary>Returns +1f or -1f randomly.</summary>
     float GetRndSign();
+}
+
+public static class RngExtensions
+{
+    /// <summary>
+    ///     Reorders <paramref name="list" /> in place (Fisher-Yates). The same seed gives the same order: one
+    ///     <see cref="IRng.GetRndInt" /> draw per element after the first, taken from the end of the list, so a
+    ///     change to this walk moves every seeded result.
+    /// </summary>
+    public static void Shuffle<T>(this IRng rng, IList<T> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = rng.GetRndInt(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+    }
 }

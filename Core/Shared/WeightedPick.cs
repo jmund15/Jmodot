@@ -18,6 +18,34 @@ using System.Collections.Generic;
 /// </summary>
 public static class WeightedPick
 {
+    /// <summary>The <c>long</c> weight a float weight of 1 becomes in <see cref="ToChoices{T}" />.</summary>
+    public const long WeightScale = 1_000_000;
+
+    /// <summary>
+    ///     Builds the choice list for entries weighted in <c>float</c>: each weight is converted once, by
+    ///     <see cref="WeightScale" />, and never summed as a float. A null entry, and a weight that is zero,
+    ///     negative or not a finite number, becomes an empty bucket that is never picked.
+    ///     <paramref name="weightSelector" /> is not called for a null entry.
+    /// </summary>
+    public static (T Item, long Weight)[] ToChoices<T>(IReadOnlyList<T> entries, Func<T, float> weightSelector)
+    {
+        var choices = new (T, long)[entries.Count];
+        for (int i = 0; i < entries.Count; i++)
+        {
+            long weight = 0;
+            if (entries[i] != null)
+            {
+                float authored = weightSelector(entries[i]);
+                if (float.IsFinite(authored) && authored > 0f)
+                {
+                    weight = (long)Math.Round(authored * WeightScale);
+                }
+            }
+            choices[i] = (entries[i], weight);
+        }
+        return choices;
+    }
+
     /// <summary>
     ///     Sum of all weights — the authoritative exclusive upper bound for a valid <c>roll</c>
     ///     passed to <see cref="Pick{T}" />. Does not validate; <see cref="Pick{T}" /> owns the guards.

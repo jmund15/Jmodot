@@ -341,7 +341,8 @@ public static class JmoLogger
     /// <see cref="MinimumLevel"/> reaches <see cref="LogLevel.Debug"/> (equivalently,
     /// <see cref="DebugEnabled"/> is true). Use for high-frequency or verbose diagnostics that
     /// would clutter normal output.
-    /// The early-return pattern avoids message-formatting cost when disabled.
+    /// A <c>$"..."</c> message takes the <see cref="DebugLogText"/> overload, which builds no text while
+    /// Debug is off; a message the caller has already built is paid for either way.
     /// </summary>
     /// <param name="context">The object (Node, Resource, etc.) that is the source of the message.</param>
     /// <param name="message">The debug message. Use string interpolation for dynamic values.</param>
@@ -358,6 +359,24 @@ public static class JmoLogger
         [CallerMemberName] string callerMemberName = "")
     {
         Emit(LogLevel.Debug, "DEBUG", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
+    }
+
+    /// <inheritdoc cref="Debug(object, string, Node, string, int, string)"/>
+    public static void Debug(
+        object context,
+        ref DebugLogText message,
+        Node? owner = null,
+        [CallerFilePath] string callerFilePath = "",
+        [CallerLineNumber] int callerLineNumber = 0,
+        [CallerMemberName] string callerMemberName = "")
+    {
+        if (!message.IsEnabled)
+        {
+            return;
+        }
+
+        Emit(LogLevel.Debug, "DEBUG", context, message.ToStringAndClear(), owner, callerFilePath, callerLineNumber,
+            callerMemberName);
     }
 
     #endregion

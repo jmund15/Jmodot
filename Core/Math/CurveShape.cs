@@ -95,6 +95,20 @@ public partial class CurveShape : Resource
 
     private bool _invert;
 
+    /// <remarks>
+    /// Only a <see cref="CurveShapePreset.Custom"/> curve is saved: every other preset rebuilds its curve on
+    /// load, so a saved copy could only go stale. The Inspector shows it read-only for the same reason.
+    /// </remarks>
+    public override void _ValidateProperty(Godot.Collections.Dictionary property)
+    {
+        if (_preset == CurveShapePreset.Custom || property["name"].AsStringName() != PropertyName.Curve)
+        {
+            return;
+        }
+
+        property["usage"] = (int)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly);
+    }
+
     /// <summary>
     /// Returns the blended curve multiplier for the given normalized input.
     /// Returns 1.0 when curve is null (no shaping, flat value).
