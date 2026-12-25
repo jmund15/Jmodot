@@ -1,13 +1,11 @@
 namespace Jmodot.Implementation.Movement.TurnRate;
 
-using Jmodot.AI.Navigation;
 using Jmodot.Core.Movement;
 using Jmodot.Core.Stats;
 
 /// <summary>
 /// Constant turn rate limit regardless of speed. The entity turns at
 /// _maxTurnRateDegrees per second at all velocities.
-/// Equivalent to the old baked-in InstantMovementStrategy3D turn rate.
 /// </summary>
 [GlobalClass, Tool]
 public partial class UniformTurnRateProfile3D : TurnRateProfile3D
@@ -24,7 +22,7 @@ public partial class UniformTurnRateProfile3D : TurnRateProfile3D
         var xzSpeed = new Vector3(currentVelocity.X, 0, currentVelocity.Z);
         if (xzSpeed.IsZeroApprox()) { return desiredDirection; }
 
-        return AISteeringProcessor3D.ApplyTurnRateLimit(
+        return TurnLimit.Apply(
             previousDirection, desiredDirection, _maxTurnRateDegrees, delta);
     }
 

@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.Movement.TurnRate;
 
-using Jmodot.AI.Navigation;
 using Jmodot.Core.Movement;
 using Jmodot.Core.Shared.Attributes;
 using Jmodot.Core.Stats;
@@ -65,7 +64,7 @@ public partial class SpeedScaledTurnRateProfile3D : TurnRateProfile3D
 
         var effectiveRate = baseTurnRateDegrees / speedRatio;
 
-        return AISteeringProcessor3D.ApplyTurnRateLimit(
+        return TurnLimit.Apply(
             previousDirection, desiredDirection, effectiveRate, delta);
     }
 
