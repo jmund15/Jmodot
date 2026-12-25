@@ -13,10 +13,10 @@ public partial class Sequence : CompositeTask
 {
     private int _runningChildIdx = -1;
 
-    public override string? DescribeStarvationBy(BehaviorTask? child)
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
     {
         var siblings = AuthoredChildren();
-        var index = child == null ? -1 : siblings.IndexOf(child);
+        var index = siblings.IndexOf(child);
         return index >= 0 && index < siblings.Count - 1
             ? "a Sequence branch with a later sibling, which this step would starve"
             : null;

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.BehaviorTree.Composites;
 
+using System.Linq;
 using Tasks;
 
 /// <summary>
@@ -32,8 +33,11 @@ public partial class ReactiveSelector : PrioritySelectorBase
 {
     protected override void OnTickStart() => TryReactivePreempt();
 
-    // A higher-priority sibling preempts the running child, so a child that never finishes starves nobody.
-    public override string? DescribeStarvationBy(BehaviorTask? child) => null;
+    // It breaks off the running child for the ones above it. The ones below wait for that child to fail.
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
+        => !canStop && AuthoredChildren().LastOrDefault() != child
+            ? "a ReactiveSelector branch with a later sibling, which this step would starve"
+            : null;
 
     /// <summary>
     /// Scans children with index &lt; _runningChildIdx (higher priority than the current).

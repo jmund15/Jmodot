@@ -118,6 +118,8 @@ public partial class DitherAction : BehaviorAction
         this.CommitDirection();
     }
 
+    public override bool EndsItself => false;
+
     protected override void OnProcessPhysics(float delta)
     {
         if (this._flipInterval <= 0f) { return; }

@@ -36,7 +36,9 @@ public abstract partial class CompositeTask : BehaviorTask
     /// cannot silently skip the never-ending-step warning. It reads the authored scene children, so
     /// it answers in the editor, before Init.
     /// </summary>
-    public abstract string? DescribeStarvationBy(BehaviorTask? child);
+    /// <param name="child">The child that never finishes, or holds the step that does not.</param>
+    /// <param name="canStop">Whether a Run While check on it can still make it fail.</param>
+    public abstract string? DescribeStarvationBy(BehaviorTask child, bool canStop);
 
     /// <summary>The tasks authored directly under this composite; unlike <see cref="ChildTasks"/> they exist before Init.</summary>
     protected List<BehaviorTask> AuthoredChildren()

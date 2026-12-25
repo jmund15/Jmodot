@@ -231,7 +231,7 @@ public partial class EngageCycle : CompositeTask
         }
     }
 
-    public override string? DescribeStarvationBy(BehaviorTask? child)
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
         => "an EngageCycle, which would cycle on it forever";
 
     public override string[] _GetConfigurationWarnings()

@@ -76,6 +76,11 @@ using Shared.GodotExceptions;
         private IRng? _timeLimitRng;
         private bool _warnedNoSeed;
         private SceneTreeTimer? _rest;
+
+        private enum Refusal { None, EmptySlot, Resting, Check }
+        private Refusal _refusal;
+        private AICondition? _refusedBy;
+
         private BehaviorTree? _tree;
         private CombatLogMark _startMark;
 
@@ -102,6 +107,7 @@ using Shared.GodotExceptions;
                 : null;
 
             _hasEmptyCheckSlot = false;
+            (_refusal, _refusedBy) = (Refusal.None, null);
             TakeChecks(StartWhen, _startChecks, nameof(StartWhen));
             TakeChecks(RunWhile, _runChecks, nameof(RunWhile));
         }
@@ -310,15 +316,71 @@ using Shared.GodotExceptions;
 
         /// <summary>
         /// Whether this step may start now: it is not resting, and every Start When and Run While check is true. An
-        /// empty slot counts as false. Asking changes nothing.
+        /// empty slot counts as false. Asking changes nothing but <see cref="WhyNotStarted"/>.
         /// <para>
         /// <see cref="Composites.ReactiveSelector"/> asks it each tick to decide whether to switch to this step.
         /// </para>
         /// </summary>
         public bool ConditionsMet()
-            => !_hasEmptyCheckSlot && _rest == null
-               && FirstClosed(_startChecks, _tree?.StartedAt ?? CombatLogMark.Origin) == null
-               && FirstClosed(_runChecks, CombatLog.MarkNow(BB)) == null;
+        {
+            var (refusal, check) = FindRefusal();
+            if (refusal == _refusal && check == _refusedBy) { return refusal == Refusal.None; }
+
+            (_refusal, _refusedBy) = (refusal, check);
+            if (refusal == Refusal.None) { return true; }
+
+            JmoLogger.Debug(this, $"[BT] Step '{Name}' does not start: {WhyNotStarted}.");
+            return false;
+        }
+
+        /// <summary>
+        /// What said no the last time this step was asked to start, and what it sees now, such as
+        /// "Range 0 to 3 m: target at 4.2 m". Null when the step could start or was never asked.
+        /// </summary>
+        public string? WhyNotStarted => _refusal switch
+        {
+            Refusal.EmptySlot => "a check slot is empty",
+            Refusal.Resting => $"Cooldown: {RowWords.Number(Mathf.Snapped((float)(_rest?.TimeLeft ?? 0), 0.1f))} s left",
+            Refusal.Check => _refusedBy!.Sees(Agent, BB) is { } seen ? $"{_refusedBy.RowLabel()}: {seen}" : _refusedBy.RowLabel(),
+            _ => null,
+        };
+
+        private (Refusal, AICondition?) FindRefusal()
+        {
+            if (_hasEmptyCheckSlot) { return (Refusal.EmptySlot, null); }
+            if (_rest != null) { return (Refusal.Resting, null); }
+
+            var closed = FirstClosed(_startChecks, _tree?.StartedAt ?? CombatLogMark.Origin)
+                ?? FirstClosed(_runChecks, CombatLog.MarkNow(BB));
+            return (closed == null ? Refusal.None : Refusal.Check, closed);
+        }
+
+        /// <summary>
+        /// Whether this step finishes without help. False for one that runs until something stops it, such as an orbit;
+        /// it then warns where a sibling waits on it.
+        /// </summary>
+        public virtual bool EndsItself => true;
+
+        /// <summary>
+        /// A step that never ends keeps a sibling waiting where a composite above it says so
+        /// (<see cref="Composites.CompositeTask.DescribeStarvationBy"/>). A time limit on the way up ends it.
+        /// </summary>
+        private string? NeverEndingWarning()
+        {
+            if (EndsItself || HasTimeLimit) { return null; }
+
+            var canStop = RunWhile.Count > 0;
+            for (var branch = this; branch.GetParent() is BehaviorTask parent; branch = parent)
+            {
+                if (parent.HasTimeLimit) { return null; }
+                if (parent is Composites.CompositeTask composite && composite.DescribeStarvationBy(branch, canStop) is { } where)
+                {
+                    return $"This step never ends itself and sits in {where}. Add a Time Limit to it or to a step above it. Under a selector, a Run While check also ends it.";
+                }
+                canStop |= parent.RunWhile.Count > 0;
+            }
+            return null;
+        }
 
         public override string[] _GetConfigurationWarnings()
         {
@@ -336,6 +398,7 @@ using Shared.GodotExceptions;
                 warnings.Add($"{ConfigWarnings.SlotPath(this, nameof(RunWhile), i, used)}: it is used up when the step "
                     + "starts, so here it stops the step at once. Move it to Start When.");
             }
+            if (NeverEndingWarning() is { } neverEnding) { warnings.Add(neverEnding); }
             warnings.AddRange(ConfigWarnings.SetupFaults(this));
             return warnings.ToArray();
         }

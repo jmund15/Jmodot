@@ -16,6 +16,12 @@ public abstract partial class AICondition : Resource, IRowText
     public virtual string RowText => RowWords.OfType(GetType());
 
     /// <summary>
+    /// What this check sees right now, such as "target at 4.2 m", for the reason a step did not start. Null when
+    /// <see cref="RowText"/> says enough.
+    /// </summary>
+    public virtual string? Sees(Node agent, IBlackboard bb) => null;
+
+    /// <summary>
     /// Whether it is true now. Asking changes nothing: a check is asked many times per tick, and a move it allows can
     /// still be refused.
     /// </summary>

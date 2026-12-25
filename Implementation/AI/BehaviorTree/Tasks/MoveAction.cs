@@ -73,10 +73,10 @@ public partial class MoveAction : SteeringBehaviorAction
             }
         }
 
-        if (NeverEndingWarning() is { } neverEnding) { warnings.Add(neverEnding); }
-
         return warnings.ToArray();
     }
+
+    public override bool EndsItself => Goal == null || Goal.EndsItself;
 
     private string GoalName()
         => Goal == null ? "?" : Goal.RowLabel();
@@ -184,35 +184,6 @@ public partial class MoveAction : SteeringBehaviorAction
 
     private MovementGoalContext Context(float delta)
         => new(((Node3D)Agent).GlobalPosition, BB, _memory, delta);
-
-    /// <summary>
-    /// A never-ending goal starves other work when an ancestor composite holds it to completion;
-    /// each composite says so through <see cref="CompositeTask.DescribeStarvationBy"/>. A time
-    /// limit on the step or an ancestor ends it, so it does not warn.
-    /// </summary>
-    private string? NeverEndingWarning()
-    {
-        if (Goal == null || Goal.EndsItself) { return null; }
-
-        Node branch = this;
-        for (var node = (Node?)this; node != null; node = node.GetParent())
-        {
-            if (node is BehaviorTask task && task.HasTimeLimit) { return null; }
-
-            if (node is CompositeTask composite
-                && composite.DescribeStarvationBy(branch as BehaviorTask) is { } starvation)
-            {
-                return NeverEndingMessage(starvation);
-            }
-
-            branch = node;
-        }
-        return null;
-    }
-
-    private string NeverEndingMessage(string where)
-        => $"Goal '{GoalName()}' never ends itself and sits in {where}. Add a time limit to this step " +
-           "or an ancestor, or use a goal that ends.";
 
     #region Test Helpers
 #if TOOLS

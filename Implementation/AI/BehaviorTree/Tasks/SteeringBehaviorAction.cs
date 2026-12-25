@@ -39,6 +39,9 @@ public partial class SteeringBehaviorAction : BehaviorAction
     [ExportGroup("Synthesis Override")]
     [Export] private SteeringSynthesisStrategy3D? _synthesisOverride;
 
+    /// <summary>Steering alone reaches nothing. A subclass that finishes says so.</summary>
+    public override bool EndsItself => false;
+
     private AISteeringProcessor3D? _cachedSteering;
 
     /// <summary>

@@ -38,6 +38,8 @@ public partial class WaypointSteeringAction : SteeringBehaviorAction
     /// </summary>
     [Export] private bool _succeedOnReach = false;
 
+    public override bool EndsItself => _succeedOnReach;
+
     /// <summary>
     /// When <see cref="PickNewTarget"/> fails, wait this many seconds before retrying.
     /// Prevents log spam when waypoint selection repeatedly fails (e.g., zone exceeds nav mesh).
