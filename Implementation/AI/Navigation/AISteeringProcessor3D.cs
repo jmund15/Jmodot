@@ -63,18 +63,21 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     [Export] private GColl.Array<BaseAIConsideration3D> _extraConsiderations = new();
 
     /// <summary>
-    /// The processor-owned navigation path consideration. Evaluated separately from the
-    /// regular considerations array to guarantee exactly one nav path consideration is active.
-    /// When a nav path exists, this provides the primary "desire" to move toward the goal.
-    /// BT actions can temporarily override this via <see cref="OverrideNavPathConsideration"/>.
+    /// The term that follows the navigator's path. Leave empty: an entity with a navigator gets the default one.
+    /// Fill it to change how strongly this creature follows its path.
     /// </summary>
     [ExportGroup("Navigation Path")]
     [Export] private NavigationPath3DConsideration? _navPathConsideration;
 
+    /// <summary>The default term, present only when the slot is empty and the entity has a navigator.</summary>
+    private NavigationPath3DConsideration? _defaultNavPath;
+
+    private NavigationPath3DConsideration? StandingNavPath => _navPathConsideration ?? _defaultNavPath;
+
     /// <summary>
     /// A temporary override for the nav path consideration, set by BT actions that need
     /// custom path-following behavior (different weight, modifiers, or scoring algorithm).
-    /// When non-null, this takes precedence over <see cref="_navPathConsideration"/>.
+    /// When non-null, this takes precedence over the slot and the default.
     /// </summary>
     private NavigationPath3DConsideration? _navPathOverride;
 
@@ -259,12 +262,11 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
         warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Extra Considerations", _extraConsiderations));
         warnings.AddRange(ConfigWarnings.AgentSlotWarnings("Extra Considerations", _extraConsiderations, this));
         if (MovementDirections == null || !MovementDirections.Directions.Any()) { warnings.Add("No movement directions are defined. The AI will not know how to score potential moves."); }
-        if (_navPathConsideration == null && GetParent()?.FindChild("AINavigator3D") != null)
-        {
-            warnings.Add("Parent has an AINavigator3D but no NavigationPath3DConsideration is set. Nav targets will be set but the agent will have no steering interest toward them.");
-        }
         return warnings.ToArray();
     }
+
+    private static bool HasNavigator(IBlackboard? bb)
+        => bb != null && bb.TryGet<AINavigator3D>(Implementation.AI.BB.BBDataSig.AINavComp, out var navigator) && navigator != null;
 
     /// <summary>
     ///     Initializes the steering processor. Must be called by the parent AIAgent.
@@ -306,11 +308,11 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
             _runtimes[consideration] = consideration.CreateRuntime(_bb);
         }
 
-        // Initialize the dedicated nav path consideration if configured.
-        if (_navPathConsideration != null)
+        _defaultNavPath = _navPathConsideration == null && HasNavigator(_bb) ? new NavigationPath3DConsideration() : null;
+        if (StandingNavPath is { } navPath)
         {
-            _navPathConsideration.Initialize(MovementDirections);
-            _runtimes[_navPathConsideration] = _navPathConsideration.CreateRuntime(_bb);
+            navPath.Initialize(MovementDirections);
+            _runtimes[navPath] = navPath.CreateRuntime(_bb);
         }
 
         RebuildActiveConsiderations();
@@ -403,8 +405,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     }
 
     /// <summary>
-    /// Clears any active nav path override, reverting to the processor's default
-    /// <see cref="_navPathConsideration"/>.
+    /// Clears any active nav path override, reverting to the processor's own term.
     /// </summary>
     public void ClearNavPathOverride()
     {
@@ -417,7 +418,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     internal void AddAuthoredConsiderationForTest(BaseAIConsideration3D consideration) => _considerations.Add(consideration);
     internal IReadOnlyList<BaseAIConsideration3D> AuthoredConsiderationsForTest => _considerations;
     internal void SetNavPathConsideration(NavigationPath3DConsideration? consideration) => _navPathConsideration = consideration;
-    internal NavigationPath3DConsideration? GetActiveNavPathConsideration() => _navPathOverride ?? _navPathConsideration;
+    internal NavigationPath3DConsideration? GetActiveNavPathConsideration() => _navPathOverride ?? StandingNavPath;
     internal void SetSynthesisStrategy(SteeringSynthesisStrategy3D? strategy) => _synthesisStrategy = strategy;
     internal SteeringSynthesisStrategy3D GetActiveSynthesisStrategyForTest() => _synthesisSlot.Value ?? _synthesisStrategy ?? GetOrCreateDefaultStrategy();
     internal int GetCommittedBinForTest() => _synthesisState.CommittedBin;
@@ -468,7 +469,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
         // --- 2b. Evaluate the dedicated nav path consideration ---
         // Evaluated in both Full and NavigationOnly modes — nav path always active.
-        var activeNavPath = _navPathOverride ?? _navPathConsideration;
+        var activeNavPath = _navPathOverride ?? StandingNavPath;
         if (activeNavPath != null)
         {
             _recorder?.CaptureBefore(_map);
