@@ -34,7 +34,7 @@ public enum TargetResponseMode
 /// lives in <see cref="TargetResponseScoring3D"/>, so goals score through the same owners.
 /// </summary>
 [GlobalClass, Tool]
-public partial class DynamicTargetConsideration3D : BaseAIConsideration3D
+public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IAgentConfigurationWarnings
 {
     #region Exports
 
@@ -96,6 +96,9 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D
 
     private static readonly Func<TargetMember, Vector3, float, Vector3> AvoidResponse =
         (_, toTarget, _) => -toTarget.Normalized();
+
+    public string[] GetAgentAdvice(Node agent)
+        => Target == null ? ConfigWarnings.PrimaryTargetPublisher(agent) : Array.Empty<string>();
 
     #region Effective Parameter Accessors
 

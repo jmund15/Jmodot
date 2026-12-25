@@ -1,6 +1,9 @@
 namespace Jmodot.Implementation.Audio;
 
+using System.Linq;
 using Godot;
+using Jmodot.Core.Shared;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Whether an animation's sound plays once (<see cref="OneShot"/>) or re-issues at
@@ -22,7 +25,7 @@ public enum PlayMode
 /// Unknown animations are silently ignored (documented design rule).
 /// </summary>
 [GlobalClass, Tool]
-public partial class EntitySoundEntry : Resource
+public partial class EntitySoundEntry : Resource, IResourceConfigurationWarnings, IAgentConfigurationWarnings
 {
     /// <summary>Animation name matched against the orchestrator's AnimStarted events.</summary>
     [Export] public StringName Animation { get; set; }
@@ -35,4 +38,29 @@ public partial class EntitySoundEntry : Resource
 
     /// <summary>Seconds between Cadence re-issues. Only read in Cadence mode.</summary>
     [Export] public float CadenceInterval { get; set; } = 0.5f;
+
+    public string[] GetResourceConfigurationWarnings()
+        => HasNoName
+            ? new[] { "Animation is empty, so this entry never plays." }
+            : System.Array.Empty<string>();
+
+    /// <summary>
+    /// Faults the name when <paramref name="agent"/>'s entity has clips and none is called <see cref="Animation"/>,
+    /// with or without a direction ending.
+    /// </summary>
+    public string[] GetAgentWarnings(Node agent)
+    {
+        if (HasNoName) { return System.Array.Empty<string>(); }
+        var clips = ConfigWarnings.EntityOf(agent).GetChildrenOfType<AnimationPlayer>()
+            .SelectMany(player => player.GetAnimationList())
+            .ToArray();
+        string name = Animation;
+        if (clips.Length == 0 || clips.Any(clip => clip == name || clip.StartsWith(name + "_", System.StringComparison.Ordinal)))
+        {
+            return System.Array.Empty<string>();
+        }
+        return new[] { $"Animation '{name}' is not a clip on any AnimationPlayer here, so this sound never plays." };
+    }
+
+    private bool HasNoName => Animation == null || Animation.IsEmpty;
 }

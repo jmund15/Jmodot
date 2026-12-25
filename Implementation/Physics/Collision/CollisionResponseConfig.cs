@@ -19,6 +19,8 @@ public partial class CollisionResponseConfig : Resource
 {
     [ExportGroup("Collision Responses")]
     [Export] public GCol.Array<CategoryResponseMapping> CategoryResponses { get; set; } = new();
+
+    /// <summary>What happens on a contact no mapping covers. Empty means the object is destroyed.</summary>
     [Export] public BaseCollisionResponse? DefaultResponse { get; set; }
 
     [ExportGroup("Normal Fallback")]
@@ -26,10 +28,15 @@ public partial class CollisionResponseConfig : Resource
     [Export] public Category? GroundCategory { get; set; }
     [Export] public Category? WallCategory { get; set; }
 
+    /// <summary>How a Bounce response moves the object.</summary>
     [ExportGroup("Physics Strategies")]
-    [Export] public CollisionPhysicsStrategy? BounceStrategy { get; set; }
-    [Export] public CollisionPhysicsStrategy? PierceStrategy { get; set; }
-    [Export] public CollisionPhysicsStrategy? SlideStrategy { get; set; }
+    [Export] public ImpactCollisionStrategy? BounceStrategy { get; set; }
+
+    /// <summary>How a Pierce response moves the object.</summary>
+    [Export] public PiercePhysicsStrategy? PierceStrategy { get; set; }
+
+    /// <summary>How a Slide response moves the object.</summary>
+    [Export] public SlidePhysicsStrategy? SlideStrategy { get; set; }
 
     [ExportGroup("Post-Bounce Modifiers")]
     [Export] public Attr? GravityScaleAttribute { get; set; }

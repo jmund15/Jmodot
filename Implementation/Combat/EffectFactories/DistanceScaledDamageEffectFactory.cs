@@ -18,7 +18,11 @@ using GCol = Godot.Collections;
 public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
 {
     [Export, RequiredExport] private BaseFloatValueDefinition _damageDefinition = null!;
-    [Export, RequiredExport] private BaseFloatValueDefinition _knockbackDefinition = null!;
+
+    /// <summary>
+    /// Knockback force, which impact speed then multiplies. Empty means the hit does not push.
+    /// </summary>
+    [Export] private BaseFloatValueDefinition? _knockbackDefinition;
 
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
 
@@ -63,7 +67,7 @@ public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
         this.ValidateRequiredExports();
 
         float baseDamage = _damageDefinition.ResolveFloatValue(stats);
-        float baseKnockback = _knockbackDefinition.ResolveFloatValue(stats);
+        float baseKnockback = _knockbackDefinition?.ResolveFloatValue(stats) ?? 0f;
 
         // Resolve crit attributes: per-factory override wins, else the project-wide CombatFactoryDefaults
         // seam, else crit disabled. Both null = no crit (graceful).

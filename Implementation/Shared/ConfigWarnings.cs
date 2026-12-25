@@ -1,5 +1,8 @@
 namespace Jmodot.Implementation.Shared;
 
+using System.Collections.Generic;
+using System.Linq;
+using Core.AI.Perception;
 using Core.AI.BB;
 using Core.Shared;
 using GodotExceptions;
@@ -26,7 +29,7 @@ public static class ConfigWarnings
     /// </summary>
     public static string[] SetupFaults(Node node, System.Type scriptType)
     {
-        var walk = new SetupFaultWalk(node);
+        var walk = new SetupFaultWalk(node, withAdvice: true);
         walk.VisitNode(node, scriptType);
         return walk.Faults;
     }
@@ -37,7 +40,7 @@ public static class ConfigWarnings
     /// </summary>
     public static string[] SetupFaults(Resource resource)
     {
-        var walk = new SetupFaultWalk(agent: null);
+        var walk = new SetupFaultWalk(agent: null, withAdvice: true);
         walk.VisitResource(resource, string.Empty);
         return walk.Faults;
     }
@@ -59,13 +62,29 @@ public static class ConfigWarnings
     /// <remarks>
     /// The entity initializer resolves components through a full descendant walk from the entity
     /// root, so a bare <c>GetParent()</c> check false-warns on any component nested a level
-    /// deeper than the root. This climbs ancestors — scanning each one's descendants — and stops
-    /// at the first ancestor owning a blackboard child, which is the entity root the initializer
-    /// runs over.
+    /// deeper than the root. This climbs from <paramref name="self"/>, scanning each node's descendants, and
+    /// stops at the first one owning a blackboard child, which is the entity root the initializer runs over.
+    /// So <paramref name="self"/> may be that root or any node under it.
     /// </remarks>
     public static string? RequireEntitySibling<T>(Node self, string warning) where T : Node
     {
         return TryFindEntitySibling<T>(self, out _) ? null : warning;
+    }
+
+    /// <summary>
+    /// The warning for a goal, check or attack that reads the main target while nothing on the entity of
+    /// <paramref name="self"/> publishes one. Empty when an <see cref="IPrimaryTargetPublisher"/> is there.
+    /// A Resource gives it as <see cref="IAgentConfigurationWarnings.GetAgentAdvice"/>, because the reader runs
+    /// and finds no target, and a host may write the memory by other means.
+    /// </summary>
+    public static string[] PrimaryTargetPublisher(Node self)
+    {
+        if (EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
+        {
+            return System.Array.Empty<string>();
+        }
+
+        return new[] { "Reads the main target, but nothing on this entity publishes one. Add a target tracker." };
     }
 
     /// <summary>
@@ -77,22 +96,37 @@ public static class ConfigWarnings
     /// </summary>
     public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : Node
     {
-        for (var ancestor = self.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
+        foreach (var scope in EntityScopes(self))
         {
-            if (ancestor.TryGetFirstChildOfType<T>(out found, includeSubChildren: true))
-            {
-                return true;
-            }
-
-            if (ancestor.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false))
-            {
-                break;
-            }
+            if (scope.TryGetFirstChildOfType<T>(out found, includeSubChildren: true)) { return true; }
         }
 
         found = null;
         return false;
     }
+
+    /// <summary>
+    /// The root of the entity <paramref name="self"/> belongs to: the nearest node, itself included, that owns
+    /// a blackboard. Without one it is the root of the scene <paramref name="self"/> was authored in.
+    /// </summary>
+    public static Node EntityOf(Node self)
+    {
+        var top = EntityScopes(self).Last();
+        return OwnsABlackboard(top) ? top : self.Owner ?? self;
+    }
+
+    /// <summary><paramref name="self"/> and its ancestors, up to and including the root of its entity.</summary>
+    private static IEnumerable<Node> EntityScopes(Node self)
+    {
+        for (var scope = self; scope != null; scope = scope.GetParent())
+        {
+            yield return scope;
+            if (OwnsABlackboard(scope)) { yield break; }
+        }
+    }
+
+    private static bool OwnsABlackboard(Node node)
+        => node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>
     /// Throws the first fault <see cref="SetupFaults(Resource)"/> finds in an optional slot, so the throw and
@@ -117,7 +151,7 @@ public static class ConfigWarnings
 
     private static void ThrowFirstFault(string slotLabel, Resource slot, Node? agent, Node host)
     {
-        var walk = new SetupFaultWalk(agent);
+        var walk = new SetupFaultWalk(agent, withAdvice: false);
         walk.VisitResource(slot, slotLabel);
         if (walk.Faults is { Length: > 0 } faults) { throw new NodeConfigurationException(faults[0], host); }
     }

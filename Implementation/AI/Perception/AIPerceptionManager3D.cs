@@ -27,6 +27,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// </summary>
     public (StringName Key, object Value)? Provision => (BB.BBDataSig.PerceptionComp, this);
 
+    private const string CleanupTimerName = "CleanupTimer";
+    private const double CleanupIntervalSeconds = 0.25;
+
     private readonly System.Collections.Generic.Dictionary<Category, HashSet<Perception3DInfo>> _memoryByCategory = new();
 
     private readonly System.Collections.Generic.Dictionary<Node3D, Perception3DInfo> _memoryByTarget = new();
@@ -40,7 +43,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
 
     /// <summary>
-    ///     Decay applied to an exit percept when the target's own categories resolve none.
+    ///     How a memory fades when neither the seen thing nor the sensor names a decay.
     ///     Leave unset for a default <see cref="LinearMemoryDecay"/>.
     /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
@@ -48,7 +51,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     private MemoryDecayStrategy? _builtInDecayStrategy;
 
     /// <summary>
-    ///     Decay applied to an exit percept when neither the target's identity nor its categories
+    ///     Decay applied when neither the target's identity or categories nor the sensor
     ///     resolve one. The built-in default is built once and shared: decay strategies are
     ///     immutable at runtime, and allocating a Resource per target-loss churns the native heap
     ///     for no benefit.
@@ -80,21 +83,16 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             }
         }
 
-        foreach (var child in GetChildren())
-        {
-            if (child is Timer timer)
-            {
-                var capturedTimer = timer;
-                GameClock.AddPhysicsTimer(this, timer.Name, timer.OneShot);
-                timer.Timeout += () =>
-                {
-                    if (IsInstanceValid(capturedTimer))
-                    {
-                        this.OnCleanupTimerTimeout();
-                    }
-                };
-            }
-        }
+        this.StartCleanupTimer();
+    }
+
+    /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
+    private void StartCleanupTimer()
+    {
+        var timer = new Timer { Name = CleanupTimerName, WaitTime = CleanupIntervalSeconds, Autostart = true };
+        this.AddChild(timer);
+        GameClock.AddPhysicsTimer(this, CleanupTimerName, false);
+        timer.Timeout += this.OnCleanupTimerTimeout;
     }
 
     private void WatchForRemoval(IAISensor3D sensor, Node sensorNode)
@@ -192,6 +190,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         List<IAISensor3D>? deadKeys = null;
         bool sensing = false;
+        double lastReport = double.MinValue;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
@@ -199,7 +198,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
                 continue;
             }
-            sensing |= kvp.Value.SensingActive;
+            if (!kvp.Value.SensingActive) { continue; }
+            sensing = true;
+            lastReport = System.Math.Max(lastReport, kvp.Value.LastUpdateTime);
         }
 
         if (deadKeys != null)
@@ -230,7 +231,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             velocity: best.Velocity,
             identity: identity,
             confidence: fusedConfidence,
-            decayStrategy: best.DecayStrategy
+            decayStrategy: best.DecayStrategy,
+            // Fusing again is not a new sighting: a reader that asks how old the memory is means the last sensor report.
+            timestamp: lastReport
         );
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))
@@ -322,7 +325,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     }
 
     /// <summary>
-    ///     Connected to a Timer's timeout signal for periodic cleanup and re-fusion of decaying contributions.
+    ///     Runs on each tick of the cleanup timer: periodic cleanup and re-fusion of decaying contributions.
     ///     Re-fuses all targets with active sensor contributions to provide smooth confidence updates.
     ///     Prunes fully dead targets from memory.
     /// </summary>

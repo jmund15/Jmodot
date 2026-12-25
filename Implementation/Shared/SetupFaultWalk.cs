@@ -21,11 +21,17 @@ internal sealed class SetupFaultWalk
     private readonly record struct Child(object? Value, Type Declared, string Path);
 
     private readonly Node? _agent;
+    private readonly bool _withAdvice;
     private readonly HashSet<Resource> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _faults = new();
 
     /// <param name="agent">The node entity-dependent faults are checked against, or null to leave them out.</param>
-    internal SetupFaultWalk(Node? agent) => _agent = agent;
+    /// <param name="withAdvice">True for the Inspector. A check that throws leaves out what a run survives.</param>
+    internal SetupFaultWalk(Node? agent, bool withAdvice)
+    {
+        _agent = agent;
+        _withAdvice = withAdvice;
+    }
 
     internal string[] Faults => _faults.ToArray();
 
@@ -141,6 +147,7 @@ internal sealed class SetupFaultWalk
             if (_agent != null && resource is IAgentConfigurationWarnings dependent)
             {
                 _faults.AddRange(dependent.GetAgentWarnings(_agent).Select(fault => prefix + fault));
+                if (_withAdvice) { _faults.AddRange(dependent.GetAgentAdvice(_agent).Select(advice => prefix + advice)); }
             }
         }
         catch (Exception e)

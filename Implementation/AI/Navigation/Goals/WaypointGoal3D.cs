@@ -144,21 +144,12 @@ public partial class WaypointGoal3D : MovementGoal3D
         rt.PendingFirstTarget = false;
     }
 
-    public override string[] GetResourceConfigurationWarnings()
+    public override string[] GetAgentAdvice(Node agent)
     {
-        var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        if (!HasValidReachDistance)
-        {
-            warnings.Add($"Reach Distance ({ReachDistance}) must be a positive, finite number of metres.");
-        }
-        if (!HasValidPickRetryDelay)
-        {
-            warnings.Add($"Pick Retry Delay ({PickRetryDelay}) must be zero or a positive, finite number of seconds.");
-        }
-        if (!HasValidRepickInterval)
-        {
-            warnings.Add($"Repick Interval ({RepickInterval}) must be zero or a positive, finite number of seconds.");
-        }
+        var warnings = new List<string>(base.GetAgentAdvice(agent));
+        var missing = ConfigWarnings.RequireEntitySibling<AINavigator3D>(agent,
+            "Walking to waypoints needs an AINavigator3D on this entity. Without one the step picks no point.");
+        if (missing != null) { warnings.Add(missing); }
         return warnings.ToArray();
     }
 

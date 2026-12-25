@@ -14,6 +14,10 @@ using Strategies;
 [GlobalClass]
 public partial class Raycast3DArraySensor3D : Node3D, IAISensor3D
 {
+    /// <summary>
+    ///     How a memory of something this sensor saw fades. Empty uses the perception manager's default.
+    ///     A decay on the seen thing's own identity wins over both.
+    /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
     [Export(PropertyHint.Range, "0.05,1.0,0.01")] private float _pollingInterval = 0.1f;
 
@@ -50,8 +54,6 @@ public partial class Raycast3DArraySensor3D : Node3D, IAISensor3D
     private void ProcessRayStateChange(GodotObject? previousCollider, GodotObject? currentCollider,
         Vector3 hitPosition, float rayLength)
     {
-        if (_defaultDecayStrategy == null) { return; }
-
         // Same collider on consecutive polls — suppress redundant events
         if (previousCollider == currentCollider) { return; }
 
@@ -75,7 +77,7 @@ public partial class Raycast3DArraySensor3D : Node3D, IAISensor3D
 
         var identity = identifiable!.GetIdentity();
         if (_categoryFilter.Count > 0 && !MatchesCategoryFilter(identity)) { return; }
-        var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy!;
+        var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
         float distance = GlobalPosition.DistanceTo(hitPosition);
         float confidence = CalculateConfidence(distance, rayLength);
         var velocity = ExtractVelocity(body);
@@ -98,7 +100,7 @@ public partial class Raycast3DArraySensor3D : Node3D, IAISensor3D
 
         var identity = identifiable!.GetIdentity();
         if (_categoryFilter.Count > 0 && !MatchesCategoryFilter(identity)) { return; }
-        var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy!;
+        var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
 
         var percept = new Percept3D(
             target: body,

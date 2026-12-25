@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Physics.Collision;
 
 using Godot;
 using Jmodot.Core.Identification;
+using Jmodot.Core.Shared;
 using GCol = Godot.Collections;
 
 /// <summary>
@@ -11,7 +12,7 @@ using GCol = Godot.Collections;
 /// </summary>
 [Tool]
 [GlobalClass]
-public partial class CategoryResponseMapping : Resource
+public partial class CategoryResponseMapping : Resource, IResourceConfigurationWarnings
 {
     private GCol.Array<Category> _matchCategories = new();
     private BaseCollisionResponse? _response;
@@ -72,6 +73,11 @@ public partial class CategoryResponseMapping : Resource
             }
         };
     }
+
+    public string[] GetResourceConfigurationWarnings()
+        => _response == null
+            ? new[] { "Response is empty, so this mapping is skipped. Pick what happens on contact, or remove the mapping." }
+            : System.Array.Empty<string>();
 
     /// <summary>
     /// Checks if a collider's Identity matches any of this mapping's categories.

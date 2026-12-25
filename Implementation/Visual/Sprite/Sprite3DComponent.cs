@@ -26,8 +26,12 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
     [Export(PropertyHint.NodePathToEditedNode)]
     public AnimationPlayer TargetPlayer { get; set; }
 
+    /// <summary>The name ending for each sheet row. Empty means the sheet has one direction.</summary>
     [Export]
-    public AnimationDirectionSuffixes DirectionSuffixes { get; set; }
+    public AnimationDirectionSuffixes? DirectionSuffixes { get; set; }
+
+    private System.Collections.Generic.List<string> RowSuffixes
+        => DirectionSuffixes?.DirectionSuffixes ?? new() { "" };
 
     [Export] public Vector2I FrameSize { get; set; } = new(16, 16);
     private readonly Vector2I AllRange = new(-1, -1);
@@ -110,8 +114,8 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
         int suffixIndex = 0;
         for (int row = rowStart; row < rowEnd; row++)
         {
-            string directionName = DirectionSuffixes.DirectionSuffixes.Count > suffixIndex
-                ? DirectionSuffixes.DirectionSuffixes[suffixIndex]
+            string directionName = RowSuffixes.Count > suffixIndex
+                ? RowSuffixes[suffixIndex]
                 : $"dir{suffixIndex}";
 
             string finalAnimName = DirectionalClipResolver.BuildFinalName(
@@ -205,12 +209,6 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
             return false;
         }
 
-        if (DirectionSuffixes == null)
-        {
-            GD.PrintErr("[Sprite3DComponent] No Direction Template assigned.");
-            return false;
-        }
-
         if (FrameSize.X <= 0 || FrameSize.Y <= 0)
         {
             GD.PrintErr("[Sprite3DComponent] Invalid Frame Size.");
@@ -233,9 +231,9 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
             ? (RowsToUse.Y - Mathf.Max(0, RowsToUse.X) + 1)
             : rows;
 
-        if (effectiveRows != DirectionSuffixes.DirectionSuffixes.Count)
+        if (effectiveRows != RowSuffixes.Count)
         {
-            GD.PrintErr($"[Sprite3DComponent] Mismatch: {effectiveRows} rows to generate, but Template has {DirectionSuffixes.DirectionSuffixes.Count} directions defined.");
+            GD.PrintErr($"[Sprite3DComponent] Mismatch: {effectiveRows} rows to generate, but Direction Suffixes names {RowSuffixes.Count}.");
             return false;
         }
 

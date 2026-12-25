@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using Godot.Collections;
 using Implementation.AI.Perception.Strategies;
+using Jmodot.Core.Shared;
 
 /// <summary>
 ///     A data-driven Resource representing a high-level, abstract category or "tag".
@@ -19,8 +20,10 @@ using Implementation.AI.Perception.Strategies;
 ///     leaf nodes (e.g., "Burn") to descend from broader categories (e.g., "Fire" → "Elemental").
 /// </remarks>
 [GlobalClass, Tool]
-public partial class Category : Resource
+public partial class Category : Resource, IResourceConfigurationWarnings
 {
+    private const string UnnamedName = "Unnamed Category";
+
     /// <summary>
     ///     The user-friendly name of the category for debugging and editor purposes (e.g., "Enemy", "Item", "Consumable").
     ///     Also serves as the equality key — two Category instances with the same CategoryName are considered equal.
@@ -37,7 +40,7 @@ public partial class Category : Resource
         }
     }
 
-    private string _categoryName = "Unnamed Category";
+    private string _categoryName = UnnamedName;
     private static int _hierarchyVersion;
 
     /// <summary>
@@ -45,6 +48,11 @@ public partial class Category : Resource
     /// hierarchy walk can tell when to walk again. Editing a parent array in place does not raise it.
     /// </summary>
     public static int HierarchyVersion => Volatile.Read(ref _hierarchyVersion);
+
+    public virtual string[] GetResourceConfigurationWarnings()
+        => string.IsNullOrWhiteSpace(CategoryName) || CategoryName == UnnamedName
+            ? new[] { "Category Name is not set, so this matches every other unnamed tag. Give it its own name." }
+            : System.Array.Empty<string>();
 
     /// <summary>
     /// Value equality based on CategoryName. Required because Category is used as a Dictionary key

@@ -59,6 +59,11 @@ public partial class TrackedTarget3D : MovementTarget3D
         }
     }
 
+    public override string[] GetAgentAdvice(Node agent)
+        => Key == Jmodot.Implementation.AI.BB.BBDataSig.PrimaryTargetMemory
+            ? ConfigWarnings.PrimaryTargetPublisher(agent)
+            : Array.Empty<string>();
+
     public override string[] GetResourceConfigurationWarnings()
         => Key == null || Key.IsEmpty
             ? new[]

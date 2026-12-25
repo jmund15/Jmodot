@@ -107,16 +107,6 @@ public abstract partial class SteeredGoal3D : TargetedMovementGoal3D
     protected static Dictionary<Vector3, float> ZeroScores(DirectionSet3D directions)
         => Considerations.DirectionScoring.ZeroScores(directions);
 
-    public override string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        if (!HasValidWeight)
-        {
-            warnings.Add($"Weight must be a finite number from 0 to {MaxWeight} (it is {Weight}).");
-        }
-        return warnings.ToArray();
-    }
-
     #region Test Helpers
 #if TOOLS
     internal void SetWeightForTest(float weight) => Weight = weight;

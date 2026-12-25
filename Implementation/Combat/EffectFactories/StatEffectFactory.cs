@@ -11,11 +11,11 @@ using Shared;
 using GCol = Godot.Collections;
 
 [GlobalClass, Tool]
-public partial class StatEffectFactory : CombatEffectFactory
+public partial class StatEffectFactory : RevertibleEffectFactory
 {
     [Export, RequiredExport] public StatModifier Modification { get; set; } = null!;
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
-    public override ICombatEffect Create(IStatProvider? stats = null, EffectCreationSeed? seed = null)
+    public override IRevertibleCombatEffect CreateRevertible(IStatProvider? stats = null, EffectCreationSeed? seed = null)
     {
         this.ValidateRequiredExports();
         return new StatEffect(Modification.Attribute, Modification.Modifier, Tags, TargetVisualEffect);
