@@ -30,19 +30,26 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
         var controller = host.Controller;
 
         var normal = contact.Normal;
-        var incomingVelocity = controller.PreMoveVelocity;
+        var current = controller.PreMoveCurrent;
+        var own = controller.PreMoveVelocity - current;
+        var struck = CarryingCurrent.Strike(own, current, normal);
 
         var selfImpactable = ImpactPhysics.FindImpactable(host.GetUnderlyingNode());
         var targetImpactable = ImpactPhysics.FindImpactable(contact.Collider);
         bool targetIsElastic = targetImpactable is { ParticipatesInElasticCollisions: true }
             && selfImpactable is { ParticipatesInElasticCollisions: true };
 
+        // Read before the solve, which pushes the target.
+        var targetVelocity = targetIsElastic ? targetImpactable!.Velocity : Vector3.Zero;
+        var targetCarried = targetIsElastic ? targetImpactable!.CarriedVelocity : Vector3.Zero;
+        var targetMotion = targetVelocity + targetCarried;
+
         ImpactSolveResult result;
 
         if (targetIsElastic)
         {
             result = ImpactPhysics.ResolveEntityContact(host.GetUnderlyingNode(), contact.Collider,
-                incomingVelocity, normal);
+                struck, normal);
             if (!result.IsValid) { return PhysicsApplyResult.Skipped; }
         }
         else
@@ -51,7 +58,7 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
             float selfStability = selfImpactable?.Stability ?? 0f;
 
             result = ImpactPhysics.ResolveElasticCollision(
-                incomingVelocity, Vector3.Zero,
+                struck, Vector3.Zero,
                 selfStability, float.MaxValue,
                 normal, velocityRetention);
 
@@ -61,15 +68,22 @@ public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
             }
         }
 
-        // Apply reflected velocity to self
-        var finalVelocity = result.NewVelocityA;
+        // The contact answers the whole strike, and the body keeps the share its own speed earned. A body the current
+        // slams into a surface it is already leaving earned none, and keeps what it has built up. What carries the
+        // target off faster than the body's own current follows is speed the body never struck with.
+        float carriedOff = Mathf.Max(0f, targetCarried.Dot(-normal)) - Mathf.Max(0f, current.Dot(-normal));
+        float ownClosing = ImpactPhysics.ClosingSpeed(own, targetVelocity, normal) - Mathf.Max(0f, carriedOff);
+        if (ownClosing <= 0f) { return PhysicsApplyResult.Applied; }
+
+        float share = ownClosing / ImpactPhysics.ClosingSpeed(struck, targetMotion, normal);
+        var finalVelocity = own + ((result.NewVelocityA - struck) * share);
 
         if (BounceRandomness > 0)
         {
             finalVelocity = ApplyRandomnessCone(finalVelocity, normal, host.BounceRng);
         }
 
-        controller.SetVelocity(finalVelocity);
+        controller.SetVelocity(CarryingCurrent.Rebound(finalVelocity, current, normal));
         return PhysicsApplyResult.Applied;
     }
 

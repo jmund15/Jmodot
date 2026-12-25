@@ -15,7 +15,7 @@ public partial class SlidePhysicsStrategy : CollisionPhysicsStrategy
     {
         var controller = host.Controller;
 
-        var velocity = controller.PreMoveVelocity;
+        var velocity = controller.PreMoveVelocity - controller.PreMoveCurrent;
 
         // Keep horizontal, zero vertical, apply retention
         var slideVelocity = new Vector3(

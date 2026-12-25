@@ -35,6 +35,8 @@ public static class ImpactPhysics
     /// A walker retains its post-slide velocity; other callers may apply the returned source velocity.
     /// A walker without an authored capability uses its movement stability and the default restitution.
     /// Non-participating targets return before source or stat lookups.
+    /// The contact closes at the speed both bodies move with, a current that carries either one included, and the kick
+    /// lands on the target's own velocity.
     /// A caller cancels its <see cref="ContinuingContactTracker"/> entry for <see cref="ImpactSolveOutcome.Separating"/> and
     /// <see cref="ImpactSolveOutcome.Inactive"/>: that contact can still resolve later, while a lost claim was resolved by its peer.
     /// </summary>
@@ -52,14 +54,19 @@ public static class ImpactPhysics
         }
         float stability = self?.Stability ?? (stabilityAttribute != null && fallbackStats != null
             ? ClampStability(fallbackStats.GetStatValue<float>(stabilityAttribute, 0f)) : 0f);
-        var result = ResolveElasticCollision(incomingVelocity, other.Velocity,
+        var targetMotion = other.Velocity + other.CarriedVelocity;
+        var result = ResolveElasticCollision(incomingVelocity, targetMotion,
             stability, other.Stability, normal,
             CombineRestitution(self?.BounceRestitution ?? DefaultRestitution, other.BounceRestitution),
             ClampMass(self?.Mass ?? 1f), ClampMass(other.Mass));
-        if (!result.IsValid) { return result; }
+        if (!result.IsValid)
+        {
+            ImpactFrameTracker.ReleasePair(source.GetInstanceId(), target.GetInstanceId());
+            return result;
+        }
         result = result.WithNewVelocities(
             incomingVelocity + Lift(result.NewVelocityA - incomingVelocity, self?.LaunchLiftDegrees ?? 0f),
-            other.Velocity + Lift(result.NewVelocityB - other.Velocity, other.LaunchLiftDegrees));
+            other.Velocity + Lift(result.NewVelocityB - targetMotion, other.LaunchLiftDegrees));
         other.ApplyImpactVelocity(result.NewVelocityB, source);
         return result;
     }

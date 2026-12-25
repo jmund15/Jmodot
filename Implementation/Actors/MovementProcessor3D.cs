@@ -161,28 +161,30 @@ public class MovementProcessor3D : IMovementProcessor3D
         // --- 3. Apply External Forces (stored - will be affected by friction next frame) ---
         ApplyExternalForces(delta);
 
-        // --- 4. Get Velocity Offset (NOT stored - fresh each frame, friction-independent) ---
-        // Apply stability scaling BEFORE the collision-delta isolation logic below,
-        // so the already-scaled offset participates in both the Move() and the delta extraction.
-        var velocityOffset = ScaleByStability(_forceReceiver3D.GetTotalVelocityOffset(_owner));
-
-        // --- 5. Execute the Final Move with offset ---
-        // Store base velocity before adding offset, so we can isolate collision effects
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined);
-
-        // --- 6. Isolate collision delta and apply to base velocity only ---
-        // After MoveAndSlide, velocity may differ from combined due to collisions.
-        // We extract what collision changed and apply that to the base velocity,
-        // discarding the offset cleanly without corrupting post-collision velocity.
-        var postCollision = _controller.Velocity;
-        this.WarnOnLaunch(combined, postCollision);
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        // --- 4. Execute the Move, with the current carrying the body for this step only ---
+        var (handed, moved) = MoveUnderCurrent();
+        this.WarnOnLaunch(handed, moved);
     }
+
+    /// <summary>
+    /// Moves the body with the velocity offsets on top for this step only, so friction never touches them and none
+    /// of them stays in the body's own velocity. Returns the velocity the step was given and the one it left.
+    /// </summary>
+    private (Vector3 Handed, Vector3 Moved) MoveUnderCurrent()
+    {
+        var current = ScaleByStability(_forceReceiver3D.GetTotalVelocityOffset(_owner));
+        var handed = _controller.Velocity + current;
+        _controller.Move(current);
+        var moved = _controller.Velocity + current;
+        // On a current's first step the bodies that have yet to move do not show that it carries them too, so only the
+        // body's own speed strikes. A contact that leaves open is asked again on the next step.
+        bool begins = current != Vector3.Zero && !_wasCarried;
+        _wasCarried = current != Vector3.Zero;
+        this.ResolveSlideImpacts(begins ? handed - current : handed);
+        return (handed, moved);
+    }
+
+    private bool _wasCarried;
 
     private void ResolveSlideImpacts(Vector3 moveVelocity)
     {
@@ -249,21 +251,8 @@ public class MovementProcessor3D : IMovementProcessor3D
         // 2. Apply external forces
         this.ApplyExternalForces(delta);
 
-        // 3. Get velocity offset (friction-independent)
-        // Apply stability scaling BEFORE collision-delta isolation (see ProcessMovement for rationale).
-        var velocityOffset = ScaleByStability(_forceReceiver3D.GetTotalVelocityOffset(_owner));
-
-        // 4. Execute the move with offset, isolating collision effects
-        var baseVelocity = _controller.Velocity;
-        var combined = baseVelocity + velocityOffset;
-        _controller.SetVelocity(combined);
-        _controller.Move();
-        this.ResolveSlideImpacts(combined);
-
-        // 5. Apply collision delta to base velocity only
-        var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        // 3. Execute the move, with the current carrying the body for this step only
+        MoveUnderCurrent();
     }
 
     /// <summary>
