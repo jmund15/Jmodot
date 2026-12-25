@@ -259,7 +259,7 @@ public partial class EngageCycle : CompositeTask
 
     /// <summary>
     /// The number mismatches between slots that make the cycle's authored story impossible, each
-    /// naming both slots. Reads the authored checks, not the runtime clones, and compares only
+    /// naming both slots. Compares only
     /// member bands; a slot holding something other than a MoveAction is skipped.
     /// </summary>
     private IEnumerable<string> CrossSlotWarnings()
