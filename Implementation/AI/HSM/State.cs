@@ -478,6 +478,10 @@ public partial class State : Node, IState
 
     /// <summary>Forgets every move, so only the test moves this state on. Call it after Init.</summary>
     internal void _TestClearMoves() => _moves.Clear();
+
+    /// <summary>Test seam: of this state's own transitions, keeps only those to <paramref name="target"/>. Entry rules stay.</summary>
+    internal void _TestKeepOnlyTransitionsTo(State target)
+        => _moves.RemoveAll(move => move.Rule is StateTransition && move.Target != target);
     internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
 #endif
     #endregion
