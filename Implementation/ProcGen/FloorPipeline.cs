@@ -40,7 +40,7 @@ public static class FloorPipeline
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
-        ThrowOnSetupFaults(config);
+        ThrowOnSetupFaults(config, Array.Empty<string>());
 
         GraphGenerationResult result = default;
         for (int attempt = 0; attempt < maxAttempts && !result.Succeeded; attempt++)
@@ -51,6 +51,11 @@ public static class FloorPipeline
         return result;
     }
 
+    /// <summary>
+    ///     A floor laid on the grid: every room and door needs a size. A config with a setup fault throws
+    ///     <see cref="ResourceConfigurationException" /> with all of them; a result that did not succeed carries the last
+    ///     attempt's violations.
+    /// </summary>
     public static FloorGenerationResult Generate(
         ISkeletonConfig config,
         GeometryEnvelope envelope,
@@ -72,7 +77,7 @@ public static class FloorPipeline
 
         envelope.Validate();
 
-        ThrowOnSetupFaults(config);
+        ThrowOnSetupFaults(config, FloorSetup.SizeFaultsOf(config));
 
         embedder ??= new GridFloorEmbedder();
 
@@ -134,9 +139,9 @@ public static class FloorPipeline
     }
 
     // Checked once per call: every attempt would fail the same way on a config that cannot make a floor.
-    private static void ThrowOnSetupFaults(ISkeletonConfig config)
+    private static void ThrowOnSetupFaults(ISkeletonConfig config, IEnumerable<string> ofTheEntry)
     {
-        IReadOnlyList<string> faults = FloorSetup.FaultsOf(config);
+        List<string> faults = FloorSetup.FaultsOf(config).Concat(ofTheEntry).ToList();
         if (faults.Count > 0)
         {
             throw new ResourceConfigurationException(

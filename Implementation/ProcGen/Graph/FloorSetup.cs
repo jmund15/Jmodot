@@ -74,6 +74,23 @@ public static class FloorSetup
         return faults;
     }
 
+    // What only a floor laid on the grid needs: a size on every room and door.
+    internal static IEnumerable<string> SizeFaultsOf(ISkeletonConfig config)
+    {
+        foreach (INodeTemplate room in config.PlaceableRooms())
+        {
+            if (room is not ISpatialNodeTemplate)
+            {
+                yield return $"Room '{room.TemplateId}' has no size, so it cannot be placed on the grid.";
+            }
+
+            foreach (IGraphPort door in room.Ports.Where(door => door is not ISpatialPort))
+            {
+                yield return $"Room '{room.TemplateId}': door '{door.Name}' has no size, so it cannot be placed on the grid.";
+            }
+        }
+    }
+
     /// <summary>The faults of one room and its doors.</summary>
     public static IReadOnlyList<string> FaultsOf(INodeTemplate room)
     {
