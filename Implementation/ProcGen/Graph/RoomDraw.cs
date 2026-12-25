@@ -44,6 +44,10 @@ internal sealed class RoomDraw
     // In id order, so the order an author lists the pool in changes no floor.
     private IReadOnlyList<INodeTemplate>? _pool;
 
+    // Read once, as the pool is: a config may build each list afresh on every read.
+    private IReadOnlyList<SlotConstraint>? _globalConstraints;
+    private IReadOnlyList<SlotWeight>? _globalWeights;
+
     internal RoomDraw(ISkeletonConfig config, PartialGraph graph, FloorDice dice)
     {
         this._config = config;
@@ -53,6 +57,10 @@ internal sealed class RoomDraw
 
     private IReadOnlyList<INodeTemplate> Pool
         => this._pool ??= this._config.TemplatePool.OrderBy(room => room.TemplateId.ToString(), StringComparer.Ordinal).ToList();
+
+    private IReadOnlyList<SlotConstraint> GlobalConstraints => this._globalConstraints ??= this._config.GlobalConstraints;
+
+    private IReadOnlyList<SlotWeight> GlobalWeights => this._globalWeights ??= this._config.GlobalWeights;
 
     /// <summary>
     ///     The number the next room's id and seed take. A caller that rolls rooms back sets it back too, so ids stay
@@ -244,7 +252,7 @@ internal sealed class RoomDraw
 
     private bool PassesConstraints(in Placement placement, IReadOnlyList<SlotConstraint> constraints)
     {
-        foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
+        foreach (SlotConstraint c in this.GlobalConstraints.Concat(constraints))
         {
             if (c.RequiresMetrics && !this._graph.TryGetMetrics(out _))
             {
@@ -279,7 +287,7 @@ internal sealed class RoomDraw
     private long PlacementWeightProduct(in Placement placement, IReadOnlyList<SlotWeight> weights)
     {
         long product = 1;
-        foreach (SlotWeight w in this._config.GlobalWeights.Concat(weights))
+        foreach (SlotWeight w in this.GlobalWeights.Concat(weights))
         {
             if (w.RequiresMetrics && !this._graph.TryGetMetrics(out _))
             {
