@@ -513,6 +513,11 @@ public partial class State : Node, IState
             warnings.Add("Entry Rules are never asked here: this state has no CompoundState parent, so there is no sibling to take over from.");
         }
 
+        if (!StateMoves.CanBeEntered(this))
+        {
+            warnings.Add("Nothing leads to this state, so it never runs. Give it an Entry Rule, or point another state's transition at it.");
+        }
+
         for (int i = 0; i < Transitions.Count; i++)
         {
             var transition = Transitions[i];
