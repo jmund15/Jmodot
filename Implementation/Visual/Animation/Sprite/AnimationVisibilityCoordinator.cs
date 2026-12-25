@@ -13,9 +13,9 @@ using Core.Visual.Effects;
 [GlobalClass]
 public partial class AnimationVisibilityCoordinator : Node
 {
-    private NodePath _targetAnimatorPath;
+    private NodePath? _targetAnimatorPath;
     /// <summary>The animator whose current clip decides which nodes are shown.</summary>
-    [Export] public NodePath TargetAnimatorPath
+    [Export] public NodePath? TargetAnimatorPath
     {
         get => _targetAnimatorPath;
         set { _targetAnimatorPath = value; UpdateConfigurationWarnings(); }
@@ -296,7 +296,7 @@ public partial class AnimationVisibilityCoordinator : Node
 
     private void SetupAnimatorConnection()
     {
-        var target = GetNodeOrNull(TargetAnimatorPath);
+        var target = TargetAnimatorPath is { } path ? GetNodeOrNull(path) : null;
         if (target is IAnimComponent animComp)
         {
             _targetAnimComponent = animComp;

@@ -159,7 +159,8 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 		// Signal payload reports velocity-magnitude (m/s) for unit-consistency with the CharacterBody regime.
 		var resultingVelocityDelta = resolved.Impulse.Length() / Mathf.Max(_rigidBody.Mass, 0.001f);
 		KnockbackPolicy.LogApplied(_combatLog, entity, source, resolved.AppliedDirection, resultingVelocityDelta, sustained);
-		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, resultingVelocityDelta, source);
+		// A null object is a valid signal argument: the receiver's parameter is Node?.
+		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, resultingVelocityDelta, source!);
 
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={resultingVelocityDelta:F2}");
 	}

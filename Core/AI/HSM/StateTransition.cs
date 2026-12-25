@@ -12,7 +12,7 @@ public partial class StateTransition : MoveRule
 {
     /// <summary>The state to go to, as a path from the state that holds this transition.</summary>
     [Export(PropertyHint.NodePathValidTypes, "State")]
-    public NodePath TargetStatePath { get; private set; }
+    public NodePath? TargetStatePath { get; private set; }
 
     /// <summary>Hand the move up when the target is not a sibling, so a compound further out can make it.</summary>
     [Export] public bool CanPropagateUp { get; private set; } = false;

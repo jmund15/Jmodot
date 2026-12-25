@@ -83,7 +83,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
 
     #region Public State
     public bool IsActive { get; private set; }
-    public IAttackPayload CurrentPayload { get; private set; }
+    public IAttackPayload? CurrentPayload { get; private set; }
 
     /// <summary>
     /// Optional pre-hit hook that filters/modifies the payload before ProcessHit.

@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.AI.BehaviorTree;
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Core.AI;
 using Tasks;
@@ -196,6 +197,7 @@ public partial class DebugBTComponent : DebugAIPanel
     /// Lazily creates the Tree UI if it hasn't been initialized yet.
     /// Handles the case where _Ready() hasn't fired (e.g., node not in scene tree).
     /// </summary>
+    [MemberNotNull(nameof(_treeUI))]
     private void EnsureTreeUI()
     {
         if (_treeUI != null) { return; }

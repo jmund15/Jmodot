@@ -18,7 +18,10 @@ public class Perception3DInfo
 
     public Perception3DInfo(Percept3D initialPercept3D)
     {
-        this.Target = initialPercept3D.Target;
+        // The managers drop a percept without a target before they make a memory.
+        this.Target = initialPercept3D.Target!;
+        // Update returns early for an exit percept, and a memory always knows what it is of.
+        this.Identity = initialPercept3D.Identity;
         this.Update(initialPercept3D);
     }
 

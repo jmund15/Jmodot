@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.AI.Perception;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Core.AI;
 using Core.AI.BB;
@@ -466,7 +467,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     #region Public API for AI Brain & Other Systems
 
     /// <summary>Tries to retrieve the memory record for a specific target.</summary>
-    public bool TryGetMemoryOf(Node3D target, out Perception3DInfo info)
+    public bool TryGetMemoryOf(Node3D target, [NotNullWhen(true)] out Perception3DInfo? info)
     {
         return this._memoryByTarget.TryGetValue(target, out info) && info.IsActive;
     }
@@ -523,7 +524,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     {
         var memorySet = GetSensedByCategory(category);
 
-        Perception3DInfo bestMatch = null;
+        Perception3DInfo? bestMatch = null;
         var maxConfidence = -1.0f;
         var bestDistance = float.PositiveInfinity;
 

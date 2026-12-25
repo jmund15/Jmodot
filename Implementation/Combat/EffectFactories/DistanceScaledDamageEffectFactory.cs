@@ -32,13 +32,13 @@ public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
     /// If set, damage scales based on distance. Closer = more damage.
     /// </summary>
     [ExportGroup("Distance Falloff")]
-    [Export] public DistanceFalloffConfig DamageFalloff { get; set; }
+    [Export] public DistanceFalloffConfig? DamageFalloff { get; set; }
 
     /// <summary>
     /// If set, knockback scales based on distance. Closer = more knockback.
     /// May reuse the same config as <see cref="DamageFalloff"/> or use a different one.
     /// </summary>
-    [Export] public DistanceFalloffConfig KnockbackFalloff { get; set; }
+    [Export] public DistanceFalloffConfig? KnockbackFalloff { get; set; }
 
     /// <summary>
     /// Attribute for crit chance (0.0 - 1.0). If null, crit is disabled.

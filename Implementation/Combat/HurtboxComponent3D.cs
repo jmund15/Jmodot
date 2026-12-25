@@ -1,4 +1,5 @@
 using Godot;
+using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections.Generic;
 using Jmodot.Core.Combat;
@@ -50,7 +51,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
 
     #region State
     public bool IsActive { get; private set; }
-    private ICombatant _combatant;
+    private ICombatant? _combatant;
     #endregion
 
     #region IComponent Implementation
@@ -90,7 +91,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
 
     /// <summary>The combatant that hits on this hurtbox are forwarded to. Null before
     /// <see cref="Initialize"/>; check <see cref="CanReceiveHit"/> before acting on it.</summary>
-    public ICombatant Combatant => _combatant;
+    public ICombatant? Combatant => _combatant;
 
     /// <summary>
     /// Checks whether this hurtbox can currently accept a hit.
@@ -98,6 +99,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
     /// payload-interception path) can pre-validate before invoking expensive interceptor logic.
     /// </summary>
     /// <returns>True if the hurtbox is active, initialized, has a combatant, and is not invulnerable.</returns>
+    [MemberNotNullWhen(true, nameof(_combatant))]
     public bool CanReceiveHit()
     {
         if (!IsActive) { return false; }
@@ -217,7 +219,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         if (attackerIdentity == null) { return payload; }
 
         // Resolve defender Identity by walking up from the combatant's owner.
-        var defenderNode = _combatant.OwnerNode;
+        var defenderNode = _combatant!.OwnerNode; // ProcessHit, the one caller, passed CanReceiveHit.
         var defenderIdentity = ResolveIdentity(defenderNode);
         if (defenderIdentity == null) { return payload; }
 

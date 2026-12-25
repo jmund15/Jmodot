@@ -112,7 +112,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         }
 
         // Get agent root for collision shape discovery (optional)
-        bb.TryGet(BBDataSig.Agent, out Node agent);
+        bb.TryGet(BBDataSig.Agent, out Node? agent);
         if (agent != null)
         {
             _scalableShapes = DiscoverScalableShapesWithBaseScales(agent, ExcludedParents, ExcludedShapes);

@@ -45,14 +45,14 @@ public sealed class CollisionResponderCore : ICollisionResponder
 
     // Frame coalescing — prevents double-counting at corners (Bounce only)
     private ulong _lastBounceFrame = ulong.MaxValue;
-    internal ulong? _testFrameOverride;
+    internal ulong? _testFrameOverride = null; // Set by tests only.
 
     // Pierce debounce — prevents sustained contact from burning pierce counts
     public const double DEBOUNCE_TIME_SECONDS = 0.1;
     private readonly Dictionary<Node, double> _lastPierceHitTimes = new();
 
     // Stat provider override for testing (avoids concrete StatController dependency)
-    internal IStatProvider? _testStatProviderOverride;
+    internal IStatProvider? _testStatProviderOverride = null;
 
     // Layer-based exemption — colliders on these layers are ignored entirely
     private uint _exemptLayers;

@@ -14,7 +14,7 @@ public partial class DurationStatusRunner : StatusRunner, IDurationModifiable, I
     public ICombatEffect? OnStartEffect { get; set; }
     public ICombatEffect? OnEndEffect { get; set; }
 
-    private Timer _durationTimer;
+    private Timer _durationTimer = null!;
 
     public void Setup(float duration,
         ICombatEffect? startEffect, ICombatEffect? endEffect,

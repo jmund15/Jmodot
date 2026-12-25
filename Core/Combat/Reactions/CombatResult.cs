@@ -12,7 +12,7 @@ public abstract record CombatResult
 {
     public Node? Source { get; init; }
     public Node? Target { get; init; }
-    public IEnumerable<CombatTag> Tags { get; init; }
+    public IEnumerable<CombatTag> Tags { get; init; } = [];
 
     /// <summary>
     /// True when the hit behind this result was one contact of a held source
@@ -57,5 +57,5 @@ public record StatusExpiredResult : CombatResult
 // A generic result for things like "Knockback" or "Stun" that might just rely on Tags
 public record EffectResult : CombatResult
 {
-    public string EffectDescription { get; init; } // Debug/Log info
+    public string? EffectDescription { get; init; } // Debug/Log info
 }

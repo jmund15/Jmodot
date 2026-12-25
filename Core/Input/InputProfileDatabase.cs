@@ -63,7 +63,7 @@ public partial class InputProfileDatabase : Node, Core.Shared.ISceneSingleton<In
     /// </summary>
     /// <param name="deviceId">The device ID of the controller (e.g., 0, 1, 2).</param>
     /// <returns>The corresponding InputMappingProfile, or null if the ID is out of bounds.</returns>
-    public InputMappingProfile GetProfileForDevice(int deviceId)
+    public InputMappingProfile? GetProfileForDevice(int deviceId)
     {
         if (deviceId >= 0 && deviceId < _gamepadProfiles.Count)
         {

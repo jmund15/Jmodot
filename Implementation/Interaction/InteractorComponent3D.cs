@@ -163,17 +163,19 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
     public bool Initialize(IBlackboard bb)
     {
         _bb = bb;
-        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out _intentSource))
+        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out var intentSource) || intentSource == null)
         {
             JmoLogger.Error(this, "[Interaction] IntentSource missing from Blackboard — interaction dispatch is inert.");
             return false;
         }
-        if (!bb.TryGet<Node3D>(BBDataSig.Agent, out _agent))
+        if (!bb.TryGet<Node3D>(BBDataSig.Agent, out var agent) || agent == null)
         {
             JmoLogger.Error(this, "[Interaction] Agent missing from Blackboard — cannot resolve interactor.");
             return false;
         }
 
+        _intentSource = intentSource;
+        _agent = agent;
         IsInitialized = true;
         Initialized.Invoke();
         return true;

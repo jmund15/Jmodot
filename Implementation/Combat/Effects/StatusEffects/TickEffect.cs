@@ -87,7 +87,7 @@ public class TickEffect : ISpreadAwareCombatEffect
         }
 
         // 2. Access Component
-        if (!target.Blackboard.TryGet(BBDataSig.StatusEffects, out StatusEffectComponent statusComp) || statusComp == null)
+        if (!target.Blackboard.TryGet(BBDataSig.StatusEffects, out StatusEffectComponent? statusComp) || statusComp == null)
         {
             JmoLogger.Warning(this, $"TickEffect.Apply: target '{target.GetUnderlyingNode()?.Name}' has no StatusEffectComponent on its Blackboard.");
             return null; // Target cannot accept status effects

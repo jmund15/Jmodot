@@ -237,11 +237,13 @@ public partial class HolderComponent3D : Node3D, IComponent, IHolder3D
     public bool Initialize(IBlackboard bb)
     {
         _bb = bb;
-        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out _intentSource))
+        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out var intentSource) || intentSource == null)
         {
             JmoLogger.Error(this, "[Interaction] IntentSource missing from Blackboard — holder release is inert.");
             return false;
         }
+
+        _intentSource = intentSource;
 
         // Optional: a holder whose entity has no stats is valid (null StatProvider). Do NOT
         // early-return false on absence — read the framework interface, never a PP-concrete type.

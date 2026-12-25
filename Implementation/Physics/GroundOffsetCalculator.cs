@@ -52,7 +52,7 @@ public static class GroundOffsetCalculator
     /// </summary>
     public static float? FindFromFirstCollisionShape(CollisionObject3D body)
     {
-        if (!body.TryGetFirstChildOfType<CollisionShape3D>(out var shape, false) || shape.Shape == null)
+        if (!body.TryGetFirstChildOfType<CollisionShape3D>(out var shape, false) || shape?.Shape == null)
         {
             return null;
         }

@@ -191,7 +191,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
 
     public bool IsAnimationLooping(StringName animName)
     {
-        return SpriteFrames?.GetAnimationLoop(animName) ?? false;
+        return SpriteFrames != null && SpriteFrames.GetAnimationLoopMode(animName) != SpriteFrames.LoopMode.None;
     }
 
     // --- ISpriteComponent Implementation ---

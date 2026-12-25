@@ -250,7 +250,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         if (what == NotificationPredelete && _watchingRemoval && !_disposed) { ReleaseSubgraph(); }
     }
 
-    public void Subscribe(StringName key, Action<object> callback, ScopeWatchMode mode)
+    public void Subscribe(StringName key, Action<object?> callback, ScopeWatchMode mode)
     {
         if (!_keyStates.TryGetValue(key, out var state))
         {
@@ -260,7 +260,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         GetListForMode(state, mode).Add(callback);
     }
 
-    public void Unsubscribe(StringName key, Action<object> callback, ScopeWatchMode mode)
+    public void Unsubscribe(StringName key, Action<object?> callback, ScopeWatchMode mode)
     {
         if (!_keyStates.TryGetValue(key, out var state))
         {
@@ -273,7 +273,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         }
     }
 
-    private static List<Action<object>> GetListForMode(GraphKeyState state, ScopeWatchMode mode) => mode switch
+    private static List<Action<object?>> GetListForMode(GraphKeyState state, ScopeWatchMode mode) => mode switch
     {
         ScopeWatchMode.LocalOnly => state.LocalOnly,
         ScopeWatchMode.LocalOrAncestor => state.LocalOrAncestor,
@@ -281,7 +281,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown ScopeWatchMode."),
     };
 
-    private void OnLocalAnyKeyChanged(StringName key, object value)
+    private void OnLocalAnyKeyChanged(StringName key, object? value)
     {
         // Self: fire all three mode lists (local-set is the trigger for every mode).
         if (_keyStates.TryGetValue(key, out var selfState))
@@ -308,7 +308,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         FanDownLocalOrAncestor(this, key, value);
     }
 
-    private void FanDownLocalOrAncestor(BlackboardGraph node, StringName key, object value)
+    private void FanDownLocalOrAncestor(BlackboardGraph node, StringName key, object? value)
     {
         foreach (var child in node._children)
         {
@@ -320,7 +320,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         }
     }
 
-    private void FireSnapshot(List<Action<object>> callbacks, object value, StringName key, string label)
+    private void FireSnapshot(List<Action<object?>> callbacks, object? value, StringName key, string label)
     {
         if (callbacks.Count == 0)
         {
@@ -344,9 +344,9 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
 
     private sealed class GraphKeyState
     {
-        public readonly List<Action<object>> LocalOnly = new();
-        public readonly List<Action<object>> LocalOrAncestor = new();
-        public readonly List<Action<object>> LocalOrDescendant = new();
+        public readonly List<Action<object?>> LocalOnly = new();
+        public readonly List<Action<object?>> LocalOrAncestor = new();
+        public readonly List<Action<object?>> LocalOrDescendant = new();
         public bool IsEmpty => LocalOnly.Count == 0 && LocalOrAncestor.Count == 0 && LocalOrDescendant.Count == 0;
     }
 

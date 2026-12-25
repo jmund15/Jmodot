@@ -45,7 +45,7 @@ public partial class FixedDurationApproach3D : ApproachProfile3D
     {
         if (DurationDefinition == null) { this.ValidateRequiredExports(); }
 
-        return DurationDefinition.ResolveFloatValue(stats);
+        return DurationDefinition!.ResolveFloatValue(stats); // An unset one threw just above.
     }
 
     private float SampleProgress(float normalizedTime)

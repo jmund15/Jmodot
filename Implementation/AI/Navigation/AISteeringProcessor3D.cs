@@ -92,7 +92,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// Inspector-authored considerations (standing, then extra) concatenated with runtime-registered ones in
     /// insertion order. Order is deterministic for debug/eval; the channel sum is order-independent.
     /// </summary>
-    public IReadOnlyList<BaseAIConsideration3D> ActiveConsiderations { get; private set; }
+    public IReadOnlyList<BaseAIConsideration3D> ActiveConsiderations { get; private set; } = [];
 
     /// <summary>
     /// Runtime considerations registered dynamically by BT actions.
@@ -242,7 +242,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
     /// <summary>
     /// When true, emits a standing per-N-frame <c>[Steering]</c> attribution line via
-    /// <see cref="JmoLogger.Debug"/> (chosen/committed bins + top-3 bins with the dominant
+    /// <see cref="JmoLogger.Debug(object,string,Node?,string,int,string)"/> (chosen/committed bins + top-3 bins with the dominant
     /// contributor each). A permanent gate — NOT an ephemeral <c>[DIAG-*]</c> diagnostic.
     /// </summary>
     [ExportGroup("Debug")]

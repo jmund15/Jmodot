@@ -14,7 +14,6 @@ using Implementation.Health;
 using Implementation.Physics;
 using Implementation.Shared;
 using Implementation.Shared.GodotExceptions;
-using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Grows and drives the train of units trailing a head entity. It instances them from one authored
