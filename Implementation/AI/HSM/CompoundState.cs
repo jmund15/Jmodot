@@ -71,6 +71,8 @@ using Shared.GodotExceptions;
             }
         }
 
+        protected override bool OffersMovementOverride => false;
+
         protected override StateGuard InnerGuard => PrimarySubState is { IsActive: true } inner ? inner.GuardInForce : StateGuard.Open;
 
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();

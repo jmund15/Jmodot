@@ -9,8 +9,11 @@ using Core.AI.BehaviorTree;
 using Core.AI.HSM;
 using Core.Stats;
 
+using Core.Actors;
 using Core.Movement.Quirks;
+using Core.Movement.Strategies;
 using Movement.Quirks;
+using Movement.Strategies;
 using Stats;
 
 using GColl = Godot.Collections;
@@ -97,6 +100,28 @@ public partial class State : Node, IState
     /// </summary>
     [Export] protected StatContext? ActiveStatContext;
 
+    /// <summary>How the body moves while this state runs. Empty keeps the way it moves otherwise.</summary>
+    [ExportGroup("Movement Override")]
+    [Export] public BaseMovementStrategy3D? MovementStrategyOverride { get; private set; }
+
+    /// <summary>
+    /// Whether this state takes the movement processor's one strategy-override slot. A step below it that also takes
+    /// the slot is refused, which <see cref="MovementOverrideNesting"/> warns about.
+    /// </summary>
+    public bool ClaimsMovementOverride => OffersMovementOverride && MovementStrategyOverride != null;
+
+    /// <summary>
+    /// False on a state that moves the body in a way of its own, so the inspector hides
+    /// <see cref="MovementStrategyOverride"/>.
+    /// </summary>
+    protected virtual bool OffersMovementOverride => true;
+
+    /// <summary>
+    /// The strategy this state holds from enter to exit; null holds none. Asked once per entry, before
+    /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first.
+    /// </summary>
+    protected virtual BaseMovementStrategy3D? PickMovementStrategy() => MovementStrategyOverride;
+
     /// <summary>
     /// Movement quirks active over this state's subtree. Invalid entries appear as configuration
     /// warnings. Registration is refcounted, so shared quirks survive until every holder releases them.
@@ -133,6 +158,9 @@ public partial class State : Node, IState
 
     private MovementQuirkRegistration _quirkRegistration;
     private StatContextRegistration _statContextRegistration;
+    private IMovementProcessor3D? _claimedProcessor;
+    private StringName? _movementClaimKey;
+    private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
     public IBlackboard BB { get; protected set; }
     public Node Agent { get; protected set; }
@@ -163,6 +191,7 @@ public partial class State : Node, IState
 
         _statContextRegistration.Resolve(BB, ActiveStatContext);
         _quirkRegistration.Resolve(BB, MovementQuirks, this);
+        RequireProcessorForOverride();
 
         OnInit();
 
@@ -181,6 +210,7 @@ public partial class State : Node, IState
         _waitingFinish = null;
         _statContextRegistration.Apply();
         _quirkRegistration.Register();
+        ClaimMovement();
 
         _entering = true;
         try { OnEnter(); }
@@ -198,6 +228,7 @@ public partial class State : Node, IState
 
         _statContextRegistration.Remove();
         _quirkRegistration.Release();
+        ReleaseMovement();
 
         OnExit();
     }
@@ -274,6 +305,35 @@ public partial class State : Node, IState
     // {
     //     OnHandleInput(@event);
     // }
+
+    private void RequireProcessorForOverride()
+    {
+        if (!ClaimsMovementOverride || BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null) { return; }
+
+        throw new NodeConfigurationException(
+            $"'{Name}' sets a Movement Strategy Override, but this entity has no movement processor to hold it.", this);
+    }
+
+    private void ClaimMovement()
+    {
+        if (PickMovementStrategy() is not { } strategy) { return; }
+        if (!BB.TryGet(BBDataSig.MovementProcessor, out _claimedProcessor) || _claimedProcessor == null)
+        {
+            JmoLogger.Error(this, $"'{Name}' cannot change how the body moves: this entity has no movement processor.");
+            return;
+        }
+        _claimedProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)strategy);
+    }
+
+    // Released on the processor that was claimed, because the blackboard may name another by now, or a freed one.
+    private void ReleaseMovement()
+    {
+        if (_claimedProcessor != null && !(_claimedProcessor is GodotObject node && !GodotObject.IsInstanceValid(node)))
+        {
+            _claimedProcessor.ReleaseStrategyOverride(MovementClaimKey);
+        }
+        _claimedProcessor = null;
+    }
 
     /// <summary>
     /// Hook for custom initialization logic. Called by Init().
@@ -377,7 +437,12 @@ public partial class State : Node, IState
 
     public override void _ValidateProperty(GColl.Dictionary property)
     {
-        if (property["name"].AsStringName() == PropertyName.Takeovers)
+        var name = property["name"].AsStringName();
+        if (name == PropertyName.MovementStrategyOverride && !OffersMovementOverride)
+        {
+            property["usage"] = (long)PropertyUsageFlags.NoEditor;
+        }
+        if (name == PropertyName.Takeovers)
         {
             property["usage"] = (long)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly | PropertyUsageFlags.ScriptVariable);
         }
@@ -405,6 +470,7 @@ public partial class State : Node, IState
 
     /// <summary>Forgets every move, so only the test moves this state on. Call it after Init.</summary>
     internal void _TestClearMoves() => _moves.Clear();
+    internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
 #endif
     #endregion
 

@@ -7,10 +7,9 @@ using Implementation.AI.BB;
 using Implementation.Combat;
 using Implementation.Combat.Status;
 using Implementation.Visual.Effects;
-using Jmodot.Core.Actors;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
-using Jmodot.Core.Movement.Strategies;
+using Jmodot.Implementation.Movement.Strategies;
 using Jmodot.Core.Visual.Animation.Sprite;
 using Shared;
 using GColl = Godot.Collections;
@@ -88,18 +87,23 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     [Export] public SuppressionProfileSet? SharedDefaults { get; set; }
 
     private BehaviorAlterationProfile? _activeProfile;
-    private StringName? _movementClaimKey;
-    private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
-    private IMovementProcessor3D? _pushedProcessor;
     private VisualEffectController? _visualController;
     private bool _visualPlayed;
     private IAnimationOrchestrator? _animationOrchestrator;
     private bool _animationStarted;
 
+    /// <summary>The body moves as the active status's profile says.</summary>
+    protected override bool OffersMovementOverride => false;
+
+    protected override BaseMovementStrategy3D? PickMovementStrategy()
+    {
+        _activeProfile = ResolveActiveProfile();
+        return _activeProfile?.MovementStrategyOverride;
+    }
+
     protected override void OnEnter()
     {
         base.OnEnter();
-        _activeProfile = ResolveActiveProfile();
         if (_activeProfile == null) { return; }
 
         ApplyDefaults(_activeProfile);
@@ -195,19 +199,6 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     private void ApplyDefaults(BehaviorAlterationProfile profile)
     {
-        if (profile.MovementStrategyOverride != null)
-        {
-            if (BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null)
-            {
-                processor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)profile.MovementStrategyOverride);
-                _pushedProcessor = processor;
-            }
-            else
-            {
-                JmoLogger.Error(this, "BehaviorSuppressedState has MovementStrategyOverride but BB.MovementProcessor is not registered.");
-            }
-        }
-
         if (profile.PersistentVisualEffect != null)
         {
             _visualController = ResolveVisualController();
@@ -231,9 +222,6 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     private void RestoreDefaults(BehaviorAlterationProfile profile)
     {
-        _pushedProcessor?.ReleaseStrategyOverride(MovementClaimKey);
-        _pushedProcessor = null;
-
         if (_visualPlayed && profile.PersistentVisualEffect != null && _visualController != null
             && GodotObject.IsInstanceValid(_visualController))
         {

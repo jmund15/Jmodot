@@ -2,13 +2,9 @@ namespace Jmodot.Implementation.AI.HSM;
 
 using System.Collections.Generic;
 using System.Linq;
-using BB;
 using BehaviorTree;
-using Core.Actors;
 using Core.AI;
 using Core.AI.BB;
-using Jmodot.Core.Movement.Strategies;
-using Jmodot.Implementation.Movement.Strategies;
 using Shared;
 using Shared.GodotExceptions;
 
@@ -39,26 +35,7 @@ using Shared.GodotExceptions;
         /// </summary>
         [Export] protected bool LockUntilTreeComplete;
 
-        /// <summary>
-        /// Optional movement strategy applied while this BTState is active.
-        /// Claimed on the movement processor's strategy-override slot on enter and released on exit.
-        /// Resolves the processor from <c>BB[BBDataSig.MovementProcessor]</c> in OnInit (fail-fast on missing).
-        /// </summary>
-        [ExportGroup("Movement Override")]
-        [Export] protected BaseMovementStrategy3D? MovementStrategyOverride;
-
-        /// <summary>
-        /// True while this state claims the movement processor's single strategy-override slot.
-        /// Read by <see cref="Jmodot.Implementation.Movement.Strategies.MovementOverrideNesting"/> so a
-        /// descendant that also claims the slot can warn at authoring time instead of silently
-        /// having its claim rejected.
-        /// </summary>
-        public bool ClaimsMovementOverride => MovementStrategyOverride != null;
-
         private BehaviorTree _tree = null!; // Set in OnInit, exception thrown if missing
-        private IMovementProcessor3D? _movementProcessor;
-        private StringName? _movementClaimKey;
-        private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
         protected override void OnInit()
         {
@@ -70,25 +47,11 @@ using Shared.GodotExceptions;
             _tree = tree;
             _tree.Init(Agent, BB);
             _tree.TreeFinishedLoop += OnTreeFinishLoop;
-
-            if (MovementStrategyOverride != null)
-            {
-                if (!BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out _movementProcessor) || _movementProcessor == null)
-                {
-                    throw new NodeConfigurationException(
-                        $"BTState '{Name}' has MovementStrategyOverride but BB.MovementProcessor is not registered.", this);
-                }
-            }
         }
 
         protected override void OnEnter()
         {
             base.OnEnter();
-
-            if (MovementStrategyOverride != null && _movementProcessor != null)
-            {
-                _movementProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)MovementStrategyOverride);
-            }
 
             _tree.Enter();
         }
@@ -96,11 +59,6 @@ using Shared.GodotExceptions;
         protected override void OnExit()
         {
             base.OnExit();
-
-            if (MovementStrategyOverride != null && _movementProcessor != null)
-            {
-                _movementProcessor.ReleaseStrategyOverride(MovementClaimKey);
-            }
 
             _tree.Exit();
         }
@@ -176,7 +134,6 @@ using Shared.GodotExceptions;
 
         #region Test Helpers
 #if TOOLS
-        internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
         internal void SetLockUntilTreeComplete(bool value) => LockUntilTreeComplete = value;
 #endif
         #endregion
