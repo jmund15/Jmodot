@@ -265,6 +265,7 @@ public partial class DebugBTComponent : DebugAIPanel
         var callable = Callable.From((long newStatus) => OnTaskStatusChange(task, (TaskStatus)newStatus));
         _signalCallables[task] = callable;
         task.Connect(BehaviorTask.SignalName.TaskStatusChanged, callable);
+        if (task.Status == TaskStatus.Running) { OnTaskStatusChange(task, TaskStatus.Running); }
     }
 
     #endregion
