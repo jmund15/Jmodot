@@ -13,7 +13,8 @@ internal static class VelocityAnimSpeedMath
 
     /// <summary>
     /// Computes animation speed scale from current velocity.
-    /// Uses power curve: Pow(speed / baseline, sensitivity), with optional CurveShape override.
+    /// Uses power curve: Pow(speed / baseline, sensitivity), with optional CurveShape override. A
+    /// <paramref name="minScale"/> above <paramref name="maxScale"/> is read the other way round.
     /// </summary>
     public static float ComputeScale(
         float speed, float baseline, float sensitivity,
@@ -40,7 +41,7 @@ internal static class VelocityAnimSpeedMath
             rawScale = Mathf.Pow(speed / baseline, sensitivity);
         }
 
-        return Mathf.Clamp(rawScale, minScale, maxScale);
+        return Mathf.Clamp(rawScale, Mathf.Min(minScale, maxScale), Mathf.Max(minScale, maxScale));
     }
 
     /// <summary>

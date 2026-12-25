@@ -241,9 +241,19 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         }
     }
 
-    public string[] GetResourceConfigurationWarnings() => CountSetVelocities() == 3
-        ? new[] { "Min Scale Velocity is not read: Baseline Velocity and Max Scale Velocity set the curve on their own. Clear one of the three." }
-        : System.Array.Empty<string>();
+    public string[] GetResourceConfigurationWarnings()
+    {
+        var warnings = new System.Collections.Generic.List<string>();
+        if (CountSetVelocities() == 3)
+        {
+            warnings.Add("Min Scale Velocity is not read: Baseline Velocity and Max Scale Velocity set the curve on their own. Clear one of the three.");
+        }
+        if (MinSpeedScale > MaxSpeedScale)
+        {
+            warnings.Add($"Min Speed Scale ({MinSpeedScale}) is above Max Speed Scale ({MaxSpeedScale}). They are read the other way round until one is changed.");
+        }
+        return warnings.ToArray();
+    }
 
     private void OnEditorPropertyChanged()
     {
