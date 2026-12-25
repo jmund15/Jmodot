@@ -921,7 +921,9 @@ internal static class GraphGenerator
                     }
 
                     int dy = metrics.DistanceFromSource(y);
-                    if (IsAnchorPairEligible(dx, dy, minSep, maxSep) && HasCompatibleOpenPortPair(x, y)) // X ≺ Y, within [minSep, maxSep] separation
+                    if (IsAnchorPairEligible(dx, dy, minSep, maxSep) // X ≺ Y, within [minSep, maxSep] separation
+                        && this.GatesBefore(x) == this.GatesBefore(y)
+                        && HasCompatibleOpenPortPair(x, y))
                     {
                         pairs.Add((x, y));
                     }
@@ -948,6 +950,13 @@ internal static class GraphGenerator
             });
 
             return pairs;
+        }
+
+        // The gated spine edges between the Source and this spine room. A loop whose ends differ here walks around a gate.
+        private int GatesBefore(GraphNode spineRoom)
+        {
+            int index = this._spineNodes.IndexOf(spineRoom);
+            return this._pinsByIndex.Count(pin => pin.Key < index && pin.Value.GateExitEdge);
         }
 
         private bool HasCompatibleOpenPortPair(GraphNode x, GraphNode y)
