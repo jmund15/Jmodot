@@ -98,7 +98,9 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
             HideRoot = true,
             SelectMode = Tree.SelectModeEnum.Single,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(180, 0)
+            CustomMinimumSize = new Vector2(180, 0),
+            // A tree that cannot scroll sideways takes the width of its longest name.
+            ScrollHorizontalEnabled = false
         };
         tableArea.AddChild(_nameTree);
 
@@ -235,7 +237,6 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
         {
             _statTree.SetColumnTitle(c, axes[c].CategoryName);
             _statTree.SetColumnExpand(c, true);
-            _statTree.SetColumnClipContent(c, true);
         }
 
         var nameRoot = _nameTree.CreateItem();
@@ -244,6 +245,8 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
         for (int row = 0; row < axes.Count; row++)
         {
             var nameItem = _nameTree.CreateItem(nameRoot);
+            // A cell trims its text by default, and a column gives trimmed text no width.
+            nameItem.SetTextOverrunBehavior(0, TextServer.OverrunBehavior.NoTrimming);
             nameItem.SetText(0, axes[row].CategoryName);
             nameItem.SetTooltipText(0, axes[row].CategoryName);
             nameItem.SetMetadata(0, row);
@@ -256,6 +259,7 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
             for (int col = 0; col < _defenderCount; col++)
             {
                 var cell = _cells[row * _defenderCount + col];
+                statItem.SetTextOverrunBehavior(col, TextServer.OverrunBehavior.NoTrimming);
                 statItem.SetText(col, FormatCell(cell));
                 statItem.SetTooltipText(col, TooltipFor(cell));
                 statItem.SetCustomColor(col, ColorFor(cell));
