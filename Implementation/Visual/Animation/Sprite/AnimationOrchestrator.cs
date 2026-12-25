@@ -70,6 +70,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     private IAnimComponent _targetAnimator = null!;
     private float _requestedSpeed = 1f;
+    // Set while the standing clip is fitted to a time window; it wins over the requested speed.
+    private float? _fittedSpeed;
     private bool _frozen;
 
     /// <summary>
@@ -268,7 +270,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         => DirectionalResolutionApplied.Invoke(animator, resolvedName, request);
 
     private void OnTargetAnimStarted(StringName n) => AnimStarted.Invoke(n);
-    private void OnTargetAnimFinished(StringName n) => AnimFinished.Invoke(n);
+    private void OnTargetAnimFinished(StringName n)
+    {
+        // Before the listeners run, so a fit one of them starts is not ended here.
+        if (_fittedSpeed != null && GetBaseAnimName(n) == BaseAnimName) { EndFit(); }
+        AnimFinished.Invoke(n);
+    }
     private void OnTargetAnimStopped(StringName n) => AnimStopped.Invoke(n);
 
     /// <summary>
@@ -340,6 +347,26 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         UpdateAnim(baseName, AnimUpdateMode.Reset);
     }
 
+    /// <inheritdoc />
+    public void StartAnimOverDuration(StringName baseName, float seconds)
+    {
+        StartAnim(baseName);
+        if (!HasAnimationBase(baseName)) { return; }
+
+        var length = IsPlaying() ? GetCurrAnimationLength() : 0f;
+        var fits = float.IsFinite(seconds) && seconds > 0f && length > 0f;
+        _fittedSpeed = fits ? length / seconds : 1f;
+        ApplyEffectiveSpeed();
+    }
+
+    private void EndFit()
+    {
+        if (_fittedSpeed == null) { return; }
+
+        _fittedSpeed = null;
+        ApplyEffectiveSpeed();
+    }
+
     public void UpdateAnim(StringName baseName, AnimUpdateMode mode = AnimUpdateMode.MaintainTime)
     {
         // Recompose on a hard entry or a new stem; hold the standing variant through a
@@ -351,6 +378,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         BaseAnimName = baseName;
         if (stemChanged || mode == AnimUpdateMode.Reset)
         {
+            EndFit();
             _variedAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
             _requestedNameByVaried[_variedAnimName] = baseName;
         }
@@ -562,6 +590,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void StopAnim()
     {
         _stemAnimName = null;
+        EndFit();
         _targetAnimator.StopAnim();
     }
 
@@ -586,7 +615,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         _frozen = frozen;
         ApplyEffectiveSpeed();
     }
-    public float GetSpeedScale() => _requestedSpeed;
+    public float GetSpeedScale() => _fittedSpeed ?? _requestedSpeed;
     public void SetSpeedScale(float speedScale)
     {
         _requestedSpeed = speedScale;
@@ -595,7 +624,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void ApplyEffectiveSpeed()
     {
         if (_targetAnimator == null || !GodotObject.IsInstanceValid(_targetAnimator.GetUnderlyingNode())) { return; }
-        _targetAnimator.SetSpeedScale(_frozen ? 0f : _requestedSpeed);
+        _targetAnimator.SetSpeedScale(_frozen ? 0f : _fittedSpeed ?? _requestedSpeed);
     }
     public string[] GetAnimationList() => _targetAnimator?.GetAnimationList() ?? [];
 
