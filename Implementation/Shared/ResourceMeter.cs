@@ -3,13 +3,13 @@ namespace Jmodot.Implementation.Shared;
 using System;
 
 /// <summary>
-/// An amount that is spent and drained and does not come back by itself, such as mana or stamina. A cost is taken at
-/// once, or reserved first and then settled or refunded. A cost or a rate that is not above zero takes nothing.
+/// An amount that is spent and drained, such as mana or stamina. It comes back only through <see cref="Refill"/>. A
+/// cost is taken at once, or reserved first and then settled or refunded. A cost or a rate that is not above zero takes
+/// nothing.
 /// </summary>
 public sealed class ResourceMeter
 {
     private float _reserved;
-    private bool _toldEmpty;
 
     /// <summary>A meter that holds <paramref name="max"/> and begins with <paramref name="start"/>, kept inside it. A
     /// negative or non-finite amount reads as zero.</summary>
@@ -19,7 +19,8 @@ public sealed class ResourceMeter
         Current = start > 0f ? Math.Min(start, Max) : 0f;
     }
 
-    /// <summary>Raised once, the first time spending, settling or draining leaves nothing.</summary>
+    /// <summary>Raised each time spending, settling or draining takes the last of it. What is reserved still counts
+    /// until it is settled.</summary>
     public event Action Emptied = delegate { };
 
     /// <summary>The most the meter holds.</summary>
@@ -47,7 +48,7 @@ public sealed class ResourceMeter
         if (IsEmpty) { return false; }
 
         Current = Math.Max(0f, Current - cost);
-        TellIfEmpty();
+        TellIfRunOut();
         return true;
     }
 
@@ -74,8 +75,9 @@ public sealed class ResourceMeter
     {
         if (!HasReservation) { return; }
 
+        var taken = _reserved;
         ClearReservation();
-        TellIfEmpty();
+        if (taken > 0f) { TellIfRunOut(); }
     }
 
     /// <summary>Gives back what was reserved. Does nothing when nothing is.</summary>
@@ -87,6 +89,15 @@ public sealed class ResourceMeter
         ClearReservation();
     }
 
+    /// <summary>Adds <paramref name="amount"/>, up to <see cref="Max"/>, also while a cost is reserved. A negative or
+    /// non-finite amount adds nothing.</summary>
+    public void Refill(float amount)
+    {
+        if (!(amount > 0f) || !float.IsFinite(amount)) { return; }
+
+        Current = Math.Min(Max, Current + amount);
+    }
+
     /// <summary>Takes <paramref name="perSecond"/> for <paramref name="delta"/> seconds, unless a cost is reserved.</summary>
     public void Drain(float perSecond, float delta)
     {
@@ -94,7 +105,7 @@ public sealed class ResourceMeter
         if (!(perSecond > 0f) || !(delta > 0f) || !float.IsFinite(perSecond * delta)) { return; }
 
         Current = Math.Max(0f, Current - (perSecond * delta));
-        TellIfEmpty();
+        TellIfRunOut();
     }
 
     private void ClearReservation()
@@ -103,11 +114,9 @@ public sealed class ResourceMeter
         _reserved = 0f;
     }
 
-    private void TellIfEmpty()
+    // Called only after something was taken, so an empty meter is never told twice.
+    private void TellIfRunOut()
     {
-        if (!IsEmpty || _toldEmpty) { return; }
-
-        _toldEmpty = true;
-        Emptied();
+        if (IsEmpty && _reserved <= 0f) { Emptied(); }
     }
 }
