@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Core.AI.BB;
 using Core.Components;
+using Profiling;
 using Shared;
 
 /// <summary>
@@ -65,6 +66,8 @@ public static class EntityNodeComponentsInitializer
 
     public static List<IComponent> InitializeComponents(Node entity, IBlackboard bb)
     {
+        using var zone = JmoProfiler.Sample("ComponentStartup");
+
         var components = entity.GetChildrenOfInterface<IComponent>().ToList();
         List<IComponent> initializedComps = new();
         List<IComponent> failedComps = new();
