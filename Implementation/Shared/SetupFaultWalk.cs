@@ -80,7 +80,7 @@ internal sealed class SetupFaultWalk
 
             if (member.Required != null && IsUnassigned(value))
             {
-                var fault = $"{prefix}Required export '{label}' is unassigned.";
+                var fault = prefix + ConfigWarnings.EmptyRequired(member.Name);
                 _faults.Add(member.Required.Consequence == null ? fault : $"{fault} {member.Required.Consequence}");
                 continue;
             }
