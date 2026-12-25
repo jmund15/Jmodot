@@ -19,8 +19,8 @@ using Shared;
 public partial class AffinitySteeringModifier3D : SteeringConsiderationModifier3D
 {
     /// <summary>The personality trait read from the creature.</summary>
-    /// <summary>Multiplies the steering (up) by the trait's value (across, 0 to 1). 1 leaves it unchanged.</summary>
     [Export, RequiredExport] private Affinity _affinityToMeasure = null!;
+    /// <summary>Multiplies the steering (up) by the trait's value (across, 0 to 1). 1 leaves it unchanged.</summary>
     [Export, RequiredExport] private Curve _responseCurve = null!;
 
     public override void Modify(ref Dictionary<Vector3, float> scores, SteeringDecisionContext3D context, IBlackboard blackboard)

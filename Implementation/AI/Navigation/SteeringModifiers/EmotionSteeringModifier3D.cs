@@ -19,10 +19,10 @@ using Shared;
 public partial class EmotionSteeringModifier3D : SteeringConsiderationModifier3D
 {
     /// <summary>The emotion read from the creature.</summary>
+    [Export, RequiredExport] private EmotionType _emotionToMeasure = null!;
     /// <summary>
     /// Multiplies the steering (up) by how strongly the emotion is felt (across, 0 to 1). 1 leaves it unchanged.
     /// </summary>
-    [Export, RequiredExport] private EmotionType _emotionToMeasure = null!;
     [Export, RequiredExport] private Curve _responseCurve = null!;
 
     public override void Modify(ref Dictionary<Vector3, float> scores, SteeringDecisionContext3D context, IBlackboard blackboard)

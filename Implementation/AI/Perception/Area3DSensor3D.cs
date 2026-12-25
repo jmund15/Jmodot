@@ -43,6 +43,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
 
+    /// <summary>Sense only things of these kinds. Empty senses everything.</summary>
     [ExportGroup("Filtering")]
     [Export] private Godot.Collections.Array<Category> _categoryFilter = new();
 

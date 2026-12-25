@@ -34,6 +34,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
     [ExportGroup("Debugging")]
     [Export] private bool _enableDebugView = false;
 
+    /// <summary>The screen corner the debug panel opens in.</summary>
     [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopLeft;
 
     private const int MaxDeliveriesPerFrame = 8;

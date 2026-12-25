@@ -19,8 +19,8 @@ public partial class ParallelComposite : CompositeTask
     }
 
     /// <summary>Whether one child succeeding, or all of them, makes this step succeed.</summary>
-    /// <summary>Whether one child failing, or all of them, makes this step fail.</summary>
     [Export] public Policy SuccessPolicy { get; private set; } = Policy.RequireOne;
+    /// <summary>Whether one child failing, or all of them, makes this step fail.</summary>
     [Export] public Policy FailurePolicy { get; private set; } = Policy.RequireOne;
 
     /// <summary>

@@ -44,6 +44,7 @@ using Shared.GodotExceptions;
         /// </summary>
         [ExportGroup("Debugging")]
         [Export] private bool _enableDebugView = false;
+        /// <summary>The screen corner the debug panel opens in.</summary>
         [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopRight;
 
         public State PrimarySubState { get; protected set; }
