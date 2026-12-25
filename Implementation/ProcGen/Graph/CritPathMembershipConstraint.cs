@@ -25,7 +25,7 @@ public sealed partial class CritPathMembershipConstraint : SlotConstraint
 
     public override bool RequiresMetrics => true;
 
-    internal override bool IsAdmissible(in Placement p, PartialGraph g)
+    public override bool IsAdmissible(in Placement p, IGraphView g)
     {
         if (this.Side == CritPathSide.Unset)
         {
@@ -33,16 +33,16 @@ public sealed partial class CritPathMembershipConstraint : SlotConstraint
                 "CritPathMembershipConstraint.Side is Unset — choose OnCriticalPath or OffCriticalPath.", this);
         }
 
-        if (!g.TryGetMetrics(out var metrics))
+        if (p.Slot is not { } slot || !g.TryGetMetrics(out var metrics))
         {
             return true;
         }
 
-        bool onPath = AnchorOnCritPath(p.Slot.AnchorNode, g, metrics);
+        bool onPath = AnchorOnCritPath(slot.AnchorNode, g, metrics);
         return this.Side == CritPathSide.OnCriticalPath ? onPath : !onPath;
     }
 
-    private static bool AnchorOnCritPath(IGraphNode anchor, PartialGraph g, IGraphMetrics metrics)
+    private static bool AnchorOnCritPath(IGraphNode anchor, IGraphView g, IGraphMetrics metrics)
     {
         StringName id = anchor.Id;
 

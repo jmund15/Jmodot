@@ -276,7 +276,7 @@ internal static class GraphGenerator
         // Where the rooms sit: every part is laid as it is drawn, so only parts with a place stay.
         private readonly ILayoutSession _layout;
 
-        private readonly PartialGraph _g = new();
+        private readonly PartialGraph _g;
         private readonly List<Violation> _warnings = new();
         private readonly HashSet<string> _anchorReservedPorts = new();
 
@@ -307,6 +307,7 @@ internal static class GraphGenerator
             this._floorSeed = floorSeed;
             this._rngFactory = rngFactory;
             this._layout = layout;
+            this._g = new PartialGraph(layout);
             this._draw = new RoomDraw(config, this._g, floorSeed, rngFactory);
             this._mainPath = new SpinePass(config, needs, this._draw, this._g);
         }
@@ -507,12 +508,14 @@ internal static class GraphGenerator
         {
             List<INodeTemplate> alphabet = this.RouteAlphabet();
             var openers = alphabet
-                .Where(t => RoomDraw.FirstFittingPort(t, pair.XPort) != null
-                    && this._draw.PassesConstraints(t, new PortSlot(pair.X, pair.XPort), constraints))
+                .Where(t => RoomDraw.FirstFittingPort(t, pair.XPort) is { } entry
+                    && this._draw.PassesConstraints(
+                        new Placement(new PortSlot(pair.X, pair.XPort), entry, t, EdgeProvenanceKind.Loop), constraints))
                 .ToList();
             var closers = alphabet
-                .Where(t => RoomDraw.FirstFittingPort(t, pair.YPort) != null
-                    && this._draw.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
+                .Where(t => RoomDraw.FirstFittingPort(t, pair.YPort) is { } entry
+                    && this._draw.PassesConstraints(
+                        new Placement(new PortSlot(pair.Y, pair.YPort), entry, t, EdgeProvenanceKind.Loop), constraints))
                 .ToList();
             return (openers, closers);
         }
@@ -869,7 +872,7 @@ internal static class GraphGenerator
                 // minPorts 2: a route node must pass through (entry + exit).
                 (INodeTemplate? template, PortSlot? _) = this._draw.SelectTemplate(
                     id, Array.Empty<PortSlot>(), prevPort, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
-                    passKey, ord, forced: null, pref: TemplateRole.Connector, minPorts: 2,
+                    passKey, ord, EdgeProvenanceKind.Loop, forced: null, pref: TemplateRole.Connector, minPorts: 2,
                     admits: t => this.RouteRoomPorts(t, prevNode, prevPort, pair, closing, spec.EffectiveConstraints) != null);
                 if (template == null)
                 {
@@ -939,8 +942,10 @@ internal static class GraphGenerator
                     continue;
                 }
 
-                bool admitted = this._draw.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
-                    && (!closing || this._draw.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints));
+                bool admitted = this._draw.PassesConstraints(
+                        new Placement(new PortSlot(prevNode, prevPort), entry, template, EdgeProvenanceKind.Loop), constraints)
+                    && (!closing || this._draw.PassesConstraints(
+                        new Placement(new PortSlot(pair.Y, pair.YPort), exit, template, EdgeProvenanceKind.Loop), constraints));
                 return admitted ? (entry, exit) : null;
             }
 

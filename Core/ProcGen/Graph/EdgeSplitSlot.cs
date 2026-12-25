@@ -1,7 +1,6 @@
-namespace Jmodot.Implementation.ProcGen.Graph;
+namespace Jmodot.Core.ProcGen.Graph;
 
 using Godot;
-using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
 ///     A <see cref="CandidateSlot" /> for an existing edge the generator may split by inserting a node
@@ -11,13 +10,13 @@ using Jmodot.Core.ProcGen.Graph;
 /// </summary>
 public sealed class EdgeSplitSlot : CandidateSlot
 {
-    public EdgeSplitSlot(GraphEdge edge)
+    public EdgeSplitSlot(IGraphEdge edge)
         : base(new StringName($"split{Sep}{edge.From.Id}{Sep}{edge.FromPort}{Sep}{edge.To.Id}{Sep}{edge.ToPort}"))
     {
         this.Edge = edge;
     }
 
-    public GraphEdge Edge { get; }
+    public IGraphEdge Edge { get; }
 
     public override IGraphNode AnchorNode => this.Edge.From;
 }

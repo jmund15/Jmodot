@@ -1,7 +1,6 @@
-namespace Jmodot.Implementation.ProcGen.Graph;
+namespace Jmodot.Core.ProcGen.Graph;
 
 using Godot;
-using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
 ///     A <see cref="CandidateSlot" /> for an open (unconnected) port on a node — the generator may
