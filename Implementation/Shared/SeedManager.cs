@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Shared;
 
 using System;
 using System.Globalization;
+using Core.Shared;
 using Godot;
 
 /// <summary>
@@ -11,12 +12,16 @@ using Godot;
 /// auto-generated seed per session (<see cref="ResolveRootSeed"/>). Each run after the first
 /// derives its own seed from that root (<see cref="BeginRun"/>).
 /// </summary>
-public partial class SeedManager : Node
+public partial class SeedManager : Node, ISceneSingleton<SeedManager>
 {
+    private static readonly SceneSingletonSlot<SeedManager> Slot = new();
+
     /// <summary>The seed for every random roll of a run; the same seed replays the same rolls. 0 picks a new one each launch.</summary>
     [Export] public int MasterSeed { get; set; } = 0;
 
-    public static SeedManager? Instance { get; private set; }
+    public static SeedManager? Instance => Slot.Instance;
+
+    public static string AbsenceRemedy => "Add a SeedManager node to the autoload scene.";
     private int _activeSeed;
     private int _rootSeed;
     private int _runsBegun;
@@ -38,7 +43,7 @@ public partial class SeedManager : Node
 
     public override void _Ready()
     {
-        Instance = this;
+        if (!Slot.Claim(this)) { return; }
         var (seed, source) = ResolveRootSeed(OS.GetCmdlineUserArgs(), MasterSeed, () => (int)GD.Randi());
         if (source == RootSeedSource.Random)
         {
@@ -122,13 +127,10 @@ public partial class SeedManager : Node
 
     public override void _EnterTree()
     {
-        if (IsNodeReady()) { Instance = this; }
+        if (IsNodeReady()) { Slot.Claim(this); }
     }
 
-    public override void _ExitTree()
-    {
-        if (Instance == this) { Instance = null; }
-    }
+    public override void _ExitTree() => Slot.Release(this);
 
     /// <summary>
     /// Derive a system-specific seed from a master seed.
@@ -229,7 +231,11 @@ public partial class SeedManager : Node
 #if TOOLS
     internal void SetActiveSeedForTesting(int value) => SetRootSeed(value);
 
-    internal static void SetInstanceForTesting(SeedManager? instance) => Instance = instance;
+    internal static void SetInstanceForTesting(SeedManager? instance)
+    {
+        Slot.Reset();
+        if (instance != null) { Slot.Claim(instance); }
+    }
 #endif
     #endregion
 }

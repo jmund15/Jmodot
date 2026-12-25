@@ -9,8 +9,8 @@ using Shared;
 using Shared.GodotExceptions;
 
     /// <summary>
-    /// A state run by a behavior tree: the <see cref="BehaviorTree"/> child runs while the state does. When the tree
-    /// ends it starts over in place, unless the state says where to go next.
+    /// A state run by a behavior tree: the <see cref="BehaviorTree"/> child runs while the state does, ticked by it.
+    /// When the tree ends it starts over in place, unless the state says where to go next.
     /// </summary>
     [GlobalClass, Tool]
     public partial class BTState : State
@@ -45,6 +45,14 @@ using Shared.GodotExceptions;
             _next = null;
             _tree.Enter();
         }
+
+        protected override void OnProcessFrame(float delta)
+        {
+            base.OnProcessFrame(delta);
+            _tree.Frame(delta);
+        }
+
+        protected override void OnSettled(float delta) => _tree.Tick(delta);
 
         protected override void OnExit()
         {

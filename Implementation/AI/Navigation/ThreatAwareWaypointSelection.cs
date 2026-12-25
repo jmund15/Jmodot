@@ -61,7 +61,7 @@ public partial class ThreatAwareWaypointSelection : WaypointSelectionStrategy, I
             && context.Blackboard.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception)
             && perception != null)
         {
-            var best = perception.GetBestMemoryForCategory(_threatCategory);
+            var best = perception.GetBestMemoryForCategory(_threatCategory, context.CurrentPosition);
             if (best == null) { return false; }
             threatPos = best.LastKnownPosition;
         }

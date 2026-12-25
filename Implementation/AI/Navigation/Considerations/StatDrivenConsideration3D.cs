@@ -44,6 +44,10 @@ public partial class StatDrivenConsideration3D : BaseAIConsideration3D
 
     #endregion
 
+    protected override Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
+        AIConsiderationRuntime? runtime)
+        => blackboard.TryGet<Vector3>(BBDataSig.CurrentTarget, out var target) ? target : null;
+
     /// <summary>
     /// Calculates steering scores toward the current target, using stat values
     /// to determine the effective influence range.

@@ -1,7 +1,5 @@
 namespace Jmodot.Core.ProcGen.Graph;
 
-using Jmodot.Implementation.ProcGen.Graph;
-
 /// <summary>
 ///     Base for a HARD placement filter: a stateless rule that admits or rejects a candidate
 ///     <see cref="Placement" /> during graph generation. The generator hard-filters candidates with
@@ -13,10 +11,6 @@ using Jmodot.Implementation.ProcGen.Graph;
 ///         single <c>.tres</c> can be shared across consumers without cross-stomp
 ///         (see arch_rule_transition_condition_stateless).
 ///     </para>
-///     <para>
-///         <b>A refusal holds while unjoined rooms are added.</b> The loop composer asks once which rooms may sit beside
-///         an anchor, so rooms that do not yet connect to that anchor must not turn a refusal into an admission.
-///     </para>
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class SlotConstraint : Resource
@@ -27,11 +21,7 @@ public abstract partial class SlotConstraint : Resource
     ///     required inputs are unavailable (e.g. metrics not yet computed in the pre-Sink spine
     ///     pass; see <see cref="RequiresMetrics" />).
     /// </summary>
-    /// <remarks>
-    ///     Internal because it consumes the internal mutable builder <see cref="PartialGraph" />;
-    ///     polymorphic dispatch happens within the assembly (generator + rule subclasses).
-    /// </remarks>
-    internal abstract bool IsAdmissible(in Placement p, PartialGraph g);
+    public abstract bool IsAdmissible(in Placement p, IGraphView g);
 
     /// <summary>
     ///     True if this rule reads <see cref="IGraphMetrics" /> (critical edges, source-distances).

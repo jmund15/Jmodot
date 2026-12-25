@@ -66,7 +66,8 @@ public partial class InputGlyphRegistry : Resource
         switch (ev)
         {
             case InputEventKey key:
-                if (KeyboardGlyphs.TryGetValue(key.PhysicalKeycode, out var keyTex)) { return keyTex; }
+                var code = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+                if (KeyboardGlyphs.TryGetValue(code, out var keyTex)) { return keyTex; }
                 return null;
             case InputEventJoypadButton jb:
                 if (GamepadGlyphs.TryGetValue((JoyButton)jb.ButtonIndex, out var jbTex)) { return jbTex; }

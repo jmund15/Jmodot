@@ -1,7 +1,7 @@
 namespace Jmodot.Implementation.AI.Perception.Strategies;
 
 /// <summary>
-///     A concrete, Resource-based implementation of IMemoryDecayStrategy that causes confidence
+///     A concrete, Resource-based implementation of <see cref="MemoryDecayStrategy"/> that causes confidence
 ///     to decrease linearly over a set duration. This provides a common, predictable decay model
 ///     that can be easily created and configured by designers in the Godot editor.
 /// </summary>

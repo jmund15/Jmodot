@@ -40,6 +40,9 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     /// </summary>
     private Vector3 _lastCalculatedTargetPath;
 
+    private Vector3 _requestedTarget;
+    private Vector3 _snappedTarget;
+
     private readonly UnreachableWarningLatch _unreachableWarnings = new();
 
     public override string[] _GetConfigurationWarnings()
@@ -60,7 +63,7 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
         {
             return;
         }
-        _ownerAgent = GetOwner<Node3D>();
+        _ownerAgent = GetOwnerOrNull<Node3D>();
         // This component is useless without an owner.
         if (_ownerAgent == null)
         {
@@ -95,7 +98,10 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     public NavReqPathResponse RequestNewNavPath(Vector3 globalPosition, float? overridePathCalcThresh = null)
     {
         float calcThreshold = overridePathCalcThresh ?? RecalculationThreshold;
-        if (calcThreshold > 0f && TargetPosition.DistanceTo(globalPosition) < calcThreshold)
+        // The snapped mesh point can sit farther from its own request than the threshold, so the request is what repeats.
+        // A TargetPosition this method did not write is compared as it stands.
+        Vector3 previous = TargetPosition == _snappedTarget ? _requestedTarget : TargetPosition;
+        if (calcThreshold > 0f && previous.DistanceTo(globalPosition) < calcThreshold)
         {
             return NavReqPathResponse.TooCloseToPrevTarget;
         }
@@ -116,6 +122,8 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
             // Snap to the nav mesh surface for accurate path calculation and target-reached detection.
             TargetPosition = closestPointOnNavmesh;
             _lastCalculatedTargetPath = closestPointOnNavmesh;
+            _requestedTarget = globalPosition;
+            _snappedTarget = closestPointOnNavmesh;
             _unreachableWarnings.Reset();
             return NavReqPathResponse.Success;
         }
@@ -142,6 +150,8 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
 
         TargetPosition = _ownerAgent.GlobalPosition;
         _lastCalculatedTargetPath = _ownerAgent.GlobalPosition;
+        _requestedTarget = TargetPosition;
+        _snappedTarget = TargetPosition;
     }
 
     /// <summary>
@@ -199,8 +209,7 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
     public Vector3 SampleRandomNavPoint()
     {
         Rid map = GetNavigationMap();
-        uint layers = _activeProfile?.NavigationLayers ?? 1;
-        return NavigationServer3D.MapGetRandomPoint(map, layers, false);
+        return NavigationServer3D.MapGetRandomPoint(map, NavigationLayers, false);
     }
 
     #region HELPER_FUNCTIONS

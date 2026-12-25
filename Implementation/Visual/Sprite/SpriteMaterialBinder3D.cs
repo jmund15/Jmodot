@@ -355,7 +355,8 @@ public partial class SpriteMaterialBinder3D : Node
         var material = new ShaderMaterial { Shader = shader, RenderPriority = variant.RenderPriority };
         material.SetMeta(BoundMeta, true);
         var (sampled, rect, _) = SpriteFrameRect.Of(sprite);
-        material.SetShaderParameter(Uniform.Texture, sampled);
+        // A sprite with no texture yet binds none: a null object is a valid shader value.
+        material.SetShaderParameter(Uniform.Texture, sampled!);
         material.SetShaderParameter(Uniform.FrameRect, rect);
         material.SetShaderParameter(Uniform.AlphaScissorThreshold, sprite.AlphaScissorThreshold);
         material.SetShaderParameter(Uniform.AlphaHashScale, sprite.AlphaHashScale);
@@ -377,7 +378,7 @@ public partial class SpriteMaterialBinder3D : Node
         if (sprite.MaterialOverride is not ShaderMaterial material) { return; }
         var (sampled, rect, _) = SpriteFrameRect.Of(sprite);
         var prior = _bindings[sprite];
-        if (prior.Texture != sampled) { material.SetShaderParameter(Uniform.Texture, sampled); }
+        if (prior.Texture != sampled) { material.SetShaderParameter(Uniform.Texture, sampled!); } // Null unbinds, as above.
         if (prior.Rect != rect) { material.SetShaderParameter(Uniform.FrameRect, rect); }
         _bindings[sprite] = prior with { Texture = sampled, Rect = rect };
     }

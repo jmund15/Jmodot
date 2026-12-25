@@ -29,6 +29,7 @@ public static class SeedKinds
     [SeedStreamKey("selector")] public const string Selector = "selector";
     [SeedStreamKey("wander")] public const string Wander = "wander";
     [SeedStreamKey("sine_lateral")] public const string SineLateral = "sine_lateral";
+    [SeedStreamKey("steering_noise")] public const string SteeringNoise = "steering_noise";
     [SeedStreamKey("composite_consideration")] public const string CompositeConsideration = "composite_consideration";
     [SeedStreamKey("zone_shape")] public const string ZoneShape = "zone_shape";
     [SeedStreamKey("movement_quirk")] public const string MovementQuirk = "movement_quirk";
@@ -52,4 +53,6 @@ public static class SeedKinds
 
     // A segmented body's units derive from their head's entity seed plus their place in the chain.
     [SeedStreamKey("segment")] public const string Segment = "segment";
+
+    [SeedStreamKey("anim_variant")] public const string AnimVariant = "anim_variant";
 }

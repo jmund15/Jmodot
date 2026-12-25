@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Shared;
 
 using System;
 using System.Collections.Generic;
+using Core.Shared;
 using Godot;
 
 /// <summary>
@@ -16,10 +17,16 @@ using Godot;
 /// advances before every other physics reader and all readers in one tick see the same time. A read with no
 /// instance throws rather than falling back to the wall clock.
 /// </remarks>
-public partial class GameClock : Node
+public partial class GameClock : Node, ISceneSingleton<GameClock>
 {
+    private static readonly SceneSingletonSlot<GameClock> Slot = new();
+
     /// <summary>The live clock, or null before the hosting tree has entered.</summary>
-    public static GameClock? Current { get; private set; }
+    public static GameClock? Current => Slot.Instance;
+
+    static GameClock? ISceneSingleton<GameClock>.Instance => Slot.Instance;
+
+    public static string AbsenceRemedy => "Add a GameClock node to the autoload scene.";
 
     /// <summary>Game time in seconds accumulated by this clock since it was created.</summary>
     public double Seconds { get; private set; }
@@ -66,10 +73,36 @@ public partial class GameClock : Node
     }
 
     /// <summary>
+    /// The one-off delay: runs <paramref name="action"/> once, after <paramref name="seconds"/> of game time, timed as
+    /// <see cref="CreateTimer"/> times it. It never runs for an owner that has left play (<see cref="PlayExit"/>), so
+    /// the action needs no guard of its own. A named timer that lives on a node and is restarted or retimed is
+    /// <see cref="AddPhysicsTimer"/>'s case.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="owner"/> or <paramref name="action"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="owner"/> is outside the tree or inside a body that is leaving play, or no clock is ticking.
+    /// </exception>
+    public static DelayHandle After(Node owner, double seconds, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (!double.IsFinite(seconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A delay is a finite number of seconds.");
+        }
+
+        var timer = CreateTimer(owner, seconds);
+        var delay = new DelayHandle(owner, action);
+        timer.Timeout += delay.Fire;
+        return delay;
+    }
+
+    /// <summary>
     /// Returns the <see cref="Timer"/> child of <paramref name="parent"/> named <paramref name="name"/>, creating and adding
     /// it when absent, and sets it to count physics ticks, so its duration follows game time at any frame rate. Every
     /// node <see cref="Timer"/> gameplay uses goes through here; do not set <c>ProcessCallback</c> by hand. It is not
-    /// started. <paramref name="waitTime"/> is applied when given, otherwise a scene-authored value is kept.
+    /// started. <paramref name="waitTime"/> is applied when given, otherwise a scene-authored value is kept. This is the
+    /// timer that lives on a node and is restarted or retimed; a one-off delay is <see cref="After"/>'s case.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="parent"/> or <paramref name="name"/> is null.</exception>
     public static Timer AddPhysicsTimer(Node parent, string name, bool oneShot, double? waitTime = null)
@@ -117,17 +150,10 @@ public partial class GameClock : Node
         => Current ?? throw new InvalidOperationException(
             $"No {nameof(GameClock)} is current: register a {nameof(GameClock)} node in the scene tree before gameplay reads time.");
 
-    /// <summary>Publishes this clock as <see cref="Current"/> if no live clock is already registered.</summary>
+    /// <summary>Publishes this clock as <see cref="Current"/>; a second live clock is refused and frees itself.</summary>
     public override void _EnterTree()
     {
-        if (Current != null && Current != this && IsInstanceValid(Current))
-        {
-            JmoLogger.Warning(this, $"[GameClock] A second GameClock entered the tree ('{Name}'); keeping the first clock Current.");
-            ProcessMode = ProcessModeEnum.Disabled;
-            QueueFree();
-            return;
-        }
-        Current = this;
+        if (!Slot.Claim(this)) { return; }
         _timerDriver = this;
         ProcessMode = ProcessModeEnum.Pausable;
         // Lowest priority: a reader that runs earlier in the tick would see the previous tick's time.
@@ -137,7 +163,7 @@ public partial class GameClock : Node
     /// <summary>Clears <see cref="Current"/> only when this clock is the current one.</summary>
     public override void _ExitTree()
     {
-        if (Current == this) { Current = null; }
+        Slot.Release(this);
         if (_timerDriver == this)
         {
             _timerDriver = null;
@@ -174,7 +200,11 @@ public partial class GameClock : Node
 
     #region Test Helpers
 #if TOOLS
-    internal static void SetCurrentForTesting(GameClock? clock) => Current = clock;
+    internal static void SetCurrentForTesting(GameClock? clock)
+    {
+        Slot.Reset();
+        if (clock != null) { Slot.Claim(clock); }
+    }
 
     internal void SetSecondsForTesting(double seconds) => Seconds = seconds;
 

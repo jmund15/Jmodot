@@ -30,6 +30,23 @@ internal static class PerceptionFusion
         return Mathf.Clamp(result, 0f, 1f);
     }
 
+    /// <summary>The contribution with the latest report; among reports of the same moment, the surest.</summary>
+    public static SensorContribution? SelectNewestContribution(IEnumerable<SensorContribution> contributions)
+    {
+        SensorContribution? newest = null;
+
+        foreach (var contrib in contributions)
+        {
+            if (newest == null || contrib.LastUpdateTime > newest.LastUpdateTime ||
+                (contrib.LastUpdateTime == newest.LastUpdateTime && contrib.CurrentConfidence > newest.CurrentConfidence))
+            {
+                newest = contrib;
+            }
+        }
+
+        return newest;
+    }
+
     public static SensorContribution? SelectBestContribution(IEnumerable<SensorContribution> contributions)
     {
         SensorContribution? best = null;

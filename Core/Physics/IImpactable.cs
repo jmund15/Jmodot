@@ -9,6 +9,8 @@ using Jmodot.Core.Shared;
 /// future surface materials (e.g., ice wall, rubber wall).
 /// The collision formula treats all implementors uniformly — a wall is just
 /// an entity with infinite stability and zero velocity.
+/// A 2D body reports and takes every velocity on the 3D ground plane, as
+/// <see cref="Jmodot.Core.Combat.HitContextAdapter.To3D(Vector2)"/> maps it: (x, 0, y).
 /// </summary>
 public interface IImpactable : IGodotNodeInterface
 {

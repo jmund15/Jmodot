@@ -57,7 +57,8 @@ public partial class AttachPose : Resource
     /// <summary>
     /// Shared per-pose contract, enforced on every surface a pose can reach (a roster via
     /// <see cref="AttachPoseSet.ValidatedPoses"/> and the rider's <c>DefaultPose</c>): a pose with no Id
-    /// can never be booked by a host, and a pose missing a clip name plays nothing while it still rides.
+    /// can never be booked by a host, an Id holding an underscore is not the single token its clips are named
+    /// after, and a pose missing a clip name plays nothing while it still rides.
     /// </summary>
     public void Validate()
     {
@@ -65,6 +66,13 @@ public partial class AttachPose : Resource
         {
             throw new ResourceConfigurationException(
                 "An AttachPose has no Id — a host books poses by Id, so an unnamed pose can never be tracked.", this);
+        }
+
+        if (this.Id.ToString().Contains('_'))
+        {
+            throw new ResourceConfigurationException(
+                $"AttachPose Id '{this.Id}' holds an underscore. Ids are single-token camelCase (frontSide), because a "
+                + "clip name is cut at its last underscore to find the node that shows it.", this);
         }
 
         if (this.RideAnimationName.ToString().Length == 0 || this.AttackAnimationName.ToString().Length == 0)

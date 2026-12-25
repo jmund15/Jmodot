@@ -17,6 +17,6 @@ public interface IBlackboardReadOnly
     T Get<T>(StringName key);
     bool TryGet<T>(StringName key, out T? value);
     bool ContainsLocal(StringName key);
-    void Subscribe(StringName key, Action<object> callback);
-    void Unsubscribe(StringName key, Action<object> callback);
+    void Subscribe(StringName key, Action<object?> callback);
+    void Unsubscribe(StringName key, Action<object?> callback);
 }

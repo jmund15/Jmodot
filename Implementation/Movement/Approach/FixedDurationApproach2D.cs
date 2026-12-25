@@ -45,7 +45,7 @@ public partial class FixedDurationApproach2D : ApproachProfile2D
     {
         if (DurationDefinition == null) { this.ValidateRequiredExports(); }
 
-        return DurationDefinition.ResolveFloatValue(stats);
+        return DurationDefinition!.ResolveFloatValue(stats); // An unset one threw just above.
     }
 
     private float SampleProgress(float normalizedTime)

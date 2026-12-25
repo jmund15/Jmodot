@@ -123,7 +123,7 @@ public partial class SteeringBehaviorAction : BehaviorAction
             return true;
         }
 
-        if (Agent.TryGetFirstChildOfType(out AISteeringProcessor3D? found, includeSubChildren: true))
+        if (Agent.TryGetFirstChildOfType(out AISteeringProcessor3D? found, includeSubChildren: true) && found != null)
         {
             _cachedSteering = found;
             steering = found;

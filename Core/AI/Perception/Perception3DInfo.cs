@@ -18,7 +18,10 @@ public class Perception3DInfo
 
     public Perception3DInfo(Percept3D initialPercept3D)
     {
-        this.Target = initialPercept3D.Target;
+        // The managers drop a percept without a target before they make a memory.
+        this.Target = initialPercept3D.Target!;
+        // Update returns early for an exit percept, and a memory always knows what it is of.
+        this.Identity = initialPercept3D.Identity;
         this.Update(initialPercept3D);
     }
 
@@ -58,7 +61,7 @@ public class Perception3DInfo
     /// <summary>
     ///     Projects the target's position forward using its last known velocity,
     ///     scaled by confidence and projectionInfluence to prevent wild extrapolation.
-    ///     While actively sensed (timeSinceUpdate ≈ 0), returns approximately LastKnownPosition.
+    ///     While actively sensed, returns LastKnownPosition.
     ///     For decaying memories, approximates where the target is NOW rather than where it WAS.
     /// </summary>
     /// <param name="projectionInfluence">0.0 = no projection (raw position), 1.0 = full projection.
@@ -71,7 +74,7 @@ public class Perception3DInfo
     /// </summary>
     public Vector3 GetProjectedPosition(double nowSeconds, float projectionInfluence = 1f)
     {
-        if (projectionInfluence < 0.0001f || LastKnownVelocity.LengthSquared() < 0.0001f)
+        if (_sensingActive || projectionInfluence < 0.0001f || LastKnownVelocity.LengthSquared() < 0.0001f)
         {
             return LastKnownPosition;
         }

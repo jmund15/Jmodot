@@ -3,8 +3,10 @@ namespace Jmodot.Implementation.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Core.AI.BB;
 using Core.Components;
+using Profiling;
 using Shared;
 
 /// <summary>
@@ -17,6 +19,11 @@ using Shared;
 /// </summary>
 public static class EntityNodeComponentsInitializer
 {
+    private sealed record SwitchedOff(bool Process, bool PhysicsProcess);
+
+    // What a failed pass turned off, so that a later good one turns the same back on.
+    private static readonly ConditionalWeakTable<Node, SwitchedOff> SwitchedOffByFailure = new();
+
     /// <summary>
     /// Publishes every <see cref="IBlackboardProvider"/> descendant's provision onto
     /// <paramref name="bb"/>. Scanned independently of <see cref="IComponent"/> so passive
@@ -59,6 +66,8 @@ public static class EntityNodeComponentsInitializer
 
     public static List<IComponent> InitializeComponents(Node entity, IBlackboard bb)
     {
+        using var zone = JmoProfiler.Sample("ComponentStartup");
+
         var components = entity.GetChildrenOfInterface<IComponent>().ToList();
         List<IComponent> initializedComps = new();
         List<IComponent> failedComps = new();
@@ -70,6 +79,10 @@ public static class EntityNodeComponentsInitializer
         // component would otherwise leave every later sibling uninitialized and invisible.
         foreach (var component in components)
         {
+            // Before Initialize, so that whatever the component sets for itself there stands.
+            var node = component.GetUnderlyingNode();
+            RestoreProcessing(node);
+
             bool resolved;
             try
             {
@@ -91,9 +104,7 @@ public static class EntityNodeComponentsInitializer
 
             // "Not activated" has to be enforced, not merely announced. SetProcess rather than
             // ProcessMode.Disabled so a failed Area-derived component still reports overlaps.
-            var node = component.GetUnderlyingNode();
-            node.SetProcess(false);
-            node.SetPhysicsProcess(false);
+            SwitchOffProcessing(node);
             JmoLogger.Error(component, "Failed to initialize required dependencies. Component processing disabled.");
         }
 
@@ -115,6 +126,26 @@ public static class EntityNodeComponentsInitializer
         }
 
         return initializedComps;
+    }
+
+    private static void SwitchOffProcessing(Node node)
+    {
+        SwitchedOffByFailure.AddOrUpdate(node, new SwitchedOff(node.IsProcessing(), node.IsPhysicsProcessing()));
+        node.SetProcess(false);
+        node.SetPhysicsProcess(false);
+    }
+
+    // Only ever turns on: a node that failed before it was ready had nothing on yet to record.
+    private static void RestoreProcessing(Node node)
+    {
+        if (!SwitchedOffByFailure.TryGetValue(node, out var was))
+        {
+            return;
+        }
+
+        if (was.Process) { node.SetProcess(true); }
+        if (was.PhysicsProcess) { node.SetPhysicsProcess(true); }
+        SwitchedOffByFailure.Remove(node);
     }
 
     /// <summary>

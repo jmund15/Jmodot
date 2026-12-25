@@ -19,14 +19,10 @@ using GCol = Godot.Collections;
 /// Framework-general — the consuming game's animation state machine calls <see cref="ConfirmHold"/>
 /// from a reach keyframe and <see cref="CompleteRelease"/> after a release animation.
 ///
-/// <para>Replaces the actor-side role of the consuming game's former grab god-component; absorbs
-/// its handshake + the hand's reparent-holding. Detection/dispatch is the
-/// <see cref="InteractorComponent3D"/>'s job — grab arrives via the interact verb
+/// <para>Detection and dispatch are the <see cref="InteractorComponent3D"/>'s job — grab arrives via the interact verb
 /// (<see cref="GrabbableComponent3D.Interact"/> → <see cref="RequestHold"/>).</para>
 ///
-/// <para>Required BB key: <see cref="BBDataSig.IntentSource"/>.
-/// P2 scope: events are consumed only by tests — no external <c>GodotObject</c> subscriber exists
-/// yet, so no <c>_ExitTree</c> teardown is required. Re-audit at P4 when the wizard HandSM subscribes.</para>
+/// <para>Required BB key: <see cref="BBDataSig.IntentSource"/>.</para>
 /// </summary>
 [GlobalClass]
 public partial class HolderComponent3D : Node3D, IComponent, IHolder3D
@@ -237,11 +233,13 @@ public partial class HolderComponent3D : Node3D, IComponent, IHolder3D
     public bool Initialize(IBlackboard bb)
     {
         _bb = bb;
-        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out _intentSource))
+        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out var intentSource) || intentSource == null)
         {
             JmoLogger.Error(this, "[Interaction] IntentSource missing from Blackboard — holder release is inert.");
             return false;
         }
+
+        _intentSource = intentSource;
 
         // Optional: a holder whose entity has no stats is valid (null StatProvider). Do NOT
         // early-return false on absence — read the framework interface, never a PP-concrete type.

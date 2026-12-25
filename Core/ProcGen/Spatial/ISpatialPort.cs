@@ -1,13 +1,14 @@
 namespace Jmodot.Core.ProcGen.Spatial;
 
+using Jmodot.Core.ProcGen.Graph;
+
 /// <summary>
-///     The quantized spatial face of a port: which footprint face it sits on, plus its integer
-///     offset, width, and elevation along that face. The stage-2 embedder downcasts an
-///     <see cref="Jmodot.Core.ProcGen.Graph.IGraphPort" /> to this to read geometry; the stage-1
-///     kernel never sees it. This namespace is deliberately exempt from Jmodot's 2D/3D parity
+///     A door with a size: an <see cref="IGraphPort" /> that also says which footprint face it sits on, plus its
+///     integer offset, width, and elevation along that face. The stage-2 embedder downcasts an
+///     <see cref="IGraphPort" /> to this to read geometry. This namespace is deliberately exempt from Jmodot's 2D/3D parity
 ///     convention — dungeon-floor embedding is grid-3D only, with no 2D mirror.
 /// </summary>
-public interface ISpatialPort
+public interface ISpatialPort : IGraphPort
 {
     /// <summary>The footprint face this port sits on. <see cref="PortFace.Unset" /> is rejected by validation.</summary>
     PortFace Face { get; }

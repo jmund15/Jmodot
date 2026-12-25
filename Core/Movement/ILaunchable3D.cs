@@ -7,11 +7,11 @@ using Godot;
 /// queried on the body node itself (<c>PhysicalBody as ILaunchable3D</c>). Pairs with
 /// <see cref="ICharacterController3D"/> as the launch counterpart to its per-frame velocity
 /// driver: it lets the interaction layer apply a throw velocity directly to the body, keeping
-/// throw HSM-agnostic (no state owns the launch). A body that does not implement this interface
-/// is not launchable, so a throw release no-ops against it.
+/// throw HSM-agnostic (no state owns the launch). A throw release no-ops against a body that does not
+/// implement it; <see cref="Jmodot.Implementation.Movement.BodyLauncher3D"/> can still launch such a body.
 /// </summary>
 public interface ILaunchable3D
 {
-    /// <summary>Apply <paramref name="velocity"/> to the body as its post-release motion (world space, units/sec).</summary>
+    /// <summary>Add <paramref name="velocity"/> to the body's motion (world space, units/sec).</summary>
     void Launch(Vector3 velocity);
 }

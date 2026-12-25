@@ -92,7 +92,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// Inspector-authored considerations (standing, then extra) concatenated with runtime-registered ones in
     /// insertion order. Order is deterministic for debug/eval; the channel sum is order-independent.
     /// </summary>
-    public IReadOnlyList<BaseAIConsideration3D> ActiveConsiderations { get; private set; }
+    public IReadOnlyList<BaseAIConsideration3D> ActiveConsiderations { get; private set; } = [];
 
     /// <summary>
     /// Runtime considerations registered dynamically by BT actions.
@@ -242,7 +242,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
     /// <summary>
     /// When true, emits a standing per-N-frame <c>[Steering]</c> attribution line via
-    /// <see cref="JmoLogger.Debug"/> (chosen/committed bins + top-3 bins with the dominant
+    /// <see cref="JmoLogger.Debug(object,string,Node,string,int,string)"/> (chosen/committed bins + top-3 bins with the dominant
     /// contributor each). A permanent gate — NOT an ephemeral <c>[DIAG-*]</c> diagnostic.
     /// </summary>
     [ExportGroup("Debug")]
@@ -331,7 +331,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// </summary>
     public void RegisterConsideration(BaseAIConsideration3D consideration)
     {
-        if (_runtimeConsiderations.Contains(consideration)) { return; }
+        if (consideration == null || _runtimeConsiderations.Contains(consideration)) { return; }
         _runtimeConsiderations.Add(consideration);
         consideration.Initialize(MovementDirections);
         // Kept across unregister/re-register: a consideration shared by two BT actions that hand off
@@ -381,6 +381,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     {
         ActiveConsiderations = AuthoredConsiderations
             .Concat(_runtimeConsiderations)
+            .Where(consideration => consideration != null)
             .ToList();
     }
 
@@ -535,83 +536,5 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
             if (Mathf.Abs(mag) > Mathf.Abs(bestMag)) { bestMag = mag; best = c.Source; }
         }
         return best;
-    }
-
-    /// <summary>
-    /// Limits the rotation from previous to desired direction by a maximum angular speed.
-    /// Operates on the XZ plane — Y components are flattened to zero.
-    /// Returns the desired direction directly when: rate is 0 (unlimited), previous is zero
-    /// (first frame), desired is zero (idle), or the angle is within the allowed rotation.
-    /// Exposed as static for testability.
-    /// </summary>
-    public static Vector3 ApplyTurnRateLimit(
-        Vector3 previous, Vector3 desired, float maxTurnRateDegrees, float delta)
-    {
-        // No smoothing
-        if (maxTurnRateDegrees <= 0f || delta <= 0f)
-        {
-            return desired;
-        }
-
-        // Idle → return zero
-        if (desired.IsZeroApprox())
-        {
-            return Vector3.Zero;
-        }
-
-        // First frame / coming from idle → snap to desired
-        if (previous.IsZeroApprox())
-        {
-            return desired;
-        }
-
-        // Flatten to XZ plane for ground-based rotation
-        Vector3 flatPrev = new Vector3(previous.X, 0, previous.Z);
-        Vector3 flatDesired = new Vector3(desired.X, 0, desired.Z);
-
-        if (flatPrev.LengthSquared() < 0.001f || flatDesired.LengthSquared() < 0.001f)
-        {
-            return desired;
-        }
-
-        flatPrev = flatPrev.Normalized();
-        flatDesired = flatDesired.Normalized();
-
-        float angleRad = flatPrev.AngleTo(flatDesired);
-
-        // Already aligned
-        if (angleRad < 0.001f)
-        {
-            return flatDesired;
-        }
-
-        float maxRadians = Mathf.DegToRad(maxTurnRateDegrees) * delta;
-
-        // Can reach desired this frame
-        if (angleRad <= maxRadians)
-        {
-            return flatDesired;
-        }
-
-        // Near-antiparallel: Slerp is degenerate when vectors are ~180° apart.
-        // Manually rotate around the Y axis by the clamped angle.
-        if (angleRad > Mathf.Pi - 0.01f)
-        {
-            // Choose perpendicular direction on XZ plane (rotate 90° around Y)
-            Vector3 perp = new Vector3(-flatPrev.Z, 0, flatPrev.X).Normalized();
-            // Use cross product to pick the side closer to desired
-            float cross = flatPrev.X * flatDesired.Z - flatPrev.Z * flatDesired.X;
-            if (cross < 0) { perp = -perp; }
-            // Rotate from previous toward perp by maxRadians
-            float t = maxRadians / (Mathf.Pi / 2f); // fraction of 90° toward perp
-            if (t >= 1f) { return perp; }
-            return flatPrev.Slerp(perp, t).Normalized();
-        }
-
-        // Slerp by the clamped fraction
-        float sT = maxRadians / angleRad;
-        Vector3 result = flatPrev.Slerp(flatDesired, sT);
-
-        return result.Normalized();
     }
 }

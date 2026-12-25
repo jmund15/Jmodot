@@ -60,6 +60,18 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
         ProcessMode = ProcessModeEnum.Disabled;
     }
 
+    public override void _ExitTree()
+    {
+        SetCurrentTarget(null);
+        // The area signals are unbound before the engine reports the exits, so the set would outlive the move.
+        _interactablesInRange.Clear();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationDisabled) { SetCurrentTarget(null); }
+    }
+
     public override void _Process(double delta)
     {
         (CurrentTarget as IInteractionFeedbackProvider3D)?.FeedbackStrategy?.OnProcess(delta);
@@ -162,17 +174,19 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
     public bool Initialize(IBlackboard bb)
     {
         _bb = bb;
-        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out _intentSource))
+        if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out var intentSource) || intentSource == null)
         {
             JmoLogger.Error(this, "[Interaction] IntentSource missing from Blackboard — interaction dispatch is inert.");
             return false;
         }
-        if (!bb.TryGet<Node3D>(BBDataSig.Agent, out _agent))
+        if (!bb.TryGet<Node3D>(BBDataSig.Agent, out var agent) || agent == null)
         {
             JmoLogger.Error(this, "[Interaction] Agent missing from Blackboard — cannot resolve interactor.");
             return false;
         }
 
+        _intentSource = intentSource;
+        _agent = agent;
         IsInitialized = true;
         Initialized.Invoke();
         return true;

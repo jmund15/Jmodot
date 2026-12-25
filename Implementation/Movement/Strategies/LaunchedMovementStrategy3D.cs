@@ -4,6 +4,7 @@ using Godot;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Shared.Attributes;
 using Jmodot.Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Movement strategy for entities that have just received a launch-magnitude impulse and are
@@ -25,7 +26,7 @@ public partial class LaunchedMovementStrategy3D : BaseMovementStrategy3D
 {
     /// <summary>
     /// Linear drag coefficient (units: 1/s). Velocity decays exponentially by
-    /// <c>velocity *= max(0, 1 - LinearDrag * delta)</c> per frame. Designer-tunable for
+    /// <c>velocity *= JmoMath.DragFactor(LinearDrag, delta)</c> per frame. Designer-tunable for
     /// "feel" — higher = faster decay (snappier recovery), lower = longer slide.
     /// </summary>
     [ExportGroup("Drag Decay")]
@@ -52,10 +53,7 @@ public partial class LaunchedMovementStrategy3D : BaseMovementStrategy3D
         float delta)
     {
         var drag = LinearDrag.ResolveFloatValue(stats);
-        // Clamp the per-frame factor to [0, 1] so very high drag * very high delta cannot
-        // flip the sign of the velocity (which would inject motion in the opposite direction
-        // — a known "negative-friction" bug in naive linear-drag integrators).
-        var factor = Mathf.Max(0f, 1f - drag * delta);
+        var factor = JmoMath.DragFactor(drag, delta);
 
         if (HorizontalDragOnly)
         {

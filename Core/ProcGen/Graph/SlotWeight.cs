@@ -1,7 +1,5 @@
 namespace Jmodot.Core.ProcGen.Graph;
 
-using Jmodot.Implementation.ProcGen.Graph;
-
 /// <summary>
 ///     Base for a SOFT placement bias: a stateless rule that scores a candidate
 ///     <see cref="Placement" /> that already passed all hard constraints. The generator multiplies
@@ -22,11 +20,7 @@ public abstract partial class SlotWeight : Resource
     ///     inputs are unavailable (e.g. metrics not yet computed; see <see cref="RequiresMetrics" />)
     ///     or when the placement is outside this rule's concern.
     /// </summary>
-    /// <remarks>
-    ///     Internal because it consumes the internal mutable builder <see cref="PartialGraph" />;
-    ///     polymorphic dispatch happens within the assembly (generator + rule subclasses).
-    /// </remarks>
-    internal abstract int Weight(in Placement p, PartialGraph g);
+    public abstract int Weight(in Placement p, IGraphView g);
 
     /// <summary>
     ///     True if this rule reads <see cref="IGraphMetrics" /> (critical edges, source-distances).

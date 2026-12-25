@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Actors;
 
 using System.Collections.Generic;
 using Core.Actors;
+using Core.Combat;
 using Core.Movement;
 using Core.Movement.Strategies;
 using Core.Physics;
@@ -161,7 +162,7 @@ public class MovementProcessor2D : IMovementProcessor2D
             if (collision.GetCollider() is not Node target) { continue; }
             var normal = collision.GetNormal();
             var impact = ImpactPhysics.ResolveEntityContact(_owner, target,
-                new Vector3(moveVelocity.X, moveVelocity.Y, 0f), new Vector3(normal.X, normal.Y, 0f),
+                HitContextAdapter.To3D(moveVelocity), HitContextAdapter.To3D(normal),
                 fallbackStats: _stats, stabilityAttribute: _stabilityAttr);
             if (impact.Outcome is ImpactSolveOutcome.Separating or ImpactSolveOutcome.Inactive) { _slideContacts.CancelContact(id); }
         }

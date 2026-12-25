@@ -17,7 +17,7 @@ public interface IAgentConfigurationWarnings
     /// </summary>
     /// <param name="agent">
     /// A node of the entity: its root, or the node that holds the Resource. Reach the rest of the entity
-    /// through <see cref="Jmodot.Implementation.Shared.ConfigWarnings.EntityOf"/> or
+    /// through <see cref="Jmodot.Implementation.Shared.EntityLookup.EntityOf"/> or
     /// <see cref="Jmodot.Implementation.Shared.ConfigWarnings.RequireEntitySibling{T}"/>, which take either.
     /// </param>
     string[] GetAgentWarnings(Node agent) => System.Array.Empty<string>();

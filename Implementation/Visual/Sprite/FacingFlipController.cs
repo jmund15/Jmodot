@@ -137,6 +137,9 @@ public partial class FacingFlipController : Node
             _source, OnResolutionApplied,
             static (resolver, handler) => resolver.DirectionalResolutionApplied += handler,
             static (resolver, handler) => resolver.DirectionalResolutionApplied -= handler);
+
+        // A clip already playing announces nothing until the facing next changes.
+        _source.ReplayResolutions(OnResolutionApplied);
     }
 
     public override void _Ready()
@@ -211,7 +214,7 @@ public partial class FacingFlipController : Node
         var mirrorConfig = ActiveMirror;
         if (mirrorConfig == null) { return; }
 
-        if (resolvedName != request.BaseName)
+        if (!request.IsUndirected(resolvedName))
         {
             // Directional art is facing-correct — clear any mirror left over from a
             // previously-playing base clip, or the directional frames render reversed.

@@ -115,13 +115,13 @@ public struct DistanceScaledDamageEffect : IDamageEffect
         // 4. Apply damage
         if (!target.Blackboard.TryGet<HealthComponent>(BBDataSig.HealthComponent, out var health))
         {
-            JmoLogger.Error(this, $"Target '{target.GetUnderlyingNode().Name}' has no HealthComponent!");
+            JmoLogger.Warning(this, $"Target '{target.GetUnderlyingNode().Name}' has no HealthComponent!");
             return null;
         }
 
         if (health == null)
         {
-            JmoLogger.Error(this, $"Target '{target.GetUnderlyingNode().Name}' HealthComponent resolved to null!");
+            JmoLogger.Warning(this, $"Target '{target.GetUnderlyingNode().Name}' HealthComponent resolved to null!");
             return null;
         }
 

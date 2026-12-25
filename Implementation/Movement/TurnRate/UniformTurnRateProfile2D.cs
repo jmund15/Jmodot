@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.Movement.TurnRate;
 
-using Jmodot.AI.Navigation;
 using Jmodot.Core.Movement;
 using Jmodot.Core.Stats;
 
@@ -23,7 +22,7 @@ public partial class UniformTurnRateProfile2D : TurnRateProfile2D
         // Stationary entities can face any direction instantly
         if (currentVelocity.IsZeroApprox()) { return desiredDirection; }
 
-        return AISteeringProcessor2D.ApplyTurnRateLimit(
+        return TurnLimit.Apply(
             previousDirection, desiredDirection, _maxTurnRateDegrees, delta);
     }
 

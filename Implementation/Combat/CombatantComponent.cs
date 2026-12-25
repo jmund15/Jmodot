@@ -2,6 +2,7 @@ using Godot;
 using System;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Components;
+using Jmodot.Core.Pooling;
 using Jmodot.Core.AI.BB;
 using Jmodot.Implementation.Health;
 using Jmodot.Core.Health;
@@ -22,7 +23,7 @@ using System.Linq;
 /// Acts as a Service Locator for combat-related components.
 /// </summary>
 [GlobalClass]
-public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackboardProvider
+public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackboardProvider, IPoolResetable
 {
     #region IBlackboardProvider Implementation
     /// <summary>
@@ -212,6 +213,7 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
 
         if (StatusComponent != null)
         {
+            StatusComponent.StatusRemoved -= StatusRemoved;
             StatusComponent.StatusRemoved += StatusRemoved;
         }
     }
@@ -228,6 +230,10 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
     }
 
     public Node GetUnderlyingNode() => this;
+    #endregion
+
+    #region IPoolResetable Implementation
+    public void OnPoolReset() => _reporter?.ForgetLastLife();
     #endregion
 
     #region Test Helpers

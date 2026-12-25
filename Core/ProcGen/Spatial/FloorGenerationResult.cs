@@ -26,7 +26,6 @@ public readonly struct FloorGenerationResult
     private readonly IReadOnlyList<DoorwayPose>? _doorways;
     private readonly IReadOnlyList<Violation>? _violations;
     private readonly IReadOnlyList<ConnectorRealization>? _connectors;
-    private readonly bool _usedProgressiveEmbed;
 
     private FloorGenerationResult(
         IFloorGraph? graph,
@@ -35,8 +34,7 @@ public readonly struct FloorGenerationResult
         IReadOnlyList<ConnectorRealization>? connectors,
         int attempts,
         IReadOnlyList<Violation>? violations,
-        bool succeeded,
-        bool usedProgressiveEmbed)
+        bool succeeded)
     {
         this.Graph = graph;
         this._layout = layout;
@@ -45,7 +43,6 @@ public readonly struct FloorGenerationResult
         this.Attempts = attempts;
         this._violations = violations;
         this.Succeeded = succeeded;
-        this._usedProgressiveEmbed = usedProgressiveEmbed;
     }
 
     public IFloorGraph? Graph { get; }
@@ -59,9 +56,6 @@ public readonly struct FloorGenerationResult
 
     public int Attempts { get; }
 
-    /// <summary>Whether the pipeline used progressive embedding for this result.</summary>
-    public bool UsedProgressiveEmbed => this._usedProgressiveEmbed;
-
     public IReadOnlyList<Violation> Violations => this._violations ?? EmptyViolations;
 
     public bool Succeeded { get; }
@@ -72,17 +66,15 @@ public readonly struct FloorGenerationResult
         IReadOnlyList<DoorwayPose> doorways,
         int attempts,
         IReadOnlyList<Violation> violations,
-        IReadOnlyList<ConnectorRealization>? connectors = null,
-        bool usedProgressiveEmbed = false)
+        IReadOnlyList<ConnectorRealization>? connectors = null)
     {
-        return new FloorGenerationResult(graph, layout, doorways, connectors, attempts, violations, succeeded: true, usedProgressiveEmbed);
+        return new FloorGenerationResult(graph, layout, doorways, connectors, attempts, violations, succeeded: true);
     }
 
     public static FloorGenerationResult Failure(
         int attempts,
-        IReadOnlyList<Violation> violations,
-        bool usedProgressiveEmbed = false)
+        IReadOnlyList<Violation> violations)
     {
-        return new FloorGenerationResult(null, null, null, null, attempts, violations, succeeded: false, usedProgressiveEmbed);
+        return new FloorGenerationResult(null, null, null, null, attempts, violations, succeeded: false);
     }
 }

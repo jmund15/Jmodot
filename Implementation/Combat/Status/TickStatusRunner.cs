@@ -14,7 +14,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
 {
     public float Duration { get; private set; }
     public float Interval { get; private set; }
-    public ICombatEffect TickEffect { get; private set; }
+    public ICombatEffect TickEffect { get; private set; } = null!;
 
     /// <summary>
     /// Optional visual scene to spawn on each tick.
@@ -22,7 +22,7 @@ public partial class TickStatusRunner : StatusRunner, IDurationModifiable, IDura
     public PackedScene? TickVisuals { get; set; }
 
     private IntervalClock _tickClock;
-    private Timer _durationTimer;
+    private Timer _durationTimer = null!;
     private bool _isHeld;
 
     // Captured once at Start: the entry hit's Source is a pooled spell body, so re-reading it on

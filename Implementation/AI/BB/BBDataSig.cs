@@ -20,6 +20,9 @@ public static partial class BBDataSig
     public static readonly StringName VisualComposer = new("VisualComposer");
     public static readonly StringName VisualEffectController = new("VisualEffectController");
     public static readonly StringName VisualEffectService = new("VisualEffectService");
+
+    /// <summary>The entity's <see cref="Jmodot.Implementation.Visual.Sprite.SpritePosePlayer"/>, which provides itself.</summary>
+    public static readonly StringName SpritePosePlayer = new("SpritePosePlayer");
     public static readonly StringName IntentSource = new("IntentSource");
 
     /// <summary>
@@ -36,8 +39,6 @@ public static partial class BBDataSig
     public static readonly StringName PrimaryTargetMemory = new("PrimaryTargetMemory");
     public static readonly StringName CharacterController = new("CharacterController");
     public static readonly StringName MovementProcessor = new("MovementProcessor");
-    public static readonly StringName MoveComp = new("MoveComp");
-    public static readonly StringName VelComp = new("VelComp");
     public static readonly StringName Stats = new("Stats");
     public static readonly StringName HealthComponent = new("HealthComponent");
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
@@ -46,12 +47,8 @@ public static partial class BBDataSig
     /// <summary>A bool: true while a <c>BehaviorSuppressedState</c> runs on this entity, false otherwise.</summary>
     public static readonly StringName BehaviorSuppressed = new("BehaviorSuppressed");
     public static readonly StringName AINavComp = new("AINavComp");
-    public static readonly StringName DetectComp = new("DetectComp");
-    public static readonly StringName SquadComp = new("SquadComp");
     public static readonly StringName Affinities = new("Affinities");
     public static readonly StringName EmotionalState = new("EmotionalState");
-    public static readonly StringName MovementSM = new("MovementSM");
-    public static readonly StringName AISM = new("AISM");
 
     #endregion
 
@@ -67,28 +64,7 @@ public static partial class BBDataSig
     public static readonly StringName BodySegment = new("BodySegment");
     #endregion
 
-    #region ROBBER_PROPERTIES
-
-    public static readonly StringName RobberBag = new("RobberBag");
-    public static readonly StringName RobberEffects = new("RobberEffects");
-
-    #endregion
-
-    #region RAMPAGE_PROPERTIES
-
-    public static readonly StringName ClimberComp = new("ClimberComp");
-    public static readonly StringName CurrentAttackType = new("CurrentAttackType");
-    public static readonly StringName GroundNormalAttack = new("GroundNormalAttack");
-    public static readonly StringName GroundSpecialAttack = new("GroundSpecialAttack");
-    public static readonly StringName WallNormalAttack = new("WallNormalAttack");
-    public static readonly StringName WallSpecialAttack = new("WallSpecialAttack");
-    public static readonly StringName EaterComp = new("EaterComp");
-    public static readonly StringName EatableComp = new("EatableComp");
-    public static readonly StringName OccupantComp = new("OccupantComp");
-    public static readonly StringName JumpsLeft = new("JumpsLeft");
     public static readonly StringName EntitySeed = new("EntitySeed");
-
-    #endregion
 
     #region AI
 
@@ -103,14 +79,6 @@ public static partial class BBDataSig
     /// MovementQuirkProcessor3D reference. Absent when the entity authors no quirk processor.
     /// </summary>
     public static readonly StringName MovementQuirkProcessor = new("MovementQuirkProcessor");
-
-    #region AI_PROPERTIES
-
-    public static readonly StringName OwnedVehicle = new("OwnedVehicle");
-    public static readonly StringName TargetOrOccupiedVehicleSeat = new("TargetOrOccupiedVehicleSeat");
-    public static readonly StringName TargetOrOccupiedVehicle = new("TargetOrOccupiedVehicle");
-
-    #endregion
 
     #endregion
 
@@ -134,12 +102,6 @@ public static partial class BBDataSig
     /// Auto-subscribes to hitbox events and routes through ReactionResolver.
     /// </summary>
     public static readonly StringName ReactionComponent = new("ReactionComponent");
-
-    /// <summary>
-    /// VelocityGatedPayloadManager for passive spell mode.
-    /// Set when collision module transitions to PassiveCollisionResponse.
-    /// </summary>
-    public static readonly StringName VelocityGatedPayload = new("VelocityGatedPayload");
 
     /// <summary>
     /// Component resolving an aim direction to the caster's hand-ring world position —

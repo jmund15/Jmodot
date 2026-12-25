@@ -135,8 +135,8 @@ public partial class SquadRoster : Node
             JmoLogger.Warning(this, $"[Squad] Member '{member.Name}': no IHealth on its graph; death auto-removal is disabled for this member.");
         }
 
-        // Always watch for removal as a reparent-filtered safety net (QueueFree bypasses domain events).
-        var stopWatching = member.OnRemovedFromTree(() => OnMemberRemoved(member));
+        // A free or a return to a pool raises no domain event, and either ends this member's life in the squad.
+        var stopWatching = member.OnLeftPlay(() => OnMemberRemoved(member));
 
         _records[member] = new MemberRecord(graph, memberHealth, diedHandler, stopWatching);
 

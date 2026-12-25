@@ -59,7 +59,7 @@ public static class ResourceExts
         if (value == null)
         {
             throw new ResourceConfigurationException(
-                $"{ConfigWarnings.EmptyRequired(memberName)} (resource {owner.ResourceName})", owner);
+                $"{ConfigWarnings.EmptyRequired(memberName)} (resource {owner.DisplayLabel()})", owner);
         }
 
         if (value is Resource nestedResource)
@@ -79,7 +79,7 @@ public static class ResourceExts
             if (element == null)
             {
                 throw new ResourceConfigurationException(
-                    $"'{memberName.Capitalize()}[{index}]' is empty. It must be filled. (resource {owner.ResourceName})", owner);
+                    $"'{memberName.Capitalize()}[{index}]' is empty. It must be filled. (resource {owner.DisplayLabel()})", owner);
             }
 
             if (element is Resource nestedElement)

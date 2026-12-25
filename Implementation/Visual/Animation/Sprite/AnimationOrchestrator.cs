@@ -38,7 +38,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>The directions the entity can face. Empty never changes which way it faces.</summary>
     [Export] public DirectionSet3D? DirectionSet { get; set; }
 
-    /// <summary>The word added to a clip name for each direction, such as down.</summary>
+    /// <summary>The word added to a clip name for each direction, such as down. A direction takes the nearest entry.</summary>
     [Export]
     public Dictionary<Vector3, string> DirectionLabels { get; set; } = new()
     {
@@ -55,7 +55,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>
     /// What this entity's ART varies for one logical state — a second hurt clip, an equipment style.
     /// Each source contributes a component to the BASE name before direction is resolved, in
-    /// ascending <see cref="AnimVariantSource.Order"/>. Unset (empty) leaves every base name exactly
+    /// ascending <see cref="AnimVariantSource.Order"/>. An animator with no clip for the varied name plays
+    /// the one without variants. Unset (empty) leaves every base name exactly
     /// as the requesting state authored it. A collaborator pushing state reads the entry from this
     /// property after <c>_Ready</c>, never from the authored resource.
     /// </summary>
@@ -70,6 +71,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     private IAnimComponent _targetAnimator = null!;
     private float _requestedSpeed = 1f;
+    // Set while the standing clip is fitted to a time window; it wins over the requested speed.
+    private float? _fittedSpeed;
     private bool _frozen;
 
     /// <summary>
@@ -82,6 +85,10 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </summary>
     private StringName? _stemAnimName;
 
+    // The stem as the art spells it, after variation: what every clip name is built from.
+    private StringName _variedAnimName = "idle";
+    private readonly System.Collections.Generic.Dictionary<StringName, StringName> _requestedNameByVaried = new();
+
     private SuffixNamingConvention? _defaultNamingConvention;
     private bool _rngDistributed;
     private bool _warnedMissingSeed;
@@ -89,7 +96,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     public StringName BaseAnimName { get; private set; } = "idle";
     public string CurrentDirectionLabel { get; private set; } = "down";
-    public Vector3 CurrentAnimationDirection { get; private set; }
+    private Vector3 _facing = Vector3.Back;
+    public Vector3 CurrentAnimationDirection => DirectionSet == null ? Vector3.Zero : _facing;
 
     // Rate-limit: warn once per missing animation key per orchestrator instance.
     // Without this, a stuck state polling for the missing clip would spam logs every physics tick.
@@ -108,6 +116,15 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
 
+    public override void _EnterTree()
+    {
+        // Taken on entering the tree, so a sibling that is ready first can ask what is playing.
+        if (_targetAnimator == null && _targetAnimatorNode is IAnimComponent animator)
+        {
+            _targetAnimator = animator;
+        }
+    }
+
     public override void _Ready()
     {
         if (Engine.IsEditorHint())
@@ -116,7 +133,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         }
         this.ValidateRequiredExports();
         OwnVariantSources();
-        _targetAnimator = _targetAnimatorNode as IAnimComponent;
         if (_targetAnimator == null)
         {
             JmoLogger.Error(this, $"Orchestrator '{Name}': Target is not an IAnimComponent.");
@@ -162,15 +178,18 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public bool Initialize(IBlackboard bb)
     {
         OwnVariantSources();
-        foreach (var source in VariantSources)
+        var drawn = new System.Collections.Generic.HashSet<string>();
+        for (var i = 0; i < VariantSources.Count; i++)
         {
-            var kind = source?.RngSeedKind;
-            if (kind == null)
+            if (VariantSources[i] is not { RngSeedKind: { } kind } source)
             {
                 continue;
             }
 
-            source!.SetRng(EntityRngResolver.ResolveEntityScoped(bb, kind, this, ref _warnedMissingSeed));
+            // A stream is a function of the entity seed and its name, so a second source of one kind
+            // needs a name of its own or it draws what the first draws.
+            var stream = drawn.Add(kind) ? kind : $"{kind}:{i}";
+            source.SetRng(EntityRngResolver.ResolveEntityScoped(bb, stream, this, ref _warnedMissingSeed));
         }
 
         _rngDistributed = true;
@@ -255,7 +274,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         => DirectionalResolutionApplied.Invoke(animator, resolvedName, request);
 
     private void OnTargetAnimStarted(StringName n) => AnimStarted.Invoke(n);
-    private void OnTargetAnimFinished(StringName n) => AnimFinished.Invoke(n);
+    private void OnTargetAnimFinished(StringName n)
+    {
+        // Before the listeners run, so a fit one of them starts is not ended here.
+        if (_fittedSpeed != null && GetBaseAnimName(n) == BaseAnimName) { EndFit(); }
+        AnimFinished.Invoke(n);
+    }
     private void OnTargetAnimStopped(StringName n) => AnimStopped.Invoke(n);
 
     /// <summary>
@@ -268,15 +292,17 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
         var closestDir = DirectionSet.GetClosestDirection(direction);
         if (closestDir.IsZeroApprox()) { return; } // DirectionSet not yet initialized or empty
-        if (!DirectionLabels.TryGetValue(closestDir, out var newLabel))
+        // A lookup answers for the usual key; only a hand-typed one needs the walk, and this runs per tick.
+        var newLabel = DirectionLabels.TryGetValue(closestDir, out var exact) ? exact : FindNearestLabel(closestDir);
+        if (newLabel == null)
         {
-            JmoLogger.Error(this, $"Direction Set '{DirectionSet.ResourceName}' does not contain direction '{closestDir}");
+            JmoLogger.Error(this, $"Direction Labels is empty, so direction '{closestDir}' has no name.");
             return;
         }
 
+        _facing = closestDir;
         if (newLabel != CurrentDirectionLabel)
         {
-            CurrentAnimationDirection = closestDir;
             CurrentDirectionLabel = newLabel;
 
             // No clip has been started on this animator yet — record the direction for the first
@@ -285,8 +311,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             if (_stemAnimName == null) { return; }
 
             bool wasNotPlaying = !IsPlaying();
-            // The STEM, not the composed name: re-requesting BaseAnimName here would feed "hurt_1"
-            // back in as a stem and compose "hurt_1_2" on the next entry.
+            // The stem, not the varied name, which would compose "hurt_1_2" on the next entry.
             UpdateAnim(_stemAnimName, AnimUpdateMode.MaintainTime);
             if (wasNotPlaying && IsPlaying())
             {
@@ -294,11 +319,29 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
                 // UpdateAnim restarted it for the new direction — seek to end
                 // to preserve the "completed" visual state.
                 // IsPlaying() recheck: UpdateAnim no-ops if neither finalName nor
-                // BaseAnimName resolves on the target animator, leaving no current
+                // the bare stem resolves on the target animator, leaving no current
                 // clip — GetCurrAnimationLength() would then error.
                 SeekPos(GetCurrAnimationLength(), true);
             }
         }
+    }
+
+    // Nearest, not exact: a hand-typed key differs from the set's vector in its last digits.
+    private string? FindNearestLabel(Vector3 direction)
+    {
+        string? nearest = null;
+        var best = float.MinValue;
+        foreach (var (key, label) in DirectionLabels)
+        {
+            var dot = key.Normalized().Dot(direction);
+            if (dot > best)
+            {
+                best = dot;
+                nearest = label;
+            }
+        }
+
+        return nearest;
     }
 
     /// <summary>
@@ -309,6 +352,26 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         UpdateAnim(baseName, AnimUpdateMode.Reset);
     }
 
+    /// <inheritdoc />
+    public void StartAnimOverDuration(StringName baseName, float seconds)
+    {
+        StartAnim(baseName);
+        if (ResolvePlayableAnimation() == null) { return; }
+
+        var length = IsPlaying() ? GetCurrAnimationLength() : 0f;
+        var fits = float.IsFinite(seconds) && seconds > 0f && length > 0f;
+        _fittedSpeed = fits ? length / seconds : 1f;
+        ApplyEffectiveSpeed();
+    }
+
+    private void EndFit()
+    {
+        if (_fittedSpeed == null) { return; }
+
+        _fittedSpeed = null;
+        ApplyEffectiveSpeed();
+    }
+
     public void UpdateAnim(StringName baseName, AnimUpdateMode mode = AnimUpdateMode.MaintainTime)
     {
         // Recompose on a hard entry or a new stem; hold the standing variant through a
@@ -317,12 +380,15 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         // name IS the stem, so this is byte-identical to the old unconditional assignment.
         bool stemChanged = baseName != _stemAnimName;
         _stemAnimName = baseName;
+        BaseAnimName = baseName;
         if (stemChanged || mode == AnimUpdateMode.Reset)
         {
-            BaseAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
+            EndFit();
+            _variedAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
+            _requestedNameByVaried[_variedAnimName] = baseName;
         }
 
-        var finalName = BuildFinalName();
+        var finalName = DirectionalClipResolver.BuildFinalName(_variedAnimName, ActiveDirectionLabel(), DirectionSuffixSeparator);
 
         // Composite targets resolve per-slave (each slave degrades under its own policy), so
         // delegate the fan-out rather than pushing one pre-resolved name through partial-match.
@@ -362,23 +428,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     }
 
     /// <summary>
-    /// Resolves which clip a non-directional leaf target should play, degrading through the shared
-    /// three-tier <see cref="DirectionalClipResolver"/> rule at <see cref="SlotFallbackPolicy.NearestDirectional"/>:
-    /// (1) exact directional clip; (2) nearest available directional clip by angular proximity —
-    /// lets a 4-directional art set serve an 8-direction request; (3) the undirected base clip.
-    /// Returns null when no clip exists for this base name at all.
+    /// The clip the standing request plays on the target animator: exact direction, else the nearest one,
+    /// else the undirected clip, and the same again without the art's variants. Null when there is none.
     /// </summary>
     private StringName? ResolvePlayableAnimation()
-    {
-        return DirectionalClipResolver.Resolve(
-            _targetAnimator.HasAnimation,
-            BaseAnimName,
-            ActiveDirectionLabel(),
-            ActiveDirection(),
-            DirectionLabels,
-            DirectionSuffixSeparator,
-            SlotFallbackPolicy.NearestDirectional);
-    }
+        => DirectionalClipResolver.Resolve(
+            _targetAnimator.HasAnimation, BuildDirectionalRequest(), SlotFallbackPolicy.NearestDirectional);
 
     /// <inheritdoc />
     /// <remarks>
@@ -396,14 +451,29 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         return true;
     }
 
+    /// <inheritdoc />
+    public void ReplayResolutions(Action<IAnimComponent, StringName?, DirectionalAnimRequest> listener)
+    {
+        if (_targetAnimator == null || _requestedNameByVaried.Count == 0) { return; }
+
+        if (TargetOwnsResolution(out var source))
+        {
+            source.ReplayResolutions(listener);
+            return;
+        }
+
+        listener(_targetAnimator, ResolvePlayableAnimation(), BuildDirectionalRequest());
+    }
+
     private DirectionalAnimRequest BuildDirectionalRequest()
     {
         return new DirectionalAnimRequest(
-            BaseAnimName,
+            _variedAnimName,
             ActiveDirectionLabel(),
-            ActiveDirection(),
+            CurrentAnimationDirection,
             DirectionLabels,
-            DirectionSuffixSeparator);
+            DirectionSuffixSeparator,
+            BaseAnimName);
     }
 
     // When DirectionSet is null the orchestrator plays undirected: no label, and a zero facing so
@@ -414,18 +484,17 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         => NamingConvention ?? (_defaultNamingConvention ??= new SuffixNamingConvention { Separator = DirectionSuffixSeparator });
 
     private string ActiveDirectionLabel() => DirectionSet == null ? string.Empty : CurrentDirectionLabel;
-    private Vector3 ActiveDirection() => DirectionSet == null ? Vector3.Zero : CurrentAnimationDirection;
 
     /// <summary>
     /// Last-resort handling when no clip resolves for the request. Warns once, then synthesizes a
-    /// deferred AnimFinished so a state machine gating its exit on AnimFinished (e.g. CraftSpellState)
+    /// deferred AnimFinished so a state machine gating its exit on AnimFinished
     /// degrades to "zero-length clip completed" instead of hanging forever. Deferred — not synchronous —
     /// to match the engine's always-async animation_finished and to fire after a caller that subscribes
     /// to AnimFinished immediately *after* calling StartAnim within the same frame.
     /// </summary>
     private void HandleMissingAnimation(StringName finalName)
     {
-        WarnMissingAnimationOnce(finalName, BaseAnimName);
+        WarnMissingAnimationOnce(finalName, _variedAnimName);
         // A method call, not a lambda: Godot drops it when this node is freed first.
         CallDeferred(MethodName.FinishMissingAnimation, finalName);
     }
@@ -439,8 +508,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return;
         }
 
+        var tried = baseName == BaseAnimName ? $"'{baseName}'" : $"'{baseName}' and '{BaseAnimName}'";
         JmoLogger.Warning(this,
-            $"Animation not found on target animator: tried '{finalName}' (directional) and '{baseName}' (base). "
+            $"Animation not found on target animator: tried '{finalName}' (directional) and {tried} (base). "
             + "A zero-length AnimFinished is synthesized so AnimFinished-gated states complete instantly "
             + "(no stall), but the sprite freezes on its previous clip. Author the clip or retune the "
             + "state's AnimationName export.");
@@ -451,61 +521,59 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <paramref name="baseName"/> — i.e. the SAME <see cref="DirectionalClipResolver"/> three-tier
     /// degradation the play path uses (exact directional → nearest directional → bare base name),
     /// not just the exact directional name. A stricter gate here would report "no animation" for a
-    /// bare-named clip the play path would happily start, wrongly skipping it (e.g. a spell body's
+    /// bare-named clip the play path would happily start, wrongly skipping it (e.g. a body's
     /// "spawn" clip authored without directional variants). A base the entity varies through
     /// <see cref="VariantSources"/> counts when any one of its varied names resolves, since the play
     /// path would compose that name.
     /// </summary>
-    public bool HasAnimationBase(StringName baseName)
+    public bool HasAnimationBase(StringName baseName) => FindClip(baseName) != null;
+
+    // The clip a question about baseName is about: the one the name being played resolves to, else
+    // the bare name, else the first variant that has art.
+    private StringName? FindClip(StringName baseName)
     {
-        if (ResolvesClip(baseName)) { return true; }
+        if (baseName == BaseAnimName && ResolvePlayableAnimation() is { } standing) { return standing; }
 
-        var convention = ActiveNamingConvention();
-        foreach (var source in VariantSources)
+        foreach (var name in AnimationBaseNameComposer.PossibleNames(baseName, VariantSources, ActiveNamingConvention()))
         {
-            if (source == null) { continue; }
-
-            foreach (var label in source.PossibleVariants(baseName))
-            {
-                if (ResolvesClip(convention.GetFullAnimationName(baseName, new[] { label }))) { return true; }
-            }
+            if (ResolveClip(name) is { } clip) { return clip; }
         }
 
-        return false;
+        return null;
     }
 
-    private bool ResolvesClip(StringName stem)
+    private StringName? ResolveClip(StringName stem)
     {
         return DirectionalClipResolver.Resolve(
             HasAnimation,
             stem,
             ActiveDirectionLabel(),
-            ActiveDirection(),
+            CurrentAnimationDirection,
             DirectionLabels,
             DirectionSuffixSeparator,
-            SlotFallbackPolicy.NearestDirectional) != null;
+            SlotFallbackPolicy.NearestDirectional);
     }
 
     /// <inheritdoc />
     public StringName GetBaseAnimName(StringName finalName)
-        => DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
-
-    private StringName CheckFinalName(StringName baseName)
     {
-        if (string.IsNullOrEmpty(CurrentDirectionLabel) || DirectionSet == null)
+        // The standing clip itself first, so a request whose own name ends in a direction word is not cut.
+        if (finalName == _variedAnimName && _requestedNameByVaried.TryGetValue(finalName, out var standing))
         {
-            return baseName;
-        }
-        return new StringName($"{baseName}{DirectionSuffixSeparator}{CurrentDirectionLabel}");
-    }
-    private StringName BuildFinalName()
-    {
-        if (string.IsNullOrEmpty(CurrentDirectionLabel) || DirectionSet == null)
-        {
-            return BaseAnimName;
+            return standing;
         }
 
-        return new StringName($"{BaseAnimName}{DirectionSuffixSeparator}{CurrentDirectionLabel}");
+        // The bare name played for a variant with no art is not cut either.
+        if (finalName == BaseAnimName) { return finalName; }
+
+        var varied = DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
+        if (_requestedNameByVaried.TryGetValue(varied, out var requested)
+            || _requestedNameByVaried.TryGetValue(finalName, out requested))
+        {
+            return requested;
+        }
+
+        return AnimationBaseNameComposer.FindBaseName(varied, VariantSources, ActiveNamingConvention()) ?? varied;
     }
 
     // --- IAnimComponent Pass-through ---
@@ -521,6 +589,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void StopAnim()
     {
         _stemAnimName = null;
+        EndFit();
         _targetAnimator.StopAnim();
     }
 
@@ -534,15 +603,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public StringName GetCurrAnimation() => _targetAnimator.GetCurrAnimation();
     public float GetCurrAnimationLength() => _targetAnimator.GetCurrAnimationLength();
     public float GetAnimationLength(StringName animName) => _targetAnimator.GetAnimationLength(animName);
-    public float GetAnimationLengthBase(StringName baseName)
-    {
-        var finalName = CheckFinalName(baseName);
-        if (HasAnimation(finalName))
-        {
-            return GetAnimationLength(finalName);
-        }
-        return GetAnimationLength(baseName);
-    }
+    public float GetAnimationLengthBase(StringName baseName) => GetAnimationLength(FindClip(baseName) ?? baseName);
     public float GetCurrAnimationPosition() => _targetAnimator.GetCurrAnimationPosition();
     /// <inheritdoc />
     public bool IsFrozen => _frozen;
@@ -553,7 +614,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         _frozen = frozen;
         ApplyEffectiveSpeed();
     }
-    public float GetSpeedScale() => _requestedSpeed;
+    public float GetSpeedScale() => _fittedSpeed ?? _requestedSpeed;
     public void SetSpeedScale(float speedScale)
     {
         _requestedSpeed = speedScale;
@@ -562,20 +623,36 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void ApplyEffectiveSpeed()
     {
         if (_targetAnimator == null || !GodotObject.IsInstanceValid(_targetAnimator.GetUnderlyingNode())) { return; }
-        _targetAnimator.SetSpeedScale(_frozen ? 0f : _requestedSpeed);
+        _targetAnimator.SetSpeedScale(_frozen ? 0f : _fittedSpeed ?? _requestedSpeed);
     }
-    public string[] GetAnimationList() => _targetAnimator.GetAnimationList();
+    public string[] GetAnimationList() => _targetAnimator?.GetAnimationList() ?? [];
 
     public bool IsAnimationLooping(StringName baseName)
-    {
-        var finalName = CheckFinalName(baseName);
-        return _targetAnimator.IsAnimationLooping(finalName);
-    }
+        => _targetAnimator.IsAnimationLooping(FindClip(baseName) ?? baseName);
 
     public Node GetUnderlyingNode() => this;
 
     public override string[] _GetConfigurationWarnings()
-        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this), .. UnlabelledDirections()];
+
+    private System.Collections.Generic.IEnumerable<string> UnlabelledDirections()
+    {
+        if (DirectionSet == null) { yield break; }
+
+        foreach (var direction in DirectionSet.Directions)
+        {
+            var labelled = false;
+            foreach (var key in DirectionLabels.Keys)
+            {
+                labelled |= key.Normalized().DistanceTo(direction) < 0.01f;
+            }
+
+            if (!labelled)
+            {
+                yield return $"Direction {direction} has no label in Direction Labels, so it takes the nearest one.";
+            }
+        }
+    }
 
     #region Test Helpers
 #if TOOLS

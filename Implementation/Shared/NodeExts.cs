@@ -58,7 +58,7 @@ public static class NodeExts
     /// <summary>
     ///     Extension that checks if the object is valid to use. See the "IsValid" extension for more information.
     /// </summary>
-    public static T? IfValid<T>(this T control) where T : GodotObject
+    public static T? IfValid<T>(this T? control) where T : GodotObject
     {
         return control.IsValid() ? control : null;
     }
@@ -95,7 +95,7 @@ public static class NodeExts
     /// </exception>
     /// <example>
     /// <code>
-    /// [Export, RequiredExport] public SpellArchetype Archetype { get; set; } = null!;
+    /// [Export, RequiredExport] public Identity Identity { get; private set; } = null!;
     ///
     /// public override void _Ready()
     /// {

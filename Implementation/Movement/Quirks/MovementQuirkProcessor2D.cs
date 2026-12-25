@@ -33,14 +33,22 @@ public partial class MovementQuirkProcessor2D : Node
     /// </summary>
     public IReadOnlyList<MovementQuirk2D> ActiveQuirks { get; private set; } = new List<MovementQuirk2D>();
 
+    /// <summary>
+    /// Wires the processor. Registrations made before the first call are kept; calling it
+    /// again starts a new life and drops them.
+    /// </summary>
     public void Initialize(IBlackboard? bb, IMovementProcessor2D movement, IRng? rngOverride = null)
     {
+        bool rewiring = _movement != null;
         _bb = bb;
         _movement = movement;
         _rng = rngOverride;
 
-        _runtimeQuirks.Clear();
-        _refCounts.Clear();
+        if (rewiring)
+        {
+            _runtimeQuirks.Clear();
+            _refCounts.Clear();
+        }
         _runtimes.Clear();
 
         var rng = ResolveRng();
@@ -48,6 +56,10 @@ public partial class MovementQuirkProcessor2D : Node
         {
             if (quirk == null) { continue; }
             _runtimes[quirk] = quirk.CreateRuntime(_bb, rng);
+        }
+        foreach (var quirk in _runtimeQuirks)
+        {
+            if (!_runtimes.ContainsKey(quirk)) { _runtimes[quirk] = quirk.CreateRuntime(_bb, rng); }
         }
 
         RebuildActiveQuirks();
@@ -62,7 +74,8 @@ public partial class MovementQuirkProcessor2D : Node
         if (count > 0) { return; }
 
         _runtimeQuirks.Add(quirk);
-        if (!_runtimes.ContainsKey(quirk))
+        // Before Initialize there is no blackboard to seed from, so Initialize builds the runtime.
+        if (_movement != null && !_runtimes.ContainsKey(quirk))
         {
             _runtimes[quirk] = quirk.CreateRuntime(_bb, ResolveRng());
         }
@@ -106,10 +119,6 @@ public partial class MovementQuirkProcessor2D : Node
         }
     }
 
-    /// <summary>
-    /// Resolving here rather than only in Initialize keeps registration order-independent: a State's
-    /// OnEnter can register a quirk before the entity has wired its processor up.
-    /// </summary>
     private IRng ResolveRng()
         => _rng ??= EntityRngResolver.ResolveEntityScoped(_bb, SeedKinds.MovementQuirk, this, ref _warnedNoSeed);
 

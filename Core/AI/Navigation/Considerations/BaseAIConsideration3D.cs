@@ -168,7 +168,7 @@ public abstract partial class BaseAIConsideration3D : Resource
             var aimed = FindChasedPosition(context3D, blackboard, runtime) is { } chased ? context3D.AimedAt(chased) : context3D;
             foreach (var modifier in _modifiers)
             {
-                modifier.Modify(ref baseScores, aimed, blackboard);
+                modifier?.Modify(ref baseScores, aimed, blackboard);
             }
         }
 

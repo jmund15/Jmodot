@@ -109,8 +109,9 @@ public partial class ImpactDamageProfile : Resource
             _ => 0f
         };
 
-        // Clamp to [0, MaxDamage]
-        return Math.Clamp(damage, 0f, MaxDamage);
+        // A non-numeric speed or cap, or a cap below zero, deals nothing.
+        if (!(damage > 0f) || !(MaxDamage > 0f)) { return 0f; }
+        return Math.Min(damage, MaxDamage);
     }
 
     #endregion

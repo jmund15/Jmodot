@@ -15,5 +15,5 @@ public abstract partial class AnimationDirectionSuffixes : Resource
     /// Example: ["down", "right", "up", "left"]
     /// </summary>
     //[Export]
-    public List<string> DirectionSuffixes { get; protected set; }
+    public List<string> DirectionSuffixes { get; protected set; } = new();
 }

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Shared.Attributes;
 using Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// 2D movement strategy using MoveToward toward a max-speed-scaled target with
@@ -12,10 +13,10 @@ using Core.Stats;
 ///
 /// Stat bindings: max_speed, acceleration, deceleration, friction.
 ///   - acceleration: rate when input direction aligns with current velocity
-///   - deceleration: rate when input opposes current velocity OR no input but velocity non-zero
-///   - friction: explicit idle decay rate toward zero (when desiredDirection is zero AND
-///     no deceleration would otherwise bring it to rest) — this is a secondary knob for
-///     tuning stop feel independently of deceleration.
+///   - deceleration: rate when input opposes current velocity
+///   - friction: idle rate toward zero
+/// With no input the larger of deceleration and friction applies, so a sheet that sets only one of
+/// them still stops.
 /// </summary>
 [GlobalClass, Tool]
 public partial class AcceleratedMovementStrategy2D : BaseMovementStrategy2D
@@ -40,8 +41,8 @@ public partial class AcceleratedMovementStrategy2D : BaseMovementStrategy2D
 
         if (desiredDirection.IsZeroApprox())
         {
-            // No input — pure friction decay toward zero.
-            return currentVelocity.MoveToward(Vector2.Zero, friction * delta);
+            return currentVelocity.MoveToward(Vector2.Zero,
+                Mathf.Max(JmoMath.RateStep(decel, delta), JmoMath.RateStep(friction, delta)));
         }
 
         var targetVelocity = desiredDirection * maxSpeed;
@@ -51,7 +52,7 @@ public partial class AcceleratedMovementStrategy2D : BaseMovementStrategy2D
         // Otherwise use acceleration. This produces responsive character control.
         var rate = (currentVelocity.Dot(desiredDirection) < 0f) ? decel : accel;
 
-        return currentVelocity.MoveToward(targetVelocity, rate * delta);
+        return currentVelocity.MoveToward(targetVelocity, JmoMath.RateStep(rate, delta));
     }
 
     #region Test Helpers

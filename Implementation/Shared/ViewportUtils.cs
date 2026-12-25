@@ -33,14 +33,8 @@ public static class ViewportUtils
             : new AimRay(camera.ProjectRayOrigin(mousePosition), camera.ProjectRayNormal(mousePosition),
                 camera.Projection == Camera3D.ProjectionType.Orthogonal);
 
-        if (!TryIntersectFloor(ray.Origin, ray.Direction, ray.Orthographic, out position))
-        {
-            JmoLogger.Error(root,
-                $"Couldn't find mouse intersection for origin '{ray.Origin}' and direction '{ray.Direction}'");
-            return false;
-        }
-
-        return true;
+        // A miss (the cursor over the sky) is an ordinary answer, and callers poll this every frame.
+        return TryIntersectFloor(ray.Origin, ray.Direction, ray.Orthographic, out position);
     }
 
     /// <summary>

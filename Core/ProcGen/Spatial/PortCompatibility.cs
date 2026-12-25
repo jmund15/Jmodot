@@ -4,19 +4,26 @@ using System;
 using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
-///     Spatial port-compatibility predicate: two ports are compatible iff their types match
-///     (delegating to <see cref="PortTypes.Matches" /> — the kernel's single type predicate) AND
-///     their door-width ranges <c>[MinWidthCells, WidthCells]</c> intersect. Throws on a non-<see cref="ISpatialPort" /> input — never a
-///     silent type-only fallback. The stage-1 kernel never calls this; only the stage-2 embedder does.
+///     The one answer to whether two doors fit: their types match (<see cref="PortTypes.Matches" />) and, when both
+///     have a size (<see cref="ISpatialPort" />), they sit at one height and their door-width ranges
+///     <c>[MinWidthCells, WidthCells]</c> intersect. A door without a size is judged by its type alone.
 /// </summary>
 public static class PortCompatibility
 {
     public static bool Matches(IGraphPort a, IGraphPort b)
     {
-        ISpatialPort aSpatial = AsSpatial(a, nameof(a));
-        ISpatialPort bSpatial = AsSpatial(b, nameof(b));
-        return PortTypes.Matches(a.Type, b.Type) &&
-               CommonWidthRange(aSpatial.MinWidthCells, aSpatial.WidthCells, bSpatial.MinWidthCells, bSpatial.WidthCells) != null;
+        if (!PortTypes.Matches(a.Type, b.Type))
+        {
+            return false;
+        }
+
+        if (a is not ISpatialPort first || b is not ISpatialPort second)
+        {
+            return true;
+        }
+
+        return first.ElevationCells == second.ElevationCells &&
+               CommonWidthRange(first.MinWidthCells, first.WidthCells, second.MinWidthCells, second.WidthCells) != null;
     }
 
     /// <summary>
@@ -29,17 +36,5 @@ public static class PortCompatibility
         int min = Math.Max(minA, minB);
         int max = Math.Min(widestA, widestB);
         return min <= max ? (min, max) : null;
-    }
-
-    private static ISpatialPort AsSpatial(IGraphPort port, string paramName)
-    {
-        if (port is ISpatialPort spatial)
-        {
-            return spatial;
-        }
-
-        throw new ArgumentException(
-            $"PortCompatibility requires both ports to implement ISpatialPort; '{paramName}' ({port?.GetType().Name ?? "null"}) does not.",
-            paramName);
     }
 }

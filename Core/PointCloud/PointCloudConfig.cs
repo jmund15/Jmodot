@@ -20,7 +20,7 @@ public partial class PointCloudConfig : Resource
     public PointCloudDistribution Distribution { get; set; } = PointCloudDistribution.PoissonDisk;
 
     /// <summary>
-    /// Shape strategy that defines the point cloud boundaries and generation algorithm.
+    /// Shape strategy that defines the point cloud's boundaries.
     /// Each shape type (Sphere, Ellipsoid, Box, Cylinder) is a separate Resource.
     /// </summary>
     [Export, RequiredExport]
@@ -91,52 +91,4 @@ public partial class PointCloudConfig : Resource
     /// </summary>
     [Export]
     public bool FlattenToPlane { get; set; } = false;
-
-    /// <summary>
-    /// Creates a default configuration suitable for medium explosions.
-    /// </summary>
-    public static PointCloudConfig CreateDefault()
-    {
-        return new PointCloudConfig
-        {
-            Distribution = PointCloudDistribution.PoissonDisk,
-            ShapeStrategy = new SphereCloudShape(),
-            MinSpacing = 0.3f,
-            PositionJitter = 0.2f,
-            ParticleDensity = 0.5f,
-            MaxPointCount = 100
-        };
-    }
-
-    /// <summary>
-    /// Creates a dense configuration for smaller, more detailed effects.
-    /// </summary>
-    public static PointCloudConfig CreateDense()
-    {
-        return new PointCloudConfig
-        {
-            Distribution = PointCloudDistribution.PoissonDisk,
-            ShapeStrategy = new SphereCloudShape(),
-            MinSpacing = 0.15f,
-            PositionJitter = 0.15f,
-            ParticleDensity = 1.5f,
-            MaxPointCount = 150
-        };
-    }
-
-    /// <summary>
-    /// Creates a sparse configuration for larger, more spread out effects.
-    /// </summary>
-    public static PointCloudConfig CreateSparse()
-    {
-        return new PointCloudConfig
-        {
-            Distribution = PointCloudDistribution.PoissonDisk,
-            ShapeStrategy = new SphereCloudShape(),
-            MinSpacing = 0.5f,
-            PositionJitter = 0.3f,
-            ParticleDensity = 0.2f,
-            MaxPointCount = 60
-        };
-    }
 }

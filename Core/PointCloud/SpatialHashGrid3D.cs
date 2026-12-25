@@ -6,8 +6,7 @@ using Godot;
 
 /// <summary>
 /// Spatial hash grid for accelerating nearest-neighbor queries during point cloud generation.
-/// Partitions 3D space into uniform cells for O(1) amortized neighbor lookups,
-/// replacing the O(n) linear scan in CalculateMinDistance.
+/// Partitions 3D space into uniform cells for O(1) amortized neighbor lookups.
 /// </summary>
 public class SpatialHashGrid3D
 {

@@ -19,9 +19,9 @@ public interface IDirectionalResolutionSource
     /// <summary>
     /// Fired once per animator per resolution, including late-registration catch-up.
     /// <c>resolvedName</c> is the clip the animator was told to play, or null when nothing
-    /// resolved (the animator was stopped/hidden). Comparing it against
-    /// <see cref="DirectionalAnimRequest.BaseName"/> distinguishes undirected base art
-    /// (single-direction, facing-flippable) from directional art (already facing-correct).
+    /// resolved (the animator was stopped/hidden). <see cref="DirectionalAnimRequest.IsUndirected"/>
+    /// distinguishes undirected base art (single-direction, facing-flippable) from directional art
+    /// (already facing-correct).
     /// </summary>
     event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied;
 
@@ -32,4 +32,11 @@ public interface IDirectionalResolutionSource
     /// moves. False when this source has nothing to report yet.
     /// </summary>
     bool TryGetLastResolution(out DirectionalAnimRequest request);
+
+    /// <summary>
+    /// Tells <paramref name="listener"/> what each animator resolves the standing request to, with the
+    /// arguments <see cref="DirectionalResolutionApplied"/> carries, so a late subscriber that keys on the
+    /// clip need not wait for the next resolution. Reports nothing before the first request.
+    /// </summary>
+    void ReplayResolutions(Action<IAnimComponent, StringName?, DirectionalAnimRequest> listener) { }
 }

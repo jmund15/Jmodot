@@ -103,10 +103,15 @@ public static class EntityVisualBounds3D
             // Scale without rotation: ancestor scale (an EntitySizeController writes it onto the
             // visual root) reaches the sprite through this chain and is counted exactly once here,
             // while the iso tilt that would foreshorten the art is correctly ignored.
-            Vector3 scale = relative.Basis.Scale;
+            // A mirrored chain reads as a negative scale: the size is its magnitude, and the art's own
+            // offset follows the sign of the axis it lies on.
+            Vector3 scale = relative.Basis.Scale.Abs();
             var extent = new Vector2(art.X * scale.X, art.Y * scale.Y);
+            var facing = new Vector2(
+                relative.Basis.X.X < 0f ? -scale.X : scale.X,
+                relative.Basis.Y.Y < 0f ? -scale.Y : scale.Y);
             Vector2 centre = new Vector2(relative.Origin.X, relative.Origin.Y)
-                + (ArtCentreOffset(sprite, art) * new Vector2(scale.X, scale.Y));
+                + (ArtCentreOffset(sprite, art) * facing);
 
             low = low.Min(centre - (extent * 0.5f));
             high = high.Max(centre + (extent * 0.5f));

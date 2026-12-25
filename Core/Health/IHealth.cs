@@ -51,7 +51,7 @@ public class HealthChangeEventArgs : EventArgs
     /// Can be cast to a more specific type (e.g., Player, Projectile, PoisonEffect)
     /// by the event listener to determine the cause.
     /// </summary>
-    public object Source { get; }
+    public object? Source { get; }
 
     /// <summary>
     /// Categorizes the cause so subscribers can filter (e.g., HitFlashComponent skips
@@ -76,7 +76,7 @@ public class HealthChangeEventArgs : EventArgs
     /// </summary>
     public float IncomingMagnitudeScale { get; }
 
-    public HealthChangeEventArgs(float newHealth, float previousHealth, float maxHealth, object source,
+    public HealthChangeEventArgs(float newHealth, float previousHealth, float maxHealth, object? source,
         DamageKind kind = DamageKind.Direct, Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
     {
         NewHealth = newHealth;
@@ -121,7 +121,7 @@ public interface IHealth
     /// uninitialized. A C# event can only be raised from its declaring type, so this method is the
     /// call surface for payload effects that detect the zero operand.
     /// </summary>
-    void NotifyHitSuppressed(object source, DamageKind kind);
+    void NotifyHitSuppressed(object? source, DamageKind kind);
 
     float CurrentHealth { get; }
     float MaxHealth { get; }
@@ -146,7 +146,7 @@ public interface IDamageable
     /// tax every one of them for a field only the health-event path reads. <see cref="Jmodot.Implementation.Health.HealthComponent"/> offers
     /// the widened entry point on its own type.
     /// </remarks>
-    void TakeDamage(float amount, object source, DamageKind kind = DamageKind.Direct);
+    void TakeDamage(float amount, object? source, DamageKind kind = DamageKind.Direct);
 }
 
 /// <summary>
@@ -161,5 +161,5 @@ public interface IHealable
     /// </summary>
     /// <param name="amount">The amount of health to restore. Should be positive.</param>
     /// <param name="source">The object responsible for the healing.</param>
-    void Heal(float amount, object source);
+    void Heal(float amount, object? source);
 }

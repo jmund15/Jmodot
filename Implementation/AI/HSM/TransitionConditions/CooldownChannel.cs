@@ -34,16 +34,14 @@ public partial class CooldownChannel : Resource
     {
         System.ArgumentNullException.ThrowIfNull(bb);
         this.ValidateOnce();
-        // Fail-closed on the authored duration: NaN passes every '< 0' test and a negative arm would
-        // read as pre-elapsed — both collapse to a zero-length rest with one authored-data warning.
         var duration = this.DurationSeconds;
         if (!float.IsFinite(duration) || !(duration >= 0f))
         {
             JmoLogger.Warning(this, $"[Cooldown] DurationSeconds is {duration}; arming with 0 instead.");
-            duration = 0f;
         }
 
-        bb.Set(this.ReadyAtKey, GameClock.NowSeconds + duration);
+        // The blackboard holds plain values, so the wait is stored as the moment it ends.
+        bb.Set(this.ReadyAtKey, Cooldown.Until(GameClock.NowSeconds, duration).ReadyAt);
     }
 
     /// <summary>Whether the cooldown has elapsed. A blackboard never armed is ready.</summary>
@@ -54,7 +52,7 @@ public partial class CooldownChannel : Resource
         this.ValidateOnce();
         if (!bb.TryGet<double>(this.ReadyAtKey, out var readyAt)) { return true; }
 
-        return GameClock.NowSeconds >= readyAt;
+        return new Cooldown(readyAt).IsReady(GameClock.NowSeconds);
     }
 
     // Reflection-backed export validation is too heavy for a per-BT-tick path — validate once per

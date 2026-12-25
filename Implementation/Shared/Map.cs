@@ -57,7 +57,7 @@ public class Map<T1, T2> : IEnumerable<KeyValuePair<T1, T2>>
         this._reverse.Remove(revKey);
     }
 
-    public void Remove(T2 t2)
+    public void RemoveBySecond(T2 t2)
     {
         if (!this._reverse.TryGetValue(t2, out var forwardKey))
         {

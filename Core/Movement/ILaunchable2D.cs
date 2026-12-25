@@ -10,6 +10,6 @@ using Godot;
 /// </summary>
 public interface ILaunchable2D
 {
-    /// <summary>Apply <paramref name="velocity"/> to the body as its post-release motion (world space, units/sec).</summary>
+    /// <summary>Add <paramref name="velocity"/> to the body's motion (world space, units/sec).</summary>
     void Launch(Vector2 velocity);
 }

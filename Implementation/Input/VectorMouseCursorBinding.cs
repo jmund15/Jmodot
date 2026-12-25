@@ -10,7 +10,7 @@ public partial class VectorMouseCursorBinding : VectorBindingBase
     {
         if (entity == null || !GodotObject.IsInstanceValid(entity))
         {
-            JmoLogger.Error(null, "VectorMouseCursorBinding: entity is null — caller must provide a valid Node3D.");
+            JmoLogger.Error(this, "VectorMouseCursorBinding: entity is null — caller must provide a valid Node3D.");
             return Vector2.Zero;
         }
 

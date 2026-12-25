@@ -106,11 +106,21 @@ public static class AtomicFileHelper
     }
 
     /// <summary>
-    /// Writes <paramref name="text"/> to <paramref name="path"/> and waits until it is on the disk, because the system
+    /// Creates the folder <paramref name="path"/> sits in, when it is missing. A failure is left to the write that
+    /// follows, which reports it.
+    /// </summary>
+    public static void EnsureFolder(string path) => DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to <paramref name="path"/>, creating its folder first, and waits until it is on the disk, because the system
     /// can otherwise make a later rename permanent before the content, and a power cut in between damages the file that
     /// was just put in place. Retries as <see cref="RenameWithRetry"/> does.
     /// </summary>
-    public static Error WriteText(string path, string text) => Retry(() => TryWriteText(path, text));
+    public static Error WriteText(string path, string text)
+    {
+        EnsureFolder(path);
+        return Retry(() => TryWriteText(path, text));
+    }
 
     /// <summary>
     /// Copies <paramref name="from"/> to <paramref name="to"/> and leaves <paramref name="from"/> where it is. The copy

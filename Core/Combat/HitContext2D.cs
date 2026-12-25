@@ -11,12 +11,12 @@ public sealed record class HitContext2D
     /// <summary>
     /// The root owner of the attack (e.g., The Player).
     /// </summary>
-    public Node Attacker { get; init; }
+    public Node? Attacker { get; init; }
 
     /// <summary>
     /// The specific object causing the hit (e.g., The Arrow, The Sword, The Trap).
     /// </summary>
-    public Node Source { get; init; }
+    public Node? Source { get; init; }
 
     /// <summary>
     /// The normalized direction from the Source/Attacker to the Victim.

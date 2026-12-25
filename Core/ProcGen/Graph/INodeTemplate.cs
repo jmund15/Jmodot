@@ -13,13 +13,15 @@ public interface INodeTemplate
     /// <summary>Identifier of this template (e.g. "combat_room", "junction").</summary>
     StringName TemplateId { get; }
 
-    /// <summary>The connection points this template exposes.</summary>
+    /// <summary>
+    ///     The connection points this template exposes. A drawn room may be entered by any door that fits; a pinned room, or
+    ///     a pin's required neighbour, by its first that does, so the door order says which side of a set piece is its front.
+    /// </summary>
     IReadOnlyList<IGraphPort> Ports { get; }
 
     /// <summary>
-    ///     The structural role this template plays during routing (<see cref="TemplateRole.Body" />
-    ///     vs <see cref="TemplateRole.Connector" />). Engine-readable so the generator can order
-    ///     routing candidates by role without downcasting to a concrete template type (boundary rule).
+    ///     The kind of room this template is (<see cref="TemplateRole.Body" /> or <see cref="TemplateRole.Connector" />).
+    ///     Engine-readable so a rule can bias by kind without downcasting to a concrete template type.
     /// </summary>
     TemplateRole Role { get; }
 }

@@ -7,7 +7,6 @@ using Core.Components;
 using Core.Pooling;
 using Core.Shared.Attributes;
 using Shared;
-using System;
 using StatAttribute = Core.Stats.Attribute;
 
 /// <summary>
@@ -26,15 +25,12 @@ using StatAttribute = Core.Stats.Attribute;
 [Tool, GlobalClass]
 public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetable
 {
-    private const float EngineDefaultMass = 1f;
-
     /// <summary>The stat that sets the body's mass. Heavier is harder to push.</summary>
     [Export, RequiredExport]
     public StatAttribute MassAttribute { get; set; } = null!;
 
-    private Core.Stats.StatController? _stats;
+    private StatMassLink? _mass;
     private RigidBody2D? _body;
-    private bool _warnedInvalidMass;
 
     public bool IsInitialized { get; private set; }
     public event System.Action Initialized = delegate { };
@@ -61,13 +57,13 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
             return false;
         }
 
-        if (!bb.TryGet(BBDataSig.Stats, out _stats) || _stats == null)
+        if (!bb.TryGet(BBDataSig.Stats, out Core.Stats.StatController? stats) || stats == null)
         {
             JmoLogger.Error(this, "RigidBodyMassController2D requires StatController in Blackboard!");
             return false;
         }
 
-        bb.TryGet(BBDataSig.Agent, out Node agent);
+        bb.TryGet(BBDataSig.Agent, out Node? agent);
         if (agent is not RigidBody2D body)
         {
             JmoLogger.Error(this,
@@ -77,10 +73,8 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
         }
 
         _body = body;
-        FollowStat(_stats);
-
-        var currentMass = _stats.GetStatValue<float>(MassAttribute, EngineDefaultMass);
-        WriteMass(currentMass);
+        _mass ??= new StatMassLink(this, SetBodyMass);
+        _mass.Follow(stats, MassAttribute);
 
         IsInitialized = true;
         Initialized();
@@ -89,48 +83,13 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
 
     public void OnPostInitialize() { }
 
-    private void FollowStat(Core.Stats.StatController? source)
-        => this.RebindWhileInTree<Core.Stats.StatController, Action<Variant>>(source, OnMassChanged,
-            (s, h) => s.Subscribe(MassAttribute, h), (s, h) => s.Unsubscribe(MassAttribute, h));
-
     public Node GetUnderlyingNode() => this;
 
-    private void OnMassChanged(Variant newValue)
+    private void SetBodyMass(float mass)
     {
-        switch (newValue.VariantType)
+        if (GodotObject.IsInstanceValid(_body))
         {
-            case Variant.Type.Float:
-            case Variant.Type.Int:
-                WriteMass(newValue.AsSingle());
-                break;
-            default:
-                JmoLogger.Warning(this,
-                    $"RigidBodyMassController2D received a Mass stat change of unexpected Variant " +
-                    $"type ({newValue.VariantType}) — the previously written Mass stands.");
-                break;
-        }
-    }
-
-    // Guards the engine's own division against a stat resolving to zero or non-finite — an
-    // entity with an incomplete sheet should still move, not degenerate the body's physics.
-    private void WriteMass(float mass)
-    {
-        if (!(mass > 0f) || !float.IsFinite(mass))
-        {
-            if (!_warnedInvalidMass)
-            {
-                JmoLogger.Warning(this,
-                    $"RigidBodyMassController2D resolved a non-positive or non-finite Mass ({mass}) — " +
-                    "leaving the engine default in place.");
-                _warnedInvalidMass = true;
-            }
-
-            return;
-        }
-
-        if (_body != null)
-        {
-            _body.Mass = mass;
+            _body!.Mass = mass;
         }
     }
 
@@ -151,24 +110,12 @@ public partial class RigidBodyMassController2D : Node, IComponent, IPoolResetabl
     }
 
     /// <summary>
-    /// Resets state for pool reuse. Unsubscribes from stat changes to prevent subscription leaks
-    /// and restores the engine default Mass — its one home outside the component that restores it.
+    /// Resets state for pool reuse: stops following the stat and puts the engine's default mass back.
     /// </summary>
     public void OnPoolReset()
     {
-        if (_stats != null && MassAttribute != null)
-        {
-            FollowStat(null);
-        }
-
-        if (_body != null && GodotObject.IsInstanceValid(_body))
-        {
-            _body.Mass = EngineDefaultMass;
-        }
-
-        _stats = null;
+        _mass?.Release();
         _body = null;
-        _warnedInvalidMass = false;
         IsInitialized = false;
     }
 }

@@ -12,7 +12,6 @@ using Jmodot.Core.Visual.Sprite;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Interaction.Attachment;
 using Jmodot.Implementation.Visual.Animation.Sprite;
-using Shared;
 using GCol = Godot.Collections;
 
 /// <summary>
