@@ -7,7 +7,7 @@ using Jmodot.Core.ProcGen.Graph;
 ///     Spatial port-compatibility predicate: two ports are compatible iff their types match
 ///     (delegating to <see cref="PortTypes.Matches" /> — the kernel's single type predicate) AND
 ///     their door-width ranges <c>[MinWidthCells, WidthCells]</c> intersect. Throws on a non-<see cref="ISpatialPort" /> input — never a
-///     silent type-only fallback. The stage-1 kernel never calls this; only the stage-2 embedder does.
+///     silent type-only fallback.
 /// </summary>
 public static class PortCompatibility
 {
