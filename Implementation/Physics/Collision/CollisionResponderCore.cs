@@ -59,6 +59,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
 
     // Post-bounce gravity modifier flag (applied once)
     private bool _gravityModified;
+    // The stat sheet holding this core's modifiers; a later Initialize may bring a different one.
+    private IStatProvider? _modifiedStats;
 
     // Factory-level post-bounce stat modifier config (strategy-agnostic)
     private Attr? _gravityScaleAttribute;
@@ -139,6 +141,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
         _lastPierceHitTimes.Clear();
         _lastBounceFrame = ulong.MaxValue;
         _gravityModified = false;
+        _modifiedStats?.RemoveAllModifiersFromSource(this);
+        _modifiedStats = null;
     }
 
     public bool HandleCollision(ICollisionResponseHost host, CollisionContact contact)
@@ -464,6 +468,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
             return;
         }
 
+        _modifiedStats = statProvider;
+
         // One-time gravity modifier — makes entity arc more after first bounce
         if (!_gravityModified && _gravityScaleAttribute != null)
         {
@@ -502,6 +508,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
         {
             return;
         }
+
+        _modifiedStats = statProvider;
 
         // Per-pierce speed modifier — compounding velocity retention
         var speedMod = new FloatAttributeModifier(
