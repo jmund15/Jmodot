@@ -59,7 +59,7 @@ public static class ResourceExts
         if (value == null)
         {
             throw new ResourceConfigurationException(
-                $"Required export '{memberName}' must be assigned for resource {owner.ResourceName}.", owner);
+                $"Required export '{memberName}' must be assigned for resource {owner.DisplayLabel()}.", owner);
         }
 
         if (value is Resource nestedResource)
@@ -79,7 +79,7 @@ public static class ResourceExts
             if (element == null)
             {
                 throw new ResourceConfigurationException(
-                    $"Required export '{memberName}[{index}]' must be assigned for resource {owner.ResourceName}.", owner);
+                    $"Required export '{memberName}[{index}]' must be assigned for resource {owner.DisplayLabel()}.", owner);
             }
 
             if (element is Resource nestedElement)

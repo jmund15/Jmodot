@@ -39,6 +39,7 @@ public static class JmoLogger
         {
             null => "<null>",
             string s => s,
+            Type type => type.Name,
             _ => context.GetType().Name,
         };
         _TestOnLogEmitted?.Invoke(level, tag, message);
@@ -149,58 +150,73 @@ public static class JmoLogger
         int callerLineNumber,
         string callerMemberName)
     {
-        // Gracefully handle cases where a null context is passed.
-        if (context == null)
-        {
-            return $"[NULL CONTEXT] {level}: {message}";
-        }
-
-        string contextStr;
-        string ownerStr;
-
-        // Intelligently format the context string based on the object's type.
-        switch (context)
-        {
-            case Node node:
-                var nodeOwner = (node.IsInsideTree()) ? (owner ?? node.GetOwner()) : null;
-                ownerStr = nodeOwner != null ? $" (Owner: {nodeOwner.GetPath()})" : "";
-                if (node is ILogIdentity nodeIdentity && !string.IsNullOrEmpty(nodeIdentity.LogLabel))
-                {
-                    contextStr = $"[{nodeIdentity.LogLabel}]{ownerStr}";
-                    break;
-                }
-
-                var pathStr = (node.IsInsideTree()) ? node.GetPath().ToString() : "[Detached]";
-                contextStr = $"[{node.GetType().Name} @ '{pathStr}']{ownerStr}";
-                break;
-            case Resource resource:
-                ownerStr = owner != null ? $" (Owner: {owner.GetPath()})" : "";
-                contextStr = $"[{resource.GetType().Name} @ '{resource.ResourcePath}']{ownerStr}";
-                break;
-            default:
-                if (context is ILogIdentity objectIdentity && !string.IsNullOrEmpty(objectIdentity.LogLabel))
-                {
-                    contextStr = $"[{objectIdentity.LogLabel}]";
-                    break;
-                }
-
-                // If it overrides ToString(), use it. Otherwise use Type Name.
-                var str = context.ToString() ?? string.Empty;
-                // Check if default ToString (Namespace.ClassName) was returned
-                if (str == context.GetType().ToString())
-                {
-                    contextStr = $"[{context.GetType().Name}]";
-                }
-                else { contextStr = $"[{context.GetType().Name}: {str}]"; }
-                break;
-        }
-
         // Extract just the filename from the full path for cleaner output.
         var fileName = System.IO.Path.GetFileName(callerFilePath);
         var callerInfo = $"{fileName}:{callerLineNumber} in {callerMemberName}()";
 
-        return $"{contextStr} " +
+        return $"{ContextLabel(context, owner)} " +
                $"\n{level}: {message} @ {callerInfo}";
+    }
+
+    private static string ContextLabel(object? context, Node? owner)
+    {
+        switch (context)
+        {
+            case null:
+                return "[NULL CONTEXT]" + OwnerSuffix(owner);
+            case Type type:
+                return $"[{type.Name}]" + OwnerSuffix(owner);
+            case GodotObject freed when !GodotObject.IsInstanceValid(freed):
+                return $"[{freed.GetType().Name} (freed)]" + OwnerSuffix(owner);
+        }
+
+        var shownOwner = owner;
+        if (shownOwner == null && context is Node inTree && inTree.IsInsideTree())
+        {
+            shownOwner = inTree.GetOwner();
+        }
+
+        if (context is ILogIdentity identity && !string.IsNullOrEmpty(identity.LogLabel))
+        {
+            return $"[{identity.LogLabel}]" + OwnerSuffix(shownOwner);
+        }
+
+        var typeName = context.GetType().Name;
+        switch (context)
+        {
+            case Node node:
+                var path = node.IsInsideTree() ? node.GetPath().ToString() : "[Detached]";
+                return $"[{typeName} @ '{path}']" + OwnerSuffix(shownOwner);
+            case Resource resource:
+                var label = resource.DisplayLabel();
+                return (label == typeName ? $"[{typeName}]" : $"[{typeName} @ '{label}']") + OwnerSuffix(shownOwner);
+            default:
+                // A ToString() left at its default only repeats the type.
+                var text = context.ToString() ?? string.Empty;
+                return (text == context.GetType().ToString() ? $"[{typeName}]" : $"[{typeName}: {text}]")
+                       + OwnerSuffix(shownOwner);
+        }
+    }
+
+    private static string OwnerSuffix(Node? owner)
+    {
+        if (owner == null)
+        {
+            return string.Empty;
+        }
+
+        if (!GodotObject.IsInstanceValid(owner))
+        {
+            return " (Owner: [Freed])";
+        }
+
+        if (owner.IsInsideTree())
+        {
+            return $" (Owner: {owner.GetPath()})";
+        }
+
+        var name = owner.Name.ToString();
+        return $" (Owner: {(name.Length > 0 ? name : owner.GetType().Name)})";
     }
 
     /// <summary>The one write path: every public log call goes through here, so each reaches the test spy.</summary>

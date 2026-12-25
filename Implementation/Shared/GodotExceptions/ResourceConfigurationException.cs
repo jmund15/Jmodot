@@ -10,16 +10,19 @@ using Godot;
 /// </summary>
 public class ResourceConfigurationException : GodotConfigurationException
 {
-    /// <summary>The name of the Resource where the configuration error occurred.</summary>
+    /// <summary>The name of the Resource where the configuration error occurred; its path or type when it has none.</summary>
     public string ResourceName => ObjectName;
 
     public ResourceConfigurationException(string message, Resource resource)
-        : base(message, resource.ResourceName) // <-- Pass the correct name property
+        : base(message, LabelOf(resource))
     {
     }
 
     public ResourceConfigurationException(string message, Resource resource, Exception inner)
-        : base(message, resource.ResourceName, inner)
+        : base(message, LabelOf(resource), inner)
     {
     }
+
+    private static string LabelOf(Resource resource)
+        => string.IsNullOrEmpty(resource.ResourceName) ? resource.DisplayLabel() : resource.ResourceName;
 }
