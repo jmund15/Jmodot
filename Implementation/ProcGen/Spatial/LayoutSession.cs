@@ -82,7 +82,7 @@ internal sealed class LayoutSession : ILayoutAdvisor
             return null;
         }
 
-        ISpatialPort? port = node.Template.Ports.OfType<ISpatialPort>().FirstOrDefault(p => p.NameOf() == portName);
+        ISpatialPort? port = node.Template.Ports.OfType<ISpatialPort>().FirstOrDefault(p => p.Name == portName);
         return port == null ? null : SpatialPoseMath.SpanOf(pose, spatial.FootprintCells, port);
     }
 
