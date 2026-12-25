@@ -301,6 +301,12 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
     {
         foreach (IReadOnlyList<IGraphEdge> cycle in block.Cycles)
         {
+            // Both tests below add up door positions only, and a corridor adds free length and sideways shift.
+            if (MayTakeCorridor(cycle, infos, state.Rules))
+            {
+                continue;
+            }
+
             var cycleNodes = CycleNodeRing(cycle);
             var perNodeDeltas = cycleNodes
                 .Select(id => AnchorDeltaOptionsOf(infos[id], state))
@@ -321,6 +327,28 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         }
 
         return null;
+    }
+
+    private static bool MayTakeCorridor(
+        IReadOnlyList<IGraphEdge> cycle, Dictionary<StringName, NodeInfo> infos, ConnectorRules rules)
+    {
+        if (rules.Policy == ConnectorPolicy.AbutmentOnly)
+        {
+            return false;
+        }
+
+        return cycle.Any(edge =>
+        {
+            if (edge.Provenance.Kind != EdgeProvenanceKind.Loop)
+            {
+                return false;
+            }
+
+            NodeInfo from = infos[edge.From.Id];
+            NodeInfo to = infos[edge.To.Id];
+            return from.Ports.Any(a => from.Template.CanRealizeConnectorAt(a) && to.Ports.Any(b =>
+                to.Template.CanRealizeConnectorAt(b) && PortCompatibility.Matches((IGraphPort)a, (IGraphPort)b)));
+        });
     }
 
     // internal (not private) so the ring walk is directly unit-testable without a full Embed —
