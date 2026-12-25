@@ -36,7 +36,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
     public void StartAnim(StringName animName)
     {
         // Add a check for robustness to prevent Godot errors for non-existent animations.
-        if (this.SpriteFrames.HasAnimation(animName))
+        if (HasAnimation(animName))
         {
             this.Play(animName);
         }
@@ -104,7 +104,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
         AnimStopped.Invoke(stoppedAnim);
     }
     bool IAnimComponent.IsPlaying() => base.IsPlaying();
-    public bool HasAnimation(StringName animName) => this.SpriteFrames.HasAnimation(animName);
+    public bool HasAnimation(StringName animName) => this.SpriteFrames?.HasAnimation(animName) ?? false;
     public StringName GetCurrAnimation() => this.Animation;
     float IAnimComponent.GetSpeedScale() => this.SpeedScale;
     void IAnimComponent.SetSpeedScale(float speedScale) => this.SpeedScale = speedScale;
@@ -125,7 +125,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
     // Where the engine leaves a one-shot that ran out, and where SeekPos puts one seeked to its end.
     private bool IsCompleted()
         => !base.IsPlaying()
-           && SpriteFrames.HasAnimation(Animation)
+           && HasAnimation(Animation)
            && Frame == SpriteFrames.GetFrameCount(Animation) - 1
            && FrameProgress >= 1f;
 
@@ -137,25 +137,22 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
         float fps = (float)SpriteFrames.GetAnimationSpeed(Animation);
         if (fps <= 0) { return false; }
 
-        // Convert Time (seconds) -> Frame Index
-        int targetFrame = Mathf.FloorToInt(time * fps);
+        // The last frame whose start the time has reached; the margin absorbs a position's rounding.
+        float units = time * fps + 0.0001f;
         int maxFrame = SpriteFrames.GetFrameCount(Animation) - 1;
+        int targetFrame = 0;
+        float end = 0f;
+        for (; targetFrame < maxFrame; targetFrame++)
+        {
+            end += SpriteFrames.GetFrameDuration(Animation, targetFrame);
+            if (units < end) { break; }
+        }
 
-        // Clamp to ensure we don't crash or loop unexpectedly during a seek
-        this.Frame = Mathf.Clamp(targetFrame, 0, maxFrame);
+        this.Frame = targetFrame;
         return true;
     }
 
-    public float GetCurrAnimationLength()
-    {
-        if (SpriteFrames == null || !SpriteFrames.HasAnimation(Animation)) { return 0f; }
-
-        float fps = (float)SpriteFrames.GetAnimationSpeed(Animation);
-        if (fps <= 0) { return 0f; }
-
-        // Length = Total Frames / FPS
-        return SpriteFrames.GetFrameCount(Animation) / fps;
-    }
+    public float GetCurrAnimationLength() => GetAnimationLength(Animation);
 
     public float GetAnimationLength(StringName animName)
     {
@@ -164,7 +161,7 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
         float fps = (float)SpriteFrames.GetAnimationSpeed(animName);
         if (fps <= 0) { return 0f; }
 
-        return SpriteFrames.GetFrameCount(animName) / fps;
+        return FrameUnits(animName, SpriteFrames.GetFrameCount(animName)) / fps;
     }
 
     public float GetCurrAnimationPosition()
@@ -174,12 +171,22 @@ public partial class AnimatedSprite3DComponent : AnimatedSprite3D, IAnimComponen
         float fps = (float)SpriteFrames.GetAnimationSpeed(Animation);
         if (fps <= 0) { return 0f; }
 
-        // Position = Current Frame / FPS
-        return this.Frame / fps;
+        return FrameUnits(Animation, this.Frame) / fps;
+    }
+
+    // How long the first frameCount frames last, in frames at the clip's speed: a held frame counts for more than one.
+    private float FrameUnits(StringName animName, int frameCount)
+    {
+        float units = 0f;
+        for (int i = 0; i < frameCount; i++)
+        {
+            units += SpriteFrames.GetFrameDuration(animName, i);
+        }
+        return units;
     }
     public string[] GetAnimationList()
     {
-        return SpriteFrames.GetAnimationNames();
+        return SpriteFrames?.GetAnimationNames() ?? [];
     }
 
     public bool IsAnimationLooping(StringName animName)

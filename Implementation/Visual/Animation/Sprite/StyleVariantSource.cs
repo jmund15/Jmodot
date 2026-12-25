@@ -14,26 +14,18 @@ public partial class StyleVariantSource : AnimVariantSource
     /// <summary>The style names that may be chosen. The first one is the starting style.</summary>
     [Export] private Array<string> _styleOptions = new();
 
-    private string _currentVariant = "";
-
-    public StyleVariantSource()
-    {
-        // Initialize with the first style if available.
-        if (_styleOptions.Count > 0)
-        {
-            _currentVariant = _styleOptions[0];
-        }
-    }
+    private string? _chosen;
 
     /// <summary>
-    /// Called by the AnimationOrchestrator to update the active style.
+    /// Changes the active style. A name that is not one of the options is ignored.
     /// </summary>
     public void UpdateStyle(string styleName)
     {
         if (_styleOptions.Contains(styleName))
         {
-            _currentVariant = styleName;
+            _chosen = styleName;
         }
     }
-    public override string GetAnimVariant() => _currentVariant;
+    // Read here, not in a constructor: the exported options are not loaded yet there.
+    public override string GetAnimVariant() => _chosen ?? (_styleOptions.Count > 0 ? _styleOptions[0] : "");
 }
