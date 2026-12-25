@@ -22,11 +22,18 @@ public partial class EffectivenessEntry : Resource
     /// a negative value is out of contract and <see cref="EffectivenessChart.Validate"/> throws on it
     /// at load — and must stay at <c>1.0</c> on an <see cref="EffectivenessCellKind.Immunity"/> row,
     /// which substitutes its own scale.</summary>
-    [Export(PropertyHint.Range, "0,5,0.01,or_greater")] public float Multiplier { get; private set; } = 1.0f;
+    [Export(PropertyHint.Range, "0,5,0.01,or_greater")] public float Multiplier
+    {
+        // The editor hides the number on an Immunity row, so there it reads and saves as the neutral one. The
+        // number set before stays, and shows again when the row scales again.
+        get => Engine.IsEditorHint() && this.Kind == EffectivenessCellKind.Immunity ? 1.0f : this._multiplier;
+        private set => this._multiplier = value;
+    }
+    private float _multiplier = 1.0f;
 
     /// <summary>Whether the row scales the hit by <see cref="Multiplier"/> or suppresses it outright.
-    /// <see cref="EffectivenessCellKind.Immunity"/> substitutes its own multiplier, so authoring it
-    /// hides <see cref="Multiplier"/>, which must stay at its <c>1.0</c> default on such a row.</summary>
+    /// <see cref="EffectivenessCellKind.Immunity"/> substitutes its own multiplier, so in the editor such a
+    /// row hides <see cref="Multiplier"/> and saves it as the neutral <c>1.0</c>.</summary>
     [Export] public EffectivenessCellKind Kind
     {
         get => this._kind;

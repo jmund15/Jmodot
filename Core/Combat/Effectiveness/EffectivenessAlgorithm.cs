@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using Jmodot.Core.Identification;
 
 /// <summary>
-///     Pure, CLR-testable core for the effectiveness chart's three-step resolution (§3.2): minimal-reduction
+///     Pure, CLR-testable core for the effectiveness chart's three-step resolution: minimal-reduction
 ///     with weight carry-forward, per-carried-pair most-specific-wins via the shared <see cref="CategoryPairMatcher"/>,
 ///     and multiply over distinct winning entries. No Godot object is allocated by this code — it reads the
 ///     passed-in categories and entries and does pure CLR math — so pure-Logic tests reach no engine allocation.
@@ -19,7 +19,9 @@ public static class EffectivenessAlgorithm
     ///     most specific matching row (attacker-first, via <see cref="CategoryPairMatcher"/>), and the total
     ///     is the product over DISTINCT winning entries of <c>1 + (m − 1)·w_att·w_def</c>. An
     ///     <see cref="EffectivenessCellKind.Immunity"/> row uses <c>m = 0</c> (absolute when both sides'
-    ///     selecting weights are 1.0, graded otherwise). Unauthored pairs contribute <c>1.0</c>.
+    ///     selecting weights are 1.0, graded otherwise). Unauthored pairs contribute <c>1.0</c>. A null
+    ///     category counts for nothing, and a weight is held between 0 and 1 (not a number reads as 0), so
+    ///     rows with non-negative multipliers never produce a negative total.
     /// </summary>
     /// <remarks>
     ///     Each side supplies its OWN weight function: the two sides routinely carry the same
@@ -133,9 +135,10 @@ public static class EffectivenessAlgorithm
         for (int i = 0; i < carried.Count; i++)
         {
             var c = carried[i];
+            if (c == null) { continue; }
             for (int j = 0; j < carried.Count; j++)
             {
-                if (i == j) { continue; }
+                if (i == j || carried[j] == null) { continue; }
                 if (IsStrictAncestor(c, carried[j]))
                 {
                     dropped.Add(c);
@@ -148,16 +151,16 @@ public static class EffectivenessAlgorithm
         var weight = new Dictionary<Category, float>();
         foreach (var c in carried)
         {
-            if (dropped.Contains(c)) { continue; }
+            if (c == null || dropped.Contains(c)) { continue; }
 
             survivors.Add(c);
-            float w = weightOf(c);
+            float w = ClampedWeight(weightOf, c);
             foreach (var ancestor in carried)
             {
-                if (ancestor == c) { continue; }
+                if (ancestor == null || ancestor == c) { continue; }
                 if (!dropped.Contains(ancestor)) { continue; }
                 if (!IsStrictAncestor(ancestor, c)) { continue; }
-                float wa = weightOf(ancestor);
+                float wa = ClampedWeight(weightOf, ancestor);
                 if (wa > w) { w = wa; }
             }
             weight[c] = w;
@@ -165,6 +168,14 @@ public static class EffectivenessAlgorithm
 
         weightBySurvivor = weight;
         return survivors;
+    }
+
+    // The weight function is a game's own. Outside 0..1 a factor can turn negative, and two of those multiply
+    // into a bonus.
+    private static float ClampedWeight(Func<Category, float> weightOf, Category category)
+    {
+        float weight = weightOf(category);
+        return weight > 0f ? Math.Min(weight, 1f) : 0f;
     }
 
     private static bool IsStrictAncestor(Category ancestor, Category descendant)

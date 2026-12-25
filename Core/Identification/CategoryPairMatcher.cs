@@ -17,38 +17,10 @@ public static class CategoryPairMatcher
     /// <summary>
     ///     Hops up <paramref name="from"/>'s ParentCategories to reach <paramref name="to"/> by
     ///     CategoryName; 0 if equal; MIN over paths under multiple inheritance; <see cref="Unreachable"/>
-    ///     if not reached. The walk guard is REFERENCE-keyed (a same-named but distinct ancestor must
-    ///     not sever a broadening path) — matching <see cref="Category.IsOrDescendsFrom"/>, the gate this
-    ///     matcher calls. Do not conflate the two (name-keyed matching, reference-keyed guard).
+    ///     if not reached. Answered from <see cref="DistancesFrom"/>.
     /// </summary>
     public static int AncestorDistance(Category from, Category to)
-    {
-        if (from.CategoryName == to.CategoryName) { return 0; }
-
-        // Breadth-first, so the first name match IS the minimum. A depth-first walk cannot share one
-        // visited set across sibling branches without a long path claiming a node the short path needs.
-        var visited = new HashSet<Category>(ReferenceEqualityComparer.Instance) { from };
-        var frontier = new List<Category> { from };
-        int distance = 0;
-
-        while (frontier.Count > 0)
-        {
-            distance++;
-            var next = new List<Category>();
-            foreach (var node in frontier)
-            {
-                foreach (var parent in node.ParentCategories)
-                {
-                    if (parent == null) { continue; }
-                    if (parent.CategoryName == to.CategoryName) { return distance; }
-                    if (!visited.Add(parent)) { continue; }
-                    next.Add(parent);
-                }
-            }
-            frontier = next;
-        }
-        return Unreachable;
-    }
+        => DistancesFrom(from).TryGetValue(NameOf(to), out int distance) ? distance : Unreachable;
 
     /// <summary>
     ///     Selects the most-specific matching candidate among <paramref name="candidates"/> for the
@@ -58,7 +30,9 @@ public static class CategoryPairMatcher
     ///     <paramref name="priority"/>, then a deterministic total order on <paramref name="name"/>
     ///     (ordinal, lower wins). Returns the winning candidate, or default when none match. When a
     ///     residual tie (equal specificity AND equal priority) is broken, <paramref name="onAmbiguousTie"/>
-    ///     fires once with the colliding (prior winner, challenger) pair so the caller can warn.
+    ///     fires once with the colliding (prior winner, challenger) pair so the caller can warn. A damage chart
+    ///     and a disposition table pass <paramref name="firstAxisDominates"/> true: how specific the attacker
+    ///     or observer match is decides before the other side does.
     /// </summary>
     public static T? SelectMostSpecific<T>(
         IReadOnlyList<T> candidates,
@@ -153,9 +127,9 @@ public static class CategoryPairMatcher
     /// <summary>
     ///     Name-keyed minimum-hop distance from <paramref name="from"/> to itself (0) and to every
     ///     ancestor reachable through <see cref="Category.ParentCategories"/>. Answers both halves of a
-    ///     candidate match: presence is <see cref="Category.IsOrDescendsFrom"/>, the value is
-    ///     <see cref="AncestorDistance"/>. Name-keyed and reference-guarded exactly as those two are, so
-    ///     a same-named but distinct ancestor neither matches nor severs a broadening path. Walked once per
+    ///     candidate match: presence is <see cref="Category.IsOrDescendsFrom"/>, the value is the hop count.
+    ///     Name-keyed and reference-guarded as that method is, so a same-named but distinct ancestor neither
+    ///     matches nor severs a broadening path. Walked once per
     ///     category and remembered until <see cref="Category.HierarchyVersion"/> moves: target selection asks for
     ///     every candidate of every NPC every tick.
     /// </summary>
