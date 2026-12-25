@@ -113,3 +113,4 @@ What a game must change when it updates the library. One line for each public ty
 - `Raycast3DArraySensor3D` is removed with no replacement: it never cast a ray, so it saw nothing.
 - `NoDirAnimationSuffixes` and `no_dir_suffixes.tres` are removed: a sprite with no direction suffixes has one direction. Clear the slot.
 - `MechanicData`, `MechanicType`, `DashMechanicData`, `ImpulseMechanicData`, `EntityStatSheet.MechanicLibrary` and `IStatProvider.GetMechanicData` are removed: nothing read them. A game that implements `IStatProvider` deletes that method, and settings of a mechanic go on the component that uses them.
+- `FormationDefinition` offsets: -Z is forward, as `FormationController` has always laid them out; the doc said +Z. A formation authored to that doc mirrors its Z values. `FormationCoordinator` now deals slots for the facing it last got from `UpdateFormationPositions` (before, always world -Z) and deals them again when that facing changes.

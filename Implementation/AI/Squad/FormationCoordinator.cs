@@ -30,6 +30,7 @@ public partial class FormationCoordinator : Node
 
     private FormationDefinition? _currentFormation;
     private FormationAnchorMode _currentAnchorMode;
+    private Vector3 _facing = Vector3.Forward;
     private ISlotAssignmentStrategy _slotStrategy = new NearestSlotStrategy();
 
     public override void _EnterTree()
@@ -95,6 +96,13 @@ public partial class FormationCoordinator : Node
     /// <summary>Updates formation slot world positions based on anchor and forward direction.</summary>
     public void UpdateFormationPositions(Vector3 anchorPosition, Vector3 anchorForward)
     {
+        // Slots are dealt for one facing, so a turn deals them again.
+        if (!anchorForward.IsZeroApprox() && !anchorForward.Normalized().IsEqualApprox(_facing))
+        {
+            _facing = anchorForward.Normalized();
+            ReassignSlots();
+        }
+
         var squadGraph = _roster.SquadGraph;
         if (_currentFormation == null || squadGraph == null)
         {
@@ -155,14 +163,13 @@ public partial class FormationCoordinator : Node
 
         var relativeMemberPositions = memberPositions.Select(p => p - centroid).ToList();
 
-        // Relative frame, centroid-origin: FormationAnchorMode.Leader here selects the local slot
-        // layout basis (zero anchor, Vector3.Forward) for the relative-assignment slot set — it is
-        // NOT the live formation's anchor mode, and is anchor-agnostic by design.
+        // Relative frame, centroid-origin: FormationAnchorMode.Leader here lays the slots around the zero
+        // anchor, turned to the squad's facing. It is NOT the live formation's anchor mode.
         var slotPositions = FormationController.CalculateSlotPositions(
             _currentFormation,
             FormationAnchorMode.Leader,
             Vector3.Zero,
-            Vector3.Forward);
+            _facing);
 
         int leaderIndex = ResolveLeaderIndex();
         var assignments = _slotStrategy.AssignSlots(relativeMemberPositions, slotPositions, leaderIndex);
