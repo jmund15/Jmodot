@@ -10,9 +10,9 @@ using Jmodot.Core.ProcGen.Graph;
 ///     for critical edges, and undirected Hopcroft-Tarjan for articulation nodes.
 ///     Self-contained and directly testable from hand-built topology.
 ///     <para>
-///         Scale assumption: graphs are floor-bounded (~&lt;100 nodes), so eager full-metric
-///         compute (3×BFS + CHK dominators + Hopcroft-Tarjan, each O(V+E)) at construction is
-///         acceptable. Revisit lazy per-metric caching only if a profiler flags an outsized graph.
+///         Scale assumption: graphs are floor-bounded (~&lt;100 nodes), so one full-metric
+///         compute (3×BFS + CHK dominators + Hopcroft-Tarjan, each O(V+E)) on first read is
+///         acceptable. Revisit per-metric caching only if a profiler flags an outsized graph.
 ///     </para>
 /// </summary>
 public sealed class GraphAnalyzer
