@@ -254,7 +254,7 @@ public static class FloorSetup
 
     private static void AddPinFaults(ISkeletonConfig config, List<string> faults)
     {
-        var slots = new[] { (Label: "The entrance pin", Pin: config.Spine?.SourcePin), ("The exit pin", config.Spine?.SinkPin) };
+        var slots = new[] { ("The entrance pin", config.Spine?.SourcePin), ("The exit pin", config.Spine?.SinkPin) };
         foreach ((string label, PinnedPlacement? pin) in slots)
         {
             if (pin != null && pin.AsNodeTemplate == null)

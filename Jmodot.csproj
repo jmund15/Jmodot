@@ -4,6 +4,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <!-- Above the import: the props define the drawing symbol from this. -->
     <JmodotDebugDraw>false</JmodotDebugDraw>
+    <!-- Only here: a game decides for itself what its warnings mean. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- What NuGet says about known package faults changes without a change in this code, or with no network. -->
+    <WarningsNotAsErrors>NU1900;NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
   <Import Project="Jmodot.props" />
 </Project>
