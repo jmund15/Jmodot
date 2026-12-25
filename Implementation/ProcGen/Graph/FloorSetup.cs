@@ -91,6 +91,10 @@ public static class FloorSetup
             faults.Add($"{name} has a size of {size}; every part of its size must be above 0.");
         }
 
+        faults.AddRange(room.Ports.GroupBy(door => door.Name?.ToString() ?? string.Empty)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"{name} has {group.Count()} doors named '{group.Key}'. Give each its own name."));
+
         List<ISpatialPort> doors = room.Ports.OfType<ISpatialPort>().ToList();
         foreach (ISpatialPort door in doors)
         {

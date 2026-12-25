@@ -94,3 +94,4 @@ What a game must change when it updates the library. One line for each public ty
 - New `SpreadLoopsWeight` for the loop attachment weights. With attachment weights set, a layout that knows distances now tries the pairs in a loop's reach by weight first, then the shortest corridor first; without weights nothing changes.
 - `FloorSetup` runs the library's room and door checks on every room, also on a room class with a check of its own: such a check only adds faults, and a room need not return `FloorSetup.FaultsOf(this)`.
 - `FloorSetup.FaultsOf` asks a config or room that is no Resource for its `IResourceConfigurationWarnings` too; before, that check was never run.
+- `FloorSetup` refuses a room with two doors of one name (unnamed doors included): every door is looked up by name, and a loop through such a room crashed. Name each door.
