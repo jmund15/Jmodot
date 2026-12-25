@@ -32,8 +32,8 @@ internal sealed class GraphBlock
 }
 
 /// <summary>
-///     Block-cut decomposition of a finished topology: biconnected blocks first, tree remainder
-///     (chains, branch leaves) after.
+///     Block-cut decomposition of a finished topology: its biconnected blocks, and the tree edges outside them
+///     (chains, branch leaves).
 /// </summary>
 internal sealed class BlockDecomposition
 {

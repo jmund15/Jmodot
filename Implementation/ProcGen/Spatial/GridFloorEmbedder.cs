@@ -12,10 +12,10 @@ using Jmodot.Implementation.ProcGen.Graph;
 using Jmodot.Implementation.Shared.GodotExceptions;
 
 /// <summary>
-///     RNG-free deterministic grid embedder (design-se §4). Embedding unit is the biconnected
-///     block: blocks embed holistically first (most-constrained-first, with port re-binding and
-///     conflict-directed backjump under the repair budget), the tree remainder embeds greedily
-///     after with its stage-1 bindings kept. Pose enumeration order is pinned and part of the
+///     RNG-free deterministic grid embedder (design-se §4). One search places every room, each beside a room already
+///     there, with conflict-directed backjump under the repair budget: biconnected blocks come first
+///     (most-constrained-first), then the rest of the tree. An edge of a block may move to other doors; a tree edge
+///     keeps the doors the graph names. Pose enumeration order is pinned and part of the
 ///     determinism contract: faces in template-port order, ascending slide offsets, Yaw0/90/180/270,
 ///     insertion-ordered occupancy, FNV content-derived tie-breaks. Coordinates are search-relative
 ///     until emission, where the layout normalizes to the envelope's min corner — envelope
@@ -149,8 +149,8 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             settings.BudgetPerLoopEdge, settings.MaxBudget, topology.Nodes.Count, loopEdges);
     }
 
-    // Block pass + remainder over whatever is NOT already placed in `state` — the one shared placement
-    // core behind Embed (fresh state) and Extend (state pre-seeded with frozen backbone poses).
+    // Places whatever is NOT already placed in `state` — the one shared placement core behind Embed (fresh state) and
+    // Extend (state pre-seeded with frozen backbone poses).
     private static FloorEmbedResult? PlaceAll(IFloorGraph topology, Dictionary<StringName, NodeInfo> infos, SearchState state)
     {
         var decomposition = BlockExtractor.Extract(topology);
@@ -160,22 +160,18 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             state.ReservedPorts.Add((treeEdge.To.Id, treeEdge.ToPort));
         }
 
-        foreach (GraphBlock block in OrderBlocks(decomposition.Blocks))
+        List<GraphBlock> blocks = OrderBlocks(decomposition.Blocks).ToList();
+        foreach (GraphBlock block in blocks)
         {
             FloorEmbedResult? parityFailure = CheckClosureParity(block, infos, state);
             if (parityFailure != null)
             {
                 return parityFailure;
             }
-
-            FloorEmbedResult? blockFailure = EmbedBlock(block, infos, state);
-            if (blockFailure != null)
-            {
-                return blockFailure;
-            }
         }
 
-        return EmbedRemainder(topology, infos, state);
+        var keptDoors = new HashSet<IGraphEdge>(decomposition.TreeEdges);
+        return RunSearch(SearchOrder(topology, blocks, infos, state), keptDoors, infos, state);
     }
 
 #region Test Helpers
@@ -749,28 +745,91 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
     private static int CorridorCells(Candidate candidate) => candidate.Realizations.Sum(r => r.Connector.LengthCells);
 
-    // ---- block pass ----
+    // ---- placement order ----
 
-    private static FloorEmbedResult? EmbedBlock(GraphBlock block, Dictionary<StringName, NodeInfo> infos, SearchState state)
+    // Every unplaced room, in the order the search places them: each beside a room that is placed or listed before it
+    // (a piece of the graph that nothing connects to starts over). A block comes whole, as soon as a placed room is in
+    // it; the rooms that lead to the next block come before the rest of the tree.
+    private static List<StringName> SearchOrder(
+        IFloorGraph topology, List<GraphBlock> blocks, Dictionary<StringName, NodeInfo> infos, SearchState state)
     {
-        var order = BlockPlacementOrder(block, state);
-        return RunSearch(order, rebind: true, infos, state);
+        var placed = state.Poses.Keys.ToHashSet();
+        var pending = blocks.ToList();
+        var order = new List<StringName>();
+        while (placed.Count < topology.Nodes.Count)
+        {
+            pending.RemoveAll(b => b.Nodes.All(n => placed.Contains(n.Id)));
+            GraphBlock? block = pending.FirstOrDefault(b => placed.Count == 0 || b.Nodes.Any(n => placed.Contains(n.Id)));
+            List<StringName> rooms = block != null
+                ? BlockPlacementOrder(block, placed)
+                : new List<StringName> { NextTreeRoom(topology, pending.FirstOrDefault(), infos, placed) };
+            order.AddRange(rooms);
+            placed.UnionWith(rooms);
+        }
+
+        return order;
+    }
+
+    private static StringName NextTreeRoom(
+        IFloorGraph topology, GraphBlock? nextBlock, Dictionary<StringName, NodeInfo> infos, IReadOnlySet<StringName> placed)
+    {
+        if (nextBlock != null && FirstRoomToward(nextBlock, infos, placed) is { } step)
+        {
+            return step;
+        }
+
+        IGraphEdge? frontier = topology.Edges.FirstOrDefault(e => placed.Contains(e.From.Id) != placed.Contains(e.To.Id));
+        if (frontier != null)
+        {
+            return placed.Contains(frontier.From.Id) ? frontier.To.Id : frontier.From.Id;
+        }
+
+        return topology.Source != null && !placed.Contains(topology.Source.Id)
+            ? topology.Source.Id
+            : topology.Nodes.First(n => !placed.Contains(n.Id)).Id;
+    }
+
+    // The room beside a placed one on the shortest way to the block; null when nothing connects them.
+    private static StringName? FirstRoomToward(
+        GraphBlock block, Dictionary<StringName, NodeInfo> infos, IReadOnlySet<StringName> placed)
+    {
+        var queue = new Queue<StringName>(block.Nodes.Select(n => n.Id));
+        var seen = queue.ToHashSet();
+        while (queue.Count > 0)
+        {
+            StringName room = queue.Dequeue();
+            foreach (IGraphEdge edge in infos[room].Edges)
+            {
+                StringName other = OtherEnd(edge, room);
+                if (placed.Contains(other))
+                {
+                    return room;
+                }
+
+                if (seen.Add(other))
+                {
+                    queue.Enqueue(other);
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
-    ///     Cycle-grouped placement order: walk each constituent cycle as a ring, rotated to begin
-    ///     at an already-ordered node, so every route's CLOSING node meets its closure conflict
-    ///     immediately after the route's own decisions — which keeps the backjump local to the
-    ///     branch that caused the conflict instead of churning unrelated routes. A run of unplaced
-    ///     ring nodes between placed ones is ordered ends-inward (see <see cref="EndsInward" />), so
-    ///     the meeting gap of the run is the last thing closed. A ring with no placed node keeps the
-    ///     ring-walk order.
+    ///     Cycle-grouped placement order of the block's rooms that are not in <paramref name="placed" />: walk each
+    ///     constituent cycle as a ring, rotated to begin at an already-ordered node, so every route's CLOSING node meets
+    ///     its closure conflict immediately after the route's own decisions — which keeps the backjump local to the
+    ///     branch that caused the conflict instead of churning unrelated routes. A cycle that touches no ordered or
+    ///     placed node waits until one does. A run of unplaced ring nodes between placed ones is ordered ends-inward
+    ///     (see <see cref="EndsInward" />), so the meeting gap of the run is the last thing closed. A ring with no
+    ///     placed node keeps the ring-walk order.
     /// </summary>
-    internal static List<StringName> BlockPlacementOrder(GraphBlock block, SearchState state)
+    internal static List<StringName> BlockPlacementOrder(GraphBlock block, IReadOnlySet<StringName> placed)
     {
         StringName start = block.Nodes
             .Select(n => n.Id)
-            .FirstOrDefault(id => state.Poses.ContainsKey(id))
+            .FirstOrDefault(placed.Contains)
             ?? block.Nodes
                 .OrderByDescending(n => block.Edges.Count(e => e.From.Id == n.Id || e.To.Id == n.Id))
                 .ThenBy(n => Fnv1A64(n.Id.ToString()))
@@ -790,9 +849,13 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         }
 
         Append(start);
-        foreach (IReadOnlyList<IGraphEdge> cycle in block.Cycles)
+        var waiting = block.Cycles.Select(cycle => (Cycle: cycle, Ring: CycleNodeRing(cycle))).ToList();
+        while (waiting.Count > 0)
         {
-            List<StringName> ring = CycleNodeRing(cycle);
+            int next = Math.Max(0, waiting.FindIndex(w => w.Ring.Any(id => seen.Contains(id) || placed.Contains(id))));
+            (IReadOnlyList<IGraphEdge> cycle, List<StringName> ring) = waiting[next];
+            waiting.RemoveAt(next);
+
             int anchorIndex = ring.FindIndex(seen.Contains);
             if (anchorIndex < 0)
             {
@@ -805,7 +868,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
                 rotated.Add(ring[(anchorIndex + i) % ring.Count]);
             }
 
-            foreach (StringName id in EndsInward(rotated, cycle, state))
+            foreach (StringName id in EndsInward(rotated, cycle, placed))
             {
                 Append(id);
             }
@@ -816,7 +879,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             Append(node.Id);
         }
 
-        return order.Where(id => !state.Poses.ContainsKey(id)).ToList();
+        return order.Where(id => !placed.Contains(id)).ToList();
     }
 
     /// <summary>
@@ -827,9 +890,10 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
     ///     is the rejoin side. A run is emitted where its first member sits in the ring; a ring with no placed node
     ///     is returned unchanged.
     /// </summary>
-    private static List<StringName> EndsInward(List<StringName> ring, IReadOnlyList<IGraphEdge> cycle, SearchState state)
+    private static List<StringName> EndsInward(
+        List<StringName> ring, IReadOnlyList<IGraphEdge> cycle, IReadOnlySet<StringName> placed)
     {
-        int firstPlaced = ring.FindIndex(state.Poses.ContainsKey);
+        int firstPlaced = ring.FindIndex(placed.Contains);
         if (firstPlaced < 0)
         {
             return ring;
@@ -841,7 +905,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         for (int step = 1; step <= ring.Count; step++)
         {
             StringName id = ring[(firstPlaced + step) % ring.Count];
-            if (!state.Poses.ContainsKey(id))
+            if (!placed.Contains(id))
             {
                 run.Add(id);
                 continue;
@@ -898,55 +962,29 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         return sequence;
     }
 
-    // ---- remainder pass ----
-
-    private static FloorEmbedResult? EmbedRemainder(IFloorGraph topology, Dictionary<StringName, NodeInfo> infos, SearchState state)
-    {
-        while (state.Poses.Count < topology.Nodes.Count)
-        {
-            IGraphEdge? frontier = topology.Edges.FirstOrDefault(e =>
-                state.Poses.ContainsKey(e.From.Id) != state.Poses.ContainsKey(e.To.Id));
-
-            if (frontier != null)
-            {
-                StringName next = state.Poses.ContainsKey(frontier.From.Id) ? frontier.To.Id : frontier.From.Id;
-                FloorEmbedResult? failure = RunSearch(new List<StringName> { next }, rebind: false, infos, state);
-                if (failure != null)
-                {
-                    return failure;
-                }
-
-                continue;
-            }
-
-            StringName seed = topology.Source != null && !state.Poses.ContainsKey(topology.Source.Id)
-                ? topology.Source.Id
-                : topology.Nodes.First(n => !state.Poses.ContainsKey(n.Id)).Id;
-            FloorEmbedResult? seedFailure = RunSearch(new List<StringName> { seed }, rebind: false, infos, state);
-            if (seedFailure != null)
-            {
-                return seedFailure;
-            }
-        }
-
-        return null;
-    }
-
     // ---- the deterministic DFS ----
 
+    // A failed search names the deepest room that had nowhere to go: backtracking itself ends on the first room.
     private static FloorEmbedResult? RunSearch(
         List<StringName> order,
-        bool rebind,
+        IReadOnlySet<IGraphEdge> keptDoors,
         Dictionary<StringName, NodeInfo> infos,
         SearchState state)
     {
         var frames = new List<Frame>();
         int depth = 0;
+        int stuckDepth = -1;
+        EmbedFailureCause stuckCause = EmbedFailureCause.NoBinding;
         while (depth < order.Count)
         {
             if (frames.Count == depth)
             {
-                frames.Add(new Frame(order[depth], GenerateCandidates(order[depth], rebind, infos, state)));
+                frames.Add(new Frame(order[depth], GenerateCandidates(order[depth], keptDoors, infos, state)));
+                if (frames[depth].Candidates.Count == 0 && depth >= stuckDepth)
+                {
+                    stuckDepth = depth;
+                    stuckCause = state.LastConflictCause;
+                }
             }
 
             Frame frame = frames[depth];
@@ -970,7 +1008,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             frames.RemoveAt(depth);
             if (depth == 0)
             {
-                return FloorEmbedResult.Failure(state.LastConflictCause, frame.NodeId);
+                return FloorEmbedResult.Failure(stuckCause, order[stuckDepth]);
             }
 
             // Conflict-directed backjump: return to the failing node's own most recent constraint
@@ -992,7 +1030,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             state.Budget--;
             if (state.Budget <= 0)
             {
-                return FloorEmbedResult.Failure(state.LastConflictCause, frame.NodeId);
+                return FloorEmbedResult.Failure(stuckCause, order[stuckDepth]);
             }
         }
 
@@ -1017,7 +1055,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
     private static List<Candidate> GenerateCandidates(
         StringName nodeId,
-        bool rebind,
+        IReadOnlySet<IGraphEdge> keptDoors,
         Dictionary<StringName, NodeInfo> infos,
         SearchState state)
     {
@@ -1043,7 +1081,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         else
         {
             IGraphEdge anchorEdge = placedNeighborEdges[0];
-            foreach (Candidate candidate in AnchoredCandidates(nodeId, anchorEdge, placedNeighborEdges, rebind, info, infos, state, ref spaceConflicts, ref bindingConflicts))
+            foreach (Candidate candidate in AnchoredCandidates(nodeId, anchorEdge, placedNeighborEdges, keptDoors, info, infos, state, ref spaceConflicts, ref bindingConflicts))
             {
                 candidates.Add(candidate);
             }
@@ -1098,7 +1136,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         StringName nodeId,
         IGraphEdge anchorEdge,
         List<IGraphEdge> placedNeighborEdges,
-        bool rebind,
+        IReadOnlySet<IGraphEdge> keptDoors,
         NodeInfo info,
         Dictionary<StringName, NodeInfo> infos,
         SearchState state,
@@ -1110,7 +1148,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         NodeInfo anchorInfo = infos[anchorId];
         CellPose anchorPose = state.Poses[anchorId];
 
-        foreach ((ISpatialPort anchorPort, ISpatialPort myPort) in PortPairs(anchorEdge, anchorId, nodeId, anchorInfo, info, rebind, state))
+        foreach ((ISpatialPort anchorPort, ISpatialPort myPort) in PortPairs(anchorEdge, anchorId, nodeId, anchorInfo, info, !keptDoors.Contains(anchorEdge), state))
         {
             if (!PortCompatibility.Matches(anchorPort, myPort))
             {
@@ -1152,7 +1190,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
                     };
 
                     var realizations = new List<(IGraphEdge Edge, ConnectorPath Connector)>();
-                    if (!TryCloseRemainingEdges(nodeId, pose, placedNeighborEdges, anchorEdge, bindings, realizations, rebind, info, infos, state))
+                    if (!TryCloseRemainingEdges(nodeId, pose, placedNeighborEdges, anchorEdge, bindings, realizations, keptDoors, info, infos, state))
                     {
                         bindingConflicts++;
                         continue;
@@ -1181,7 +1219,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
     // A placed neighbour FROZEN before this pass began must keep the edge's DECLARED port, so a
     // committed loop/branch cannot consume a spare port that a later sub-graph needs. Neighbours placed
-    // WITHIN this pass (route interiors) keep full rebind freedom; the set is empty for the holistic embed.
+    // WITHIN this pass keep a block edge's rebind freedom; the set is empty for the holistic embed.
     private static IEnumerable<ISpatialPort> AnchorPortCandidates(
         IGraphEdge edge, StringName neighborId, NodeInfo neighborInfo, SearchState state)
     {
@@ -1249,7 +1287,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         IGraphEdge anchorEdge,
         List<(IGraphEdge Edge, StringName MyPort, StringName OtherPort, PortOpening MyOpening, PortOpening OtherOpening)> bindings,
         List<(IGraphEdge Edge, ConnectorPath Connector)> realizations,
-        bool rebind,
+        IReadOnlySet<IGraphEdge> keptDoors,
         NodeInfo info,
         Dictionary<StringName, NodeInfo> infos,
         SearchState state)
@@ -1273,7 +1311,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             CellPose otherPose = state.Poses[otherId];
             bool closed = false;
 
-            foreach ((ISpatialPort otherPort, ISpatialPort myPort) in ClosurePairs(edge, otherId, nodeId, otherInfo, info, rebind, state, bindings))
+            foreach ((ISpatialPort otherPort, ISpatialPort myPort) in ClosurePairs(edge, otherId, nodeId, otherInfo, info, !keptDoors.Contains(edge), state, bindings))
             {
                 if (!PortCompatibility.Matches(otherPort, myPort))
                 {
