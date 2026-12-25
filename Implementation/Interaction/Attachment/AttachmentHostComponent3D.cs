@@ -208,10 +208,11 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (anchor == null && pose == null) { return false; }
 
         var localAnchor = pose != null ? pose.PoseOffset : (anchor ?? Vector3.Zero);
+        var grip = rider.MaxGrip;
         record = new AttachmentRecord(
             rider,
             this._nextAttachSequence++,
-            Mathf.Max(rider.MaxGrip, 0f),
+            grip > 0f ? grip : 0f,
             footprint,
             localAnchor,
             AttachmentPhase.Reserved,
