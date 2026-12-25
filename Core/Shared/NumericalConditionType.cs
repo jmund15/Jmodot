@@ -1,4 +1,4 @@
-namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
+namespace Jmodot.Core.Shared;
 
 public enum NumericalConditionType
 {
