@@ -1,7 +1,7 @@
 # Editor help
 
 Inspector help for whoever authors with Jmodot. One installation class, `EditorHelpInstallation`,
-registers all of it on a host `EditorPlugin`.
+registers all of it on a host that derives from `ReloadSafeEditorPlugin`.
 
 | What a designer sees | Where it comes from |
 |---|---|
@@ -20,13 +20,13 @@ it, and enable the plugin in `project.godot`.
 ```csharp
 #if TOOLS
 [Tool]
-public partial class EditorHelpPlugin : EditorPlugin
+public partial class EditorHelpPlugin : ReloadSafeEditorPlugin
 {
     private EditorHelpInstallation? _installation;
 
-    public override void _EnterTree() => _installation = EditorHelpInstallation.Install(this);
+    protected override void Install() => _installation = EditorHelpInstallation.Install(this);
 
-    public override void _ExitTree()
+    protected override void Uninstall()
     {
         _installation?.Uninstall();
         _installation = null;
@@ -37,6 +37,9 @@ public partial class EditorHelpPlugin : EditorPlugin
 
 The entry point must be compiled into the game: `Install` reads the host's own assembly, and that is how
 it finds the game's key classes and scripts.
+
+A C# rebuild under an open editor calls neither `_EnterTree` nor `_ExitTree`. `ReloadSafeEditorPlugin`
+uninstalls before the reload and installs again after it.
 
 ## Adding to it
 
