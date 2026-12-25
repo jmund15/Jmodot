@@ -168,8 +168,8 @@ internal sealed class LoopPass
             routeless += asked > 0 ? 0 : 1;
         }
 
-        failure = $"A guaranteed alternate route could not be laid on the frozen spine: {trials} trials over {pairsTried} "
-            + $"anchor pairs ({eligible.Count} eligible).";
+        failure = $"A guaranteed loop could not be laid on the main path: {trials} trials over {pairsTried} "
+            + $"pairs of end rooms ({eligible.Count} eligible).";
         return false;
     }
 

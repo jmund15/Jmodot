@@ -8,7 +8,7 @@ using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 using Jmodot.Implementation.ProcGen.Graph;
 
-/// <summary>How a loop room ranks its candidate poses: nearest the placed room its loop rejoins first.</summary>
+/// <summary>How a loop room ranks its candidate poses: least corridor to close first, then nearest the placed room its loop rejoins.</summary>
 internal static class RouteSteering
 {
     // A route room (every incident edge a Loop) prefers the candidate whose closures cost the least corridor,

@@ -57,7 +57,8 @@ internal sealed class SpinePass
                     break; // live node-budget ceiling
                 }
 
-                // Every open door of the room before is on offer, so the door the path leaves by is seed-varying.
+                // Every open door of the room before is on offer, so the door the path leaves by is seed-varying; a pinned room
+                // takes the first that fits.
                 doors = this._draw.OpenDoors(this._rooms[^1]);
                 if (doors.Count == 0)
                 {
@@ -99,7 +100,7 @@ internal sealed class SpinePass
             {
                 cause = new Violation(
                     ViolationKind.PinUnsatisfiable, Severity.Fatal,
-                    $"spine truncated at {this._rooms.Count} nodes before reaching the pin at index {index}.");
+                    $"The main path stopped at {this._rooms.Count} rooms, before the pin at index {index}.");
                 return false;
             }
         }
@@ -110,7 +111,7 @@ internal sealed class SpinePass
         {
             cause = new Violation(
                 ViolationKind.SpineInfeasible, Severity.Fatal,
-                $"spine truncated at {this._rooms.Count} nodes, below Length.Min ({range.Min}).");
+                $"The main path stopped at {this._rooms.Count} rooms, under the Spine 'Length' minimum ({range.Min}).");
             return false;
         }
 
@@ -124,11 +125,13 @@ internal sealed class SpinePass
         {
             return new Violation(
                 ViolationKind.PinUnsatisfiable, Severity.Fatal,
-                index == 0 ? "the Source pin's template could not be placed." : $"the pin at spine index {index} could not be placed.");
+                index == 0
+                    ? "The room pinned as the entrance could not be placed."
+                    : $"The room pinned at main-path index {index} could not be placed.");
         }
 
         return new Violation(
             ViolationKind.SpineInfeasible, Severity.Fatal,
-            index == 0 ? "no admissible template for the spine source." : $"no admissible template for spine node {index}.");
+            index == 0 ? "No room is allowed as the entrance." : $"No room is allowed at main-path index {index}.");
     }
 }

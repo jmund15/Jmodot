@@ -132,7 +132,7 @@ internal static class GraphGenerator
             {
                 this.Warn(new Violation(
                     ViolationKind.BudgetUnfilled, Severity.Warning,
-                    $"Floor laid {this._g.NodeCount} nodes, under NodeBudget.Min ({budgetMin})."));
+                    $"The floor has {this._g.NodeCount} rooms, under the Room Budget minimum ({budgetMin})."));
             }
 
             return true;
@@ -161,7 +161,7 @@ internal static class GraphGenerator
             {
                 this.Warn(new Violation(
                     ViolationKind.AlternateRoutesUnfilled, Severity.Warning,
-                    $"Laid {laid} opportunistic routes; {requestedMin} requested."));
+                    $"Laid {laid} extra loops; at least {requestedMin} asked for."));
             }
 
             return true;
@@ -183,7 +183,7 @@ internal static class GraphGenerator
             {
                 this.Warn(new Violation(
                     ViolationKind.BranchesUnfilled, Severity.Warning,
-                    $"Grew {grown} branches; BranchSpec.Count.Min is {branchMin}."));
+                    $"Grew {grown} side paths; Branching 'Count' asks for at least {branchMin}."));
             }
         }
 
