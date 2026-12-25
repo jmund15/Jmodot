@@ -98,12 +98,34 @@ public static class PointCloudSampler
         return 0f;
     }
 
-    // Keeps `count` points at an even stride, which rounding whole cells can overshoot.
+    // Keeps `count` points, which rounding whole cells can overshoot. Whichever group is smaller, the kept or the
+    // dropped, takes each of its points as far as it can from those it has, so both lie all through the shape.
     private static void ThinEvenly(List<Vector3> points, int count)
     {
-        var all = points.Count;
-        for (var i = 0; i < count; i++) { points[i] = points[(int)(((2L * i) + 1) * all / (2L * count))]; }
-        points.RemoveRange(count, all - count);
+        var dropping = points.Count - count < count;
+        // The squared distance to the nearest picked point, and below zero for a picked one.
+        var gaps = new float[points.Count];
+        Array.Fill(gaps, float.MaxValue);
+        var next = 0;
+        for (var picks = Math.Min(count, points.Count - count); picks > 0; picks--)
+        {
+            var from = points[next];
+            gaps[next] = -1f;
+            var farthest = 0;
+            for (var i = 0; i < gaps.Length; i++)
+            {
+                if (gaps[i] >= 0f) { gaps[i] = Math.Min(gaps[i], from.DistanceSquaredTo(points[i])); }
+                if (gaps[i] > gaps[farthest]) { farthest = i; }
+            }
+            next = farthest;
+        }
+
+        var kept = 0;
+        for (var i = 0; i < gaps.Length; i++)
+        {
+            if (gaps[i] < 0f != dropping) { points[kept++] = points[i]; }
+        }
+        points.RemoveRange(kept, points.Count - kept);
     }
 
     private static int CellsAlong(float extent, float step) => Math.Max(1, Mathf.RoundToInt(extent / step));
