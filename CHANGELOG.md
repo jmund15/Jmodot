@@ -18,3 +18,5 @@ What a game must change when it updates the library. One line for each public ty
 - `IComponentLifecycle` is removed: use `IComponent`, which has both members.
 - The 3D-model animation is removed, with nothing in its place: `IAnim3DController`, `ModelAnimParameterSource`, `IMeshComponent`, `AnimationTreeController`, `LocomotionParameterSource`, `MeshInstance3DComponent`, `ModelAnimationOrchestrator` and `ModelStyleParameterSource`.
 - The sprite-sheet importer is removed, with nothing in its place: `AAA`, `AAADirection`, `AAAParameters`, `DirectionType`, `SpriteType`, `aaa.gd`, `post_import.gd` and `post_import_AnimatedSprite3D.gd`. An `.import` file that names one of the two post-import scripts needs that line cleared.
+- `AffinityCurveModifier` and `Jmodot.Implementation.AI.BehaviorTree.Utility.ConsiderationModifier` are removed: use `AffinityConsiderationModifier` and `Jmodot.Implementation.AI.UtilityAI.ConsiderationModifier`.
+- `Jmodot.Examples.Movement.Strategies.InstantMovementStrategy2D` is removed: use `MagnitudeScaledInstantMovementStrategy2D` (minimum 0, threshold 1), which passes stick strength through as the sample did.
