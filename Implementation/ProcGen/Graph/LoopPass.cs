@@ -370,10 +370,6 @@ internal sealed class LoopPass
     ///     sweep cell's limit never leaks into the next.
     /// </summary>
     internal static void SetTriesPerPairForTest(int value) => s_triesPerPair = value;
-
-    internal static bool HasCompatibleOpenPortPair(INodeTemplate x, INodeTemplate y, Func<StringName, bool> isPortOpen)
-        => x.Ports.Where(a => isPortOpen(a.Name))
-            .Any(a => y.Ports.Any(b => isPortOpen(b.Name) && PortCompatibility.Matches(a, b)));
 #endif
     #endregion
 
