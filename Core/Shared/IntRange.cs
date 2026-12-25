@@ -22,6 +22,17 @@ public sealed partial class IntRange : Resource
     /// <summary>True if <paramref name="value" /> lies within <c>[Min, Max]</c> (both ends inclusive).</summary>
     public bool Contains(int value) => value >= this.Min && value <= this.Max;
 
+    /// <summary>Why this range cannot be used as a count, naming it <paramref name="label" />, or null when it can.</summary>
+    public string? CountFault(string label)
+    {
+        if (this.Min > this.Max)
+        {
+            return $"'{label}' has its minimum ({this.Min}) above its maximum ({this.Max}).";
+        }
+
+        return this.Min < 0 ? $"'{label}' has a negative minimum ({this.Min}); a count cannot be negative." : null;
+    }
+
     /// <summary>
     ///     Fail-fast guard: throws <see cref="ArgumentException" /> if <see cref="Min" /> exceeds
     ///     <see cref="Max" />. A degenerate single-value range (<c>Min == Max</c>) is valid.

@@ -3,16 +3,15 @@ namespace Jmodot.Core.ProcGen.Graph;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Jmodot.Core.Shared;
 
 /// <summary>
 ///     A designer-authored forced placement: a node <see cref="Template" /> pinned at the spine
-///     position resolved by its <see cref="Anchor" />. A plain data holder — its invariants
-///     (non-null template that is an <see cref="INodeTemplate" />, present anchor resolving to an
-///     in-range index) are enforced by the owning <see cref="ISkeletonConfig.Validate" />, not a
-///     self-Validate.
+///     position resolved by its <see cref="Anchor" />. What a pin needs depends on the slot it sits in,
+///     so the floor's setup check reports a missing room or anchor.
 /// </summary>
 [GlobalClass, Tool]
-public sealed partial class PinnedPlacement : Resource
+public sealed partial class PinnedPlacement : Resource, IResourceConfigurationWarnings
 {
     /// <summary>
     ///     The pinned node template. Exported as a base <see cref="Resource" /> because Godot cannot
@@ -21,7 +20,7 @@ public sealed partial class PinnedPlacement : Resource
     /// </summary>
     [Export] public Resource? Template { get; private set; }
 
-    /// <summary>The anchor resolving this pin's spine index. Consumed polymorphically.</summary>
+    /// <summary>Where on the main path this room goes. Leave empty in the entrance and exit slots.</summary>
     [Export] public PinAnchor? Anchor { get; private set; }
 
     /// <summary>
@@ -34,9 +33,8 @@ public sealed partial class PinnedPlacement : Resource
     [Export] public Godot.Collections.Array<Resource?> RequiredNeighbors { get; private set; } = new();
 
     /// <summary>
-    ///     When true, the spine edge LEAVING the pinned node (toward the sink) is marked gated —
-    ///     progression past the set-piece is blocked until its gate opens. Ignored when the pinned
-    ///     node is the sink (there is no exit edge).
+    ///     Lock the door that leads on from this room. Loops never cross it. Ignored on the exit room,
+    ///     which no door leads on from.
     /// </summary>
     [Export] public bool GateExitEdge { get; private set; }
 
@@ -46,6 +44,13 @@ public sealed partial class PinnedPlacement : Resource
     /// <summary><see cref="RequiredNeighbors" /> projected through the engine contract; non-template / null slots dropped.</summary>
     public IReadOnlyList<INodeTemplate> RequiredNeighborTemplates =>
         this.RequiredNeighbors.OfType<INodeTemplate>().ToList();
+
+    /// <inheritdoc />
+    public string[] GetResourceConfigurationWarnings()
+        => this.RequiredNeighbors
+            .Select((room, i) => room is null or INodeTemplate ? null : $"'Required Neighbors' entry {i} is not a room.")
+            .OfType<string>()
+            .ToArray();
 
     #region Test Helpers
 #if TOOLS

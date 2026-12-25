@@ -1,7 +1,5 @@
 namespace Jmodot.Core.ProcGen.Graph;
 
-using Jmodot.Implementation.ProcGen.Graph;
-
 /// <summary>
 ///     Base for a SOFT endpoint bias: a stateless rule that scores how attractive an existing
 ///     <see cref="IGraphNode" /> is as an alternate-route endpoint in a given
@@ -26,11 +24,7 @@ public abstract partial class EndpointWeight : Resource
     ///     are unavailable (e.g. metrics not yet computed; see <see cref="RequiresMetrics" />) or when
     ///     the node is outside this rule's concern.
     /// </summary>
-    /// <remarks>
-    ///     Internal because it consumes the internal mutable builder <see cref="PartialGraph" />;
-    ///     polymorphic dispatch happens within the assembly (generator + rule subclasses).
-    /// </remarks>
-    internal abstract int Weight(IGraphNode node, EndpointRole role, PartialGraph g);
+    public abstract int Weight(IGraphNode node, EndpointRole role, IGraphView g);
 
     /// <summary>
     ///     True if this rule reads <see cref="IGraphMetrics" /> (critical edges, source-distances).

@@ -131,6 +131,33 @@ internal static class SpatialPoseMath
         }
     }
 
+    /// <summary>
+    ///     The pose a room takes when its door <paramref name="toPort" /> abuts <paramref name="fromPort" /> of a room at
+    ///     <paramref name="from" />, at the first slide the embedder tries. Null when the two doors cannot face each other,
+    ///     or either has no side.
+    /// </summary>
+    internal static CellPose? AbutPose(
+        CellPose from, Vector3I fromFootprintCells, ISpatialPort fromPort, ISpatialPort toPort, Vector3I toFootprintCells)
+    {
+        if (fromPort.Face == PortFace.Unset || toPort.Face == PortFace.Unset)
+        {
+            return null;
+        }
+
+        WorldSpan span = SpanOf(from, fromFootprintCells, fromPort);
+        PortFace facing = Opposite(span.Face);
+        for (int q = 0; q < 4; q++)
+        {
+            var yaw = (YawQuadrant)q;
+            if (RotateFace(toPort.Face, yaw) == facing)
+            {
+                return FirstSlide(span, toPort, toFootprintCells, yaw) is { } origin ? new CellPose(origin, yaw) : null;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The first origin <see cref="AbutmentSlides" /> yields, or null when it yields none.</summary>
     internal static Vector3I? FirstSlide(WorldSpan fromSpan, ISpatialPort toPort, Vector3I toFootprintCells, YawQuadrant toYaw)
     {

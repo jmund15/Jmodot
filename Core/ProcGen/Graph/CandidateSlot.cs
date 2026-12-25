@@ -1,10 +1,9 @@
-namespace Jmodot.Implementation.ProcGen.Graph;
+namespace Jmodot.Core.ProcGen.Graph;
 
 using Godot;
-using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
-///     A placement candidate the generator enumerates over a <see cref="PartialGraph" /> — either an
+///     A place a new room could take in an <see cref="IGraphView" /> — either an
 ///     open port on a node (<see cref="PortSlot" />) or an existing edge that can be split
 ///     (<see cref="EdgeSplitSlot" />). Plain CLR (no Godot base): constructed and discarded during
 ///     generation, never .tres-authored.
