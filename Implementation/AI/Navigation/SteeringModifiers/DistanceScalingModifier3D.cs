@@ -8,7 +8,7 @@ using Jmodot.Core.Shared.Attributes;
 
 /// <summary>
 /// A steering modifier that scales directional scores based on the agent's distance
-/// to the current navigation target. Uses a designer-authored <see cref="Curve"/> to
+/// to what is being steered at: the consideration's chased target, else the navigator's. Uses a designer-authored <see cref="Curve"/> to
 /// map normalized distance (0 = at target, 1 = at max distance) to a score multiplier.
 ///
 /// <para><b>Common use cases:</b></para>
@@ -21,7 +21,7 @@ using Jmodot.Core.Shared.Attributes;
 /// <remarks>
 ///     <para><b>Context Dependency:</b> Requires non-zero
 ///     <see cref="SteeringDecisionContext3D.TargetPosition"/>. When TargetPosition is zero
-///     (no nav target set), the modifier early-returns without modifying scores.</para>
+///     (nothing chased and no nav target), the modifier early-returns without modifying scores.</para>
 ///
 ///     <para><b>Compatible Considerations:</b> NavigationPath3DConsideration, DynamicTargetConsideration3D,
 ///     FormationConsideration3D, StatDrivenConsideration3D — any consideration where the agent
@@ -39,7 +39,8 @@ public partial class DistanceScalingModifier3D : SteeringConsiderationModifier3D
     private float _maxDistance = 20.0f;
 
     /// <summary>
-    /// Multiplies the steering (up) by the distance to the target (across, 0 is touching, 1 is Max Distance).
+    /// Multiplies the steering (up) by the distance to the target (across, 0 is touching, 1 is Max Distance). The
+    /// target is the one the consideration chases, or the navigator's when it chases none.
     /// </summary>
     [Export, RequiredExport]
     private Curve _distanceCurve = null!;
