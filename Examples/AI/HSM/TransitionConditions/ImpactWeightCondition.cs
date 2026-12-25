@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.Combat;
 using Core.Combat.EffectDefinitions;
@@ -42,6 +43,9 @@ public partial class ImpactWeightCondition : CombatLogCondition
 
     /// <summary>Only count results logged after the emitting state entered; disable on escalation edges.</summary>
     [Export] public bool CountOnlyAfterStateEntry { get; private set; } = true;
+
+    public override string RowText
+        => $"Hit weight from {RowWords.Slot(MinWeight)}{(MaxWeight == null ? " up" : $" to {RowWords.Slot(MaxWeight)}")}";
 
     public override bool Check(Node agent, IBlackboard bb) => Check(agent, bb, CombatLogMark.Origin);
 

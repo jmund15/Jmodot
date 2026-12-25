@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using BB;
 using Core.AI.BB;
 using Core.AI.Emotions;
@@ -29,6 +30,9 @@ public partial class EmotionCondition : TransitionCondition
     /// <summary>How to compare the emotion intensity to the threshold.</summary>
     [Export]
     public NumericalConditionType Comparison { get; set; } = NumericalConditionType.GreaterThan;
+
+    public override string RowText
+        => $"{RowWords.Slot(TargetEmotion)} {Comparison.InWords()} {RowWords.Number(Threshold)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

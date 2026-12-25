@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Jmodot.Core.AI.BB;
 using Core.Combat;
 using Core.Combat.Reactions;
@@ -18,6 +19,8 @@ public partial class StatusAppliedCondition : CombatLogCondition
     /// If empty, any StatusResult will trigger the condition.
     /// </summary>
     [Export] public Godot.Collections.Array<CombatTag> RequiredTags { get; set; } = [];
+
+    public override string RowText => $"Status applied: {RowWords.List(RequiredTags, "or", "any")}";
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb)
     {

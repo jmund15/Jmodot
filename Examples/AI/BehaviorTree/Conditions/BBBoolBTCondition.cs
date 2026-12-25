@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared;
 using Jmodot.Core.Shared.Attributes;
 using Core.AI.BehaviorTree.Conditions;
 using Implementation.Shared;
@@ -25,6 +26,8 @@ public partial class BBBoolBTCondition : BTCondition
     /// </summary>
     [Export]
     public bool Value { get; private set; } = true;
+
+    public override string RowText => $"{RowWords.Key(BBKey)} is {(Value ? "on" : "off")}";
 
     public override bool Check()
     {

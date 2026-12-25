@@ -1,6 +1,7 @@
 namespace Jmodot.Core.AI.HSM;
 
 using BB;
+using Shared;
 
 /// <summary>
 /// A base class for condition resources used by StateTransitions.
@@ -8,8 +9,11 @@ using BB;
 /// Conditions should check state, not change it.
 /// </summary>
 [GlobalClass, Tool]
-public abstract partial class TransitionCondition : Resource
+public abstract partial class TransitionCondition : Resource, IRowText
 {
+    /// <summary>What this check tests, in words. The default names its type; a check with numbers or slots says them.</summary>
+    public virtual string RowText => RowWords.OfType(GetType());
+
     /// <summary>
     /// The core logic of the condition. Evaluates the condition and returns the result.
     /// This method must be side-effect-free — it may be called multiple times per frame,

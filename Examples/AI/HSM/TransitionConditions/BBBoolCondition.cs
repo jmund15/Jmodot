@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Implementation.Shared;
@@ -12,6 +13,8 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class BBBoolCondition : TransitionCondition
 {
+    public override string RowText => $"{RowWords.Key(BBSignature)} is {(Value ? "on" : "off")}";
+
     /// <summary>
     /// The key/name of the variable on the blackboard to check.
     /// </summary>

@@ -44,16 +44,12 @@ internal sealed class SetupFaultWalk
     {
         if (!_visited.Add(resource) || resource.GetType().Assembly == typeof(Resource).Assembly) { return; }
 
-        var prefix = path.Length == 0 ? string.Empty : $"{path} '{Label(resource)}': ";
+        var prefix = path.Length == 0 ? string.Empty : $"{path} '{resource.RowLabel()}': ";
         var faultsBefore = _faults.Count;
         var children = VisitMembers(resource, resource.GetType(), prefix, path);
         AddReported(resource, prefix, fieldFaultFound: _faults.Count > faultsBefore);
         foreach (var child in children) { VisitValue(child); }
     }
-
-    /// <summary>What a fault line calls <paramref name="resource"/>: its name, else its type.</summary>
-    internal static string Label(Resource resource)
-        => string.IsNullOrEmpty(resource.ResourceName) ? resource.GetType().Name : resource.ResourceName;
 
     internal static string EmptySlot(string path) => $"{path}: empty slot — nothing is assigned here.";
 
@@ -196,7 +192,7 @@ internal sealed class SetupFaultWalk
 
     private static string KeyLabel(object? key, int index) => (key is Variant variant ? variant.Obj : key) switch
     {
-        Resource resource => Label(resource),
+        Resource resource => resource.RowLabel(),
         null => index.ToString(),
         var plain => plain.ToString() ?? index.ToString(),
     };

@@ -69,7 +69,7 @@ public partial class MoveAction : SteeringBehaviorAction
             foreach (var consideration in Considerations)
             {
                 if (consideration == null || consideration is IAmbientSteeringConsideration) { continue; }
-                warnings.Add($"Style term '{ResourceLabel(consideration)}' will not score while this goal claims NavigationOnly. " +
+                warnings.Add($"Style term '{consideration.RowLabel()}' will not score while this goal claims NavigationOnly. " +
                              "Keep only ambient terms on a navigation-only step.");
             }
         }
@@ -80,10 +80,7 @@ public partial class MoveAction : SteeringBehaviorAction
     }
 
     private string GoalName()
-        => Goal == null ? "?" : string.IsNullOrEmpty(Goal.ResourceName) ? Goal.GetType().Name : Goal.ResourceName;
-
-    private static string ResourceLabel(Resource resource)
-        => string.IsNullOrEmpty(resource.ResourceName) ? resource.GetType().Name : resource.ResourceName;
+        => Goal == null ? "?" : Goal.RowLabel();
 
     protected override void OnEnter()
     {
@@ -109,7 +106,7 @@ public partial class MoveAction : SteeringBehaviorAction
             if (steering.IsConsiderationRegistered(consideration))
             {
                 JmoLogger.Error(this,
-                    $"{nameof(MoveAction)} '{Name}': style term '{ResourceLabel(consideration)}' is already " +
+                    $"{nameof(MoveAction)} '{Name}': style term '{consideration.RowLabel()}' is already " +
                     "registered by another owner; this step will not take it over.");
                 Status = TaskStatus.Failure;
                 return;

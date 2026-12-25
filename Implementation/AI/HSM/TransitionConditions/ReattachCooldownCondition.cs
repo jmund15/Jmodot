@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Interaction;
@@ -21,6 +22,8 @@ public partial class ReattachCooldownCondition : TransitionCondition
 {
     /// <summary>True fires this transition while the rider is barred from reattaching; false while it is free to.</summary>
     [Export] public bool RequiredIsOnCooldown { get; private set; }
+
+    public override string RowText => RequiredIsOnCooldown ? "Cannot reattach yet" : "Can reattach";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

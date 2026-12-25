@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Shared.Attributes;
@@ -18,6 +19,8 @@ public partial class BBFlagCondition : TransitionCondition
     /// </summary>
     [Export, BBKey, RequiredExport]
     public StringName BBFlagSignature { get; private set; } = null!;
+
+    public override string RowText => $"{RowWords.Key(BBFlagSignature)} was raised";
 
     /// <summary>
     /// Pure read — returns true if the flag is set, false otherwise.

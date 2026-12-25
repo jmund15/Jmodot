@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Jmodot.Core.AI.BB;
 using Core.Combat;
 using Core.Combat.Reactions;
@@ -65,6 +66,8 @@ public partial class WallImpactCondition : CombatLogCondition
 
     /// <summary>Optional category whose colliders should NOT trigger the transition. Typically the project's entity category, so body-checking other characters doesn't fire WallHit.</summary>
     [Export] public Category? ExcludeCategory { get; private set; }
+
+    public override string RowText => $"Hit a wall at {RowWords.Number(MinSpeedAlongNormal)} m/s or more";
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb)
     {

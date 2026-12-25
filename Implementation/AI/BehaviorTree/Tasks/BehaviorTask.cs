@@ -185,7 +185,7 @@ using Shared;
                     return;
                 }
 
-                JmoLogger.Debug(this, $"[BT] Task aborted: {failingCondition.ResourceName}");
+                JmoLogger.Debug(this, $"[BT] Task aborted: {failingCondition.RowLabel()}");
                 if (!_exitCalled)
                 {
                     OnExit();

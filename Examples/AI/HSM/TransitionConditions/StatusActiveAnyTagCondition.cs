@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Combat;
@@ -35,6 +36,9 @@ public partial class StatusActiveAnyTagCondition : TransitionCondition
     /// Check returns false regardless of Inverted (missing prerequisites do not flip a transition).
     /// </summary>
     [Export] public bool Inverted { get; set; }
+
+    public override string RowText
+        => $"{(Inverted ? "None" : "Any")} active of {RowWords.List(Tags, "or", "nothing")}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

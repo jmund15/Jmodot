@@ -134,7 +134,7 @@ public partial class EngageCycle : CompositeTask
     }
 
     private static string DescribeGate(IDistanceBandGate gate)
-        => gate is Resource { ResourceName: { Length: > 0 } name } ? name : gate.GetType().Name;
+        => gate is Resource resource ? resource.RowLabel() : gate.GetType().Name;
 
     public override void _ValidateProperty(Godot.Collections.Dictionary property)
     {

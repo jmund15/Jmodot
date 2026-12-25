@@ -46,6 +46,8 @@ public partial class ProbabilityToRun : BTCondition
         _isActive = false;
     }
 
+    public override string RowText => $"{RowWords.Percent(RunProbability)} chance";
+
     public override bool Check()
     {
         if (!_isActive) { return true; }

@@ -5,8 +5,9 @@ using System;
 using Godot;
 
 /// <summary>
-/// Installs Jmodot's Inspector help onto a host <see cref="EditorPlugin"/>: a list of the known blackboard
-/// keys on each export that names one.
+/// Installs Jmodot's Inspector help onto a host <see cref="EditorPlugin"/>: setup faults on the Resource
+/// that has them, a list of the known blackboard keys, checks that name themselves in their row, and
+/// warnings that follow an edit.
 /// </summary>
 /// <remarks>
 /// It reads the host's own assembly and Jmodot's, so the game's key classes and scripts are found without
@@ -19,6 +20,8 @@ public sealed class EditorHelpInstallation
 {
     private readonly EditorPlugin _host;
     private readonly EditorInspectorPlugin[] _inspectorPlugins;
+    private readonly SelectionRecheck _recheck = new();
+    private readonly RowNames _rowNames;
 
     private EditorHelpInstallation(EditorPlugin host)
     {
@@ -26,8 +29,10 @@ public sealed class EditorHelpInstallation
         var types = new ScriptTypes(new[] { host.GetType().Assembly, typeof(EditorHelpInstallation).Assembly });
         _inspectorPlugins = new EditorInspectorPlugin[]
         {
+            new SetupBannerInspectorPlugin(types),
             new BBKeyInspectorPlugin(types),
         };
+        _rowNames = new RowNames(host.GetTree());
     }
 
     public static EditorHelpInstallation Install(EditorPlugin host)
@@ -36,12 +41,18 @@ public sealed class EditorHelpInstallation
 
         var installation = new EditorHelpInstallation(host);
         foreach (var plugin in installation._inspectorPlugins) { host.AddInspectorPlugin(plugin); }
+        installation._recheck.Attach();
+        installation._rowNames.Attach();
         return installation;
     }
 
     public void Uninstall()
     {
         foreach (var plugin in _inspectorPlugins) { _host.RemoveInspectorPlugin(plugin); }
+        _recheck.Detach();
+        _recheck.Free();
+        _rowNames.Detach();
+        _rowNames.Free();
     }
 }
 #endif

@@ -10,6 +10,16 @@ public enum NumericalConditionType
 
 public static class NumericalConditionLogic
 {
+    /// <summary>The comparison as a check's row words say it, with the value to follow.</summary>
+    public static string InWords(this NumericalConditionType conditionType) => conditionType switch
+    {
+        NumericalConditionType.GreaterThan => "above",
+        NumericalConditionType.LessThan => "below",
+        NumericalConditionType.EqualTo => "exactly",
+        NumericalConditionType.NotEqualTo => "other than",
+        _ => "against",
+    };
+
     public static bool CalculateFloatCondition(this NumericalConditionType conditionType, float baseValue, float valueToCompare)
     {
         switch (conditionType)

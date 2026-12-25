@@ -49,7 +49,7 @@ public static class ConfigWarnings
     public static string SlotPath(Node node, string member, int index, Resource? slot)
     {
         var path = $"{SetupFaultWalk.Join(node.Name, member.Capitalize())}[{index}]";
-        return slot == null ? path : $"{path} '{SetupFaultWalk.Label(slot)}'";
+        return slot == null ? path : $"{path} '{slot.RowLabel()}'";
     }
 
     /// <summary>

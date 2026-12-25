@@ -175,6 +175,22 @@ public static class ResourceExts
     }
 
     /// <summary>
+    /// What a designer calls <paramref name="resource"/>: the name its author gave it, else the words of an
+    /// <see cref="Jmodot.Core.Shared.IRowText"/>, else its file's name, else its type. The label of an
+    /// Inspector row, a setup warning and a log line about a Resource in a slot.
+    /// </summary>
+    public static string RowLabel(this Resource resource)
+    {
+        if (!string.IsNullOrEmpty(resource.ResourceName)) { return resource.ResourceName; }
+        if (resource is Jmodot.Core.Shared.IRowText worded) { return worded.RowText; }
+
+        var path = resource.ResourcePath;
+        return string.IsNullOrEmpty(path) || path.Contains("::")
+            ? resource.GetType().Name
+            : path.GetFile().GetBaseName().Replace('_', ' ');
+    }
+
+    /// <summary>
     /// The ClassDB class of <paramref name="scene"/>'s root node, following an inherited scene through
     /// <see cref="SceneState.GetBaseSceneState"/> to the base that names it; null when no state in the chain names one.
     /// </summary>
