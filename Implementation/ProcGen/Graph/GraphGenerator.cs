@@ -19,9 +19,8 @@ using Jmodot.Implementation.Shared;
 ///     <para>
 ///         Stage 1 of the two-stage pipeline (design-se §1): this pass is pure topology — geometry
 ///         embedding is the holistic embedder's job (stage 2). <see cref="FloorPipeline"/> is the ONE
-///         re-roll owner: it derives the per-attempt floor seed and decides retry-vs-fail-fast from
-///         the returned violation kinds (<see cref="ViolationKind.PinUnsatisfiable" /> can never be
-///         fixed by re-rolling; <see cref="ViolationKind.SpineInfeasible" /> can).
+///         re-roll owner: it derives the per-attempt floor seed, and every failure returned here is one
+///         another draw may not have.
 ///     </para>
 /// </summary>
 internal static class GraphGenerator

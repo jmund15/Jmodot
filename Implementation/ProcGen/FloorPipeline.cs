@@ -16,7 +16,8 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// <summary>
 ///     The single Jmodot-side floor entry point (design-se §1) and the ONE re-roll owner: per
 ///     attempt, <c>SeedManager.DeriveChild(seedRoot, "floor", attempt)</c> feeds the internal
-///     single-attempt topology generator; the finished topology passes the pre-embed gates; the
+///     single-attempt topology generator. <see cref="GenerateGraph" /> returns that topology as it is, for a game with its
+///     own layout. In <see cref="Generate" /> the finished topology passes the pre-embed gates; the
 ///     embedder runs; embed failure re-rolls topology with the next attempt index. The embedder is
 ///     deterministic, so re-running it on identical topology cannot change anything — the outer
 ///     topology re-roll is the only retry that can.
@@ -30,6 +31,26 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// </summary>
 public static class FloorPipeline
 {
+    /// <summary>
+    ///     The room graph alone, for a game that lays it out itself: no room or door needs a size. The setup check runs
+    ///     once, then a failed draw is tried again with the next seed, up to <paramref name="maxAttempts" />. A result that
+    ///     did not succeed carries the last draw's violations.
+    /// </summary>
+    public static GraphGenerationResult GenerateGraph(ISkeletonConfig config, int seedRoot, int maxAttempts = 16)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
+        ThrowOnSetupFaults(config);
+
+        GraphGenerationResult result = default;
+        for (int attempt = 0; attempt < maxAttempts && !result.Succeeded; attempt++)
+        {
+            result = GraphGenerator.GenerateSingle(config, AttemptSeed(seedRoot, attempt));
+        }
+
+        return result;
+    }
+
     public static FloorGenerationResult Generate(
         ISkeletonConfig config,
         GeometryEnvelope envelope,
@@ -51,13 +72,7 @@ public static class FloorPipeline
 
         envelope.Validate();
 
-        // Checked once: an attempt draws from a config that cannot make a floor the same way every time.
-        IReadOnlyList<string> faults = FloorSetup.FaultsOf(config);
-        if (faults.Count > 0)
-        {
-            throw new ResourceConfigurationException(
-                $"This floor config cannot be used:\n- {string.Join("\n- ", faults)}", (object)config);
-        }
+        ThrowOnSetupFaults(config);
 
         embedder ??= new GridFloorEmbedder();
 
@@ -75,8 +90,7 @@ public static class FloorPipeline
             IFloorLayoutSession? session = settings.UseProgressiveEmbed
                 ? embedder.BeginSession(envelope, settings.Embedder, connectorRules)
                 : null;
-            int floorSeed = SeedManager.DeriveChild(seedRoot, "floor", attempt);
-            var stage1 = GraphGenerator.GenerateSingle(config, floorSeed, rngFactory, session);
+            var stage1 = GraphGenerator.GenerateSingle(config, AttemptSeed(seedRoot, attempt), rngFactory, session);
             if (!stage1.Succeeded)
             {
                 lastViolations = stage1.Violations;
@@ -118,6 +132,19 @@ public static class FloorPipeline
 
         return FloorGenerationResult.Failure(settings.MaxFloorAttempts, lastViolations, settings.UseProgressiveEmbed);
     }
+
+    // Checked once per call: every attempt would fail the same way on a config that cannot make a floor.
+    private static void ThrowOnSetupFaults(ISkeletonConfig config)
+    {
+        IReadOnlyList<string> faults = FloorSetup.FaultsOf(config);
+        if (faults.Count > 0)
+        {
+            throw new ResourceConfigurationException(
+                $"This floor config cannot be used:\n- {string.Join("\n- ", faults)}", (object)config);
+        }
+    }
+
+    private static int AttemptSeed(int seedRoot, int attempt) => SeedManager.DeriveChild(seedRoot, "floor", attempt);
 
     // One class (or none) means ClosureParity is seed-independent: re-drawing templates can never change a cycle's joint
     // parity, nor whether a corridor may lift the parity rule from it, so retrying is provably futile.

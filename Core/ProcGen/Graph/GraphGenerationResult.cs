@@ -3,17 +3,14 @@ namespace Jmodot.Core.ProcGen.Graph;
 using System.Collections.Generic;
 
 /// <summary>
-///     The outcome of one SINGLE-ATTEMPT floor-graph generation (stage 1's internal carrier since
-///     P3b.5 — the published surface is <c>FloorGenerationResult</c>, and the attempt count is
-///     pipeline-owned). A data-only carrier. <see cref="Succeeded" /> is true iff no
-///     <see cref="Severity.Fatal" /> violation occurred (warnings are non-fatal); the generator
-///     (P3a.6) owns that invariant — this type stores it as authored.
+///     A room graph with no positions, or why there is none. <see cref="Succeeded" /> is true when no
+///     <see cref="Severity.Fatal" /> violation occurred; warnings are non-fatal.
 /// </summary>
-internal readonly struct GraphGenerationResult
+public readonly struct GraphGenerationResult
 {
     private readonly IReadOnlyList<Violation>? _violations;
 
-    public GraphGenerationResult(
+    internal GraphGenerationResult(
         IFloorGraph? graph,
         IReadOnlyList<Violation> violations,
         bool succeeded)
