@@ -32,6 +32,7 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
     /// <inheritdoc />
     public (StringName Key, object Value)? Provision => (BBDataSig.Interactor, this);
 
+    /// <summary>The button that uses whatever is targeted.</summary>
     [Export, RequiredExport] public InputAction InteractAction { get; private set; } = null!;
 
     /// <summary>The nearest in-range interactable that currently passes CanInteract, or null.</summary>

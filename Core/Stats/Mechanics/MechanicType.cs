@@ -8,5 +8,6 @@ namespace Jmodot.Core.Stats.Mechanics;
 [GlobalClass, Tool]
 public partial class MechanicType : Resource
 {
+    /// <summary>A label for whoever reads the file. It has no effect: nothing reads it.</summary>
     [Export] public string MechanicName { get; private set; } = "Unnamed Mechanic";
 }

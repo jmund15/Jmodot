@@ -46,6 +46,12 @@ public static class ConfigWarnings
     }
 
     /// <summary>
+    /// The sentence for a slot or field that must be filled and is not, worded by its Inspector label. Every
+    /// warning and every throw about one uses it.
+    /// </summary>
+    public static string EmptyRequired(string memberName) => $"'{memberName.Capitalize()}' is empty. It must be filled.";
+
+    /// <summary>
     /// The path a designer follows to one entry of a list export, as <see cref="SetupFaults(Node)"/> words
     /// it, for a node that adds a check of its own about that entry.
     /// </summary>

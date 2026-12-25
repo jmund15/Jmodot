@@ -7,6 +7,7 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class ActionBinding : Resource, IResourceConfigurationWarnings
 {
+    /// <summary>The game action this button performs.</summary>
     [Export, RequiredExport] public InputAction Action { get; set; } = null!;
 
     /// <summary>
@@ -16,6 +17,7 @@ public partial class ActionBinding : Resource, IResourceConfigurationWarnings
     [Export]
     public StringName GodotActionName { get; set; } = "";
 
+    /// <summary>When the action fires: on the press, on the release, or for as long as the button is held.</summary>
     [Export] public InputActionPollType PollType { get; set; } = InputActionPollType.JustPressed;
 
     public string[] GetResourceConfigurationWarnings()

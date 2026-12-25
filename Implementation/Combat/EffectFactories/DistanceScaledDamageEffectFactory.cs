@@ -17,6 +17,7 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
 {
+    /// <summary>Damage before distance scaling: a fixed number or one worked out from stats.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _damageDefinition = null!;
 
     /// <summary>
@@ -24,6 +25,7 @@ public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
     /// </summary>
     [Export] private BaseFloatValueDefinition? _knockbackDefinition;
 
+    /// <summary>What kind of damage this is, such as fire. Reactions, resistances and immunities read them.</summary>
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
 
     /// <summary>

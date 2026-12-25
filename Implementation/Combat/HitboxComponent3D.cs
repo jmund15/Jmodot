@@ -82,6 +82,7 @@ using AI.BB;
         /// </summary>
         [Export] public float ContinuousTickInterval { get; set; } = 0.1f;
 
+        /// <summary>What a hit does when the attack is started without effects of its own.</summary>
         [Export] public GCol.Array<CombatEffectFactory> DefaultEffects { get; set; } = new();
 
         /// <summary>

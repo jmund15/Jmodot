@@ -35,6 +35,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class VisualSlotNode : Node3D, IVisualNodeProvider
 {
+    /// <summary>Which slot this is. A slot without one never shows or animates anything.</summary>
     [ExportGroup("Slot Identity")]
     [Export, RequiredExport("Assign a SlotKey resource: the VisualComposer ignores a slot without one, so nothing equips or animates in it.")] public SlotKey Key { get; set; } = null!;
 

@@ -36,6 +36,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
     #endregion
 
     #region Configuration
+    /// <summary>On: every hit is ignored.</summary>
     [ExportGroup("State")]
     [Export] public bool IsInvulnerable { get; set; } = false;
     #endregion

@@ -16,6 +16,7 @@ using Jmodot.Implementation.Shared;
 [GlobalClass]
 public partial class ThrowableComponent3D : Node3D, IThrowable3D
 {
+    /// <summary>How the object moves once thrown, including how it speeds up, slows and falls.</summary>
     [Export, RequiredExport] public BaseMovementStrategy3D FlightStrategy { get; set; } = null!;
 
     /// <summary>Behavior dispatched on first impact. Null = inert projectile (no impact effect).</summary>

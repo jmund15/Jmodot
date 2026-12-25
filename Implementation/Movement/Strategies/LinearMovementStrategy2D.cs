@@ -11,9 +11,12 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class LinearMovementStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets top speed.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _maxSpeedAttr = null!;
+    /// <summary>The stat that sets how fast it speeds up, per second.</summary>
     [Export, RequiredExport] private Attribute _accelerationAttr = null!;
+    /// <summary>The stat that sets how fast it stops with no input, per second. Bigger stops sooner.</summary>
     [Export, RequiredExport] private Attribute _frictionAttr = null!;
 
     public override Vector2 CalculateVelocity(Vector2 currentVelocity, Vector2 desiredDirection,

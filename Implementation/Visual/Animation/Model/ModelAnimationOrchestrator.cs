@@ -15,7 +15,9 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass]
 public partial class ModelAnimationOrchestrator : Node
 {
+    /// <summary>The node that drives the model's AnimationTree.</summary>
     [Export, RequiredExport] private NodePath _targetControllerPath = null!;
+    /// <summary>What feeds the AnimationTree each frame, such as movement and style.</summary>
     [Export] public Array<ModelAnimParameterSource> ParameterSources { get; set; } = new();
 
     private IAnim3DController _targetController;

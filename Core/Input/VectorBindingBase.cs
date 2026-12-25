@@ -5,6 +5,7 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public abstract partial class VectorBindingBase : Resource
 {
+    /// <summary>The game action that receives this direction, such as move or aim.</summary>
     [Export, RequiredExport] public InputAction Action { get; set; } = null!;
     public abstract Vector2 GetVectorInput(Node3D entity);
 

@@ -14,6 +14,7 @@ using Core.Visual.Effects;
 public partial class AnimationVisibilityCoordinator : Node
 {
     private NodePath _targetAnimatorPath;
+    /// <summary>The animator whose current clip decides which nodes are shown.</summary>
     [Export] public NodePath TargetAnimatorPath
     {
         get => _targetAnimatorPath;
@@ -21,6 +22,7 @@ public partial class AnimationVisibilityCoordinator : Node
     }
 
     private bool _autoRegisterNodes = true;
+    /// <summary>On: the parent's children are picked up as the nodes to show and hide.</summary>
     [Export] public bool AutoRegisterNodes
     {
         get => _autoRegisterNodes;
@@ -65,6 +67,7 @@ public partial class AnimationVisibilityCoordinator : Node
 
 
     private string _animNameSuffixSeparator = "_";
+    /// <summary>The clip name is cut at the last one of these before matching, so run_down shows the run node. Empty matches the whole name.</summary>
     [Export] public string AnimNameSuffixSeparator
     {
         get => _animNameSuffixSeparator;

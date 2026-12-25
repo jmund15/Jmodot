@@ -34,8 +34,10 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class MomentumProjectileMovementStrategy3D : BaseMovementStrategy3D
 {
+    /// <summary>Top speed along the ground, in m/s.</summary>
     [ExportGroup("Value Definitions")]
     [Export, RequiredExport] private BaseFloatValueDefinition _maxSpeed = null!;
+    /// <summary>How fast it speeds up, in m/s per second.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _acceleration = null!;
 
     public override Vector3 CalculateVelocity(Vector3 currentVelocity, Vector3 desiredDirection,

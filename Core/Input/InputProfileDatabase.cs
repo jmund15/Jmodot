@@ -43,8 +43,10 @@ public partial class InputProfileDatabase : Node
         if (Instance == this) { Instance = null; }
     }
 
+    /// <summary>The controls for the player on the WASD side of the keyboard.</summary>
     [ExportGroup("Keyboard Profiles")]
     [Export, RequiredExport] private InputMappingProfile _keyboardWasdProfile = null!;
+    /// <summary>The controls for the player on the arrow keys side of the keyboard.</summary>
     [Export, RequiredExport] private InputMappingProfile _keyboardArrowsProfile = null!;
 
     public override void _Ready()
@@ -54,11 +56,8 @@ public partial class InputProfileDatabase : Node
         this.ValidateRequiredExports();
     }
 
+    /// <summary>One control scheme per gamepad, in controller order: the first entry is the first pad. A pad past the end gets none.</summary>
     [ExportGroup("Generated Gamepad Profiles")]
-    // Drag your generated profiles here in the Inspector, in order:
-    // Element 0: gamepad_profile_p0.tres
-    // Element 1: gamepad_profile_p1.tres
-    // ...and so on.
     [Export] private GCol.Array<InputMappingProfile> _gamepadProfiles = new();
 
     /// <summary>

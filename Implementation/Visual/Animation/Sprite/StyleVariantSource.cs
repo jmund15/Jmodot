@@ -11,6 +11,7 @@ using Core.Visual.Animation.Sprite;
 [GlobalClass]
 public partial class StyleVariantSource : AnimVariantSource
 {
+    /// <summary>The style names that may be chosen. The first one is the starting style.</summary>
     [Export] private Array<string> _styleOptions = new();
 
     private string _currentVariant = "";

@@ -20,6 +20,7 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass]
 public abstract partial class ReleaseVerb : Resource
 {
+    /// <summary>The button that lets go of the held object in this way.</summary>
     [Export, RequiredExport] public InputAction TriggerAction { get; private set; } = null!;
 
     /// <summary>Capability gate: can this verb release the given held grabbable?</summary>

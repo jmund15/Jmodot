@@ -111,7 +111,7 @@ public static class NodeExts
             {
                 var ownerName = node.Owner?.Name ?? "[no owner]";
                 throw new NodeConfigurationException(
-                    $"Required export '{member.Name}' must be assigned in the Inspector for scene owner {ownerName}.", node);
+                    $"{ConfigWarnings.EmptyRequired(member.Name)} (scene owner {ownerName})", node);
             }
         }
     }

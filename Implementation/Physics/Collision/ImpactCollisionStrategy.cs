@@ -23,6 +23,7 @@ using Jmodot.Implementation.Shared;
 [GlobalClass, Tool]
 public partial class ImpactCollisionStrategy : CollisionPhysicsStrategy
 {
+    /// <summary>How unpredictable a bounce is. 0 is a true reflection; 1 can turn it up to 45 degrees either way.</summary>
     [Export(PropertyHint.Range, "0,1")] public float BounceRandomness { get; set; } = 0f;
 
     public override PhysicsApplyResult Apply(ICollisionHost host, CollisionContact contact, float velocityRetention)

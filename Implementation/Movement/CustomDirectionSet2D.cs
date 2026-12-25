@@ -23,6 +23,7 @@ public sealed partial class CustomDirectionSet2D : DirectionSet2D
         this.Directions = UniqueUnitDirections(directions);
     }
 
+    /// <summary>The directions this set allows. Lengths are ignored and repeats are dropped.</summary>
     [Export]
     private Array<Vector2> CustomDirections
     {

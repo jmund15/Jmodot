@@ -13,6 +13,7 @@ using Effects;
 [GlobalClass, Tool]
 public partial class HealEffectFactory : CombatEffectFactory
 {
+    /// <summary>Share of the target's maximum health restored: 0.25 is a quarter.</summary>
     [Export, RequiredExport]
     public BaseFloatValueDefinition HealPercent { get; private set; } = null!;
 

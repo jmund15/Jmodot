@@ -10,6 +10,7 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class VisualItemData : Resource
 {
+    /// <summary>A name for this item, shown in log messages when it cannot be equipped properly.</summary>
     [Export, RequiredExport] public string Id { get; set; } = null!;
 
     /// <summary>

@@ -10,6 +10,7 @@ using Core.Stats.Mechanics;
 [GlobalClass, Tool]
 public partial class ImpulseMechanicData : MechanicData
 {
+    /// <summary>Has no effect yet: no code reads impulse mechanic data.</summary>
     [ExportGroup("Attribute Contract")]
     [Export]
     public Attribute ImpulseStrengthAttribute { get; private set; } = null!;
