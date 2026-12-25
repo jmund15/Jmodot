@@ -57,6 +57,9 @@ internal sealed class FloorNeeds
     /// <summary>A floor of this length with nothing drawn and this many guaranteed loops to come.</summary>
     internal FloorSoFar Start(int length, int loops) => new(length, Array.Empty<int>(), 0, loops);
 
+    /// <summary>The fewest rooms a floor with a main path of <paramref name="length" /> rooms has before any extra loop or side path.</summary>
+    internal long FewestRooms(int length) => this.RoomsNeeded(this.Start(length, this.LoopsAtLeast), this.PinsAt(length));
+
     /// <summary>Null when all that must still come fits; otherwise the first thing that does not.</summary>
     internal Shortfall? Missing(in FloorSoFar floor, bool ignoringLocks = false)
     {

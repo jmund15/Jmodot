@@ -42,7 +42,7 @@ public sealed partial class AlternateRouteSpec : Resource, IResourceConfiguratio
     /// <summary>The most steps along the main path between the two rooms a loop ends at, for every loop; 0 sets no limit. A loop's rooms have to span that distance, so a short loop between rooms far apart often finds no place.</summary>
     [Export(PropertyHint.Range, "0,16,or_greater")] public int MaxAnchorSeparation { get; private set; }
 
-    /// <summary>SOFT biases scoring how attractive a node is as a route ENDPOINT (divergence X / rejoin Y; see <see cref="EndpointWeight" />). A distinct family from <see cref="Weights" /> (room-selection placement scoring). Empty slots dropped by <see cref="EffectiveAttachmentWeights" />.</summary>
+    /// <summary>Which main-path rooms a loop likes to start and end at. Each entry makes some rooms more or less likely; none rules a room out. Which rooms go into the loop itself is Weights. An empty slot is skipped.</summary>
     [ExportGroup("Placement Rules")]
     [Export] public Godot.Collections.Array<EndpointWeight?> AttachmentWeights { get; private set; } = new();
 

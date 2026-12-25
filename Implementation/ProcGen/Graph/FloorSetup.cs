@@ -280,7 +280,7 @@ public static class FloorSetup
             return;
         }
 
-        long required = kept.Min() + ((long)needs.LoopsAtLeast * needs.ShortestLoop);
+        long required = kept.Min(needs.FewestRooms);
         long extra = ((long)(config.AlternateRoutes?.OpportunisticCount?.Min ?? 0) * needs.ShortestLoop)
                      + ((long)(config.Branching?.Count?.Min ?? 0) * (config.Branching?.Depth?.Min ?? 1));
         if (extra > 0 && required + extra > budget.Max)
