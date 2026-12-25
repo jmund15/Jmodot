@@ -22,6 +22,8 @@ using Shared;
 [GlobalClass, Tool]
 public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResourceConfigurationWarnings
 {
+    private const int MinOverlapResults = 64;
+
     /// <summary>
     /// Category to query from AIPerceptionManager3D for threat position.
     /// When set, queries perception directly. When null, falls back to BB key.
@@ -92,7 +94,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
         return TryFallbackFlee(nav, agentPos, threatPos);
     }
 
-    private List<Node3D> FindNearbyObstacles(AINavigator3D nav, Vector3 agentPos)
+    internal List<Node3D> FindNearbyObstacles(AINavigator3D nav, Vector3 agentPos)
     {
         var spaceState = (nav.GetParent() as Node3D)?.GetWorld3D()?.DirectSpaceState;
         if (spaceState == null) { return new List<Node3D>(); }
@@ -107,14 +109,15 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
         query.CollideWithAreas = false;
         query.CollideWithBodies = true;
 
-        var results = spaceState.IntersectShape(query, _maxObstacles * 2);
+        // Creatures on the mask take result slots before they are skipped.
+        var results = spaceState.IntersectShape(query, Mathf.Max(_maxObstacles * 2, MinOverlapResults));
 
         var bodies = new List<(Node3D body, float distSq)>();
         foreach (var result in results)
         {
             if (!result.ContainsKey("collider")) { continue; }
             var colliderObj = result["collider"].As<Node3D>();
-            if (colliderObj == null) { continue; }
+            if (colliderObj == null || SceneryRay.IsCreature(colliderObj)) { continue; }
 
             float distSq = agentPos.DistanceSquaredTo(colliderObj.GlobalPosition);
             bodies.Add((colliderObj, distSq));
@@ -178,7 +181,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
         return false;
     }
 
-    private bool IsLOSBlocked(PhysicsDirectSpaceState3D spaceState, Vector3 from, Vector3 to)
+    internal bool IsLOSBlocked(PhysicsDirectSpaceState3D spaceState, Vector3 from, Vector3 to)
     {
         var rayQuery = PhysicsRayQueryParameters3D.Create(
             new Vector3(from.X, 1f, from.Z),
@@ -187,7 +190,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
         rayQuery.CollideWithAreas = false;
         rayQuery.CollideWithBodies = true;
 
-        var hit = spaceState.IntersectRay(rayQuery);
+        using var hit = SceneryRay.Cast(spaceState, rayQuery);
         return hit.Count > 0;
     }
 

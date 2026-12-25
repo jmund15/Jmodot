@@ -10,6 +10,7 @@ using Core.Components;
 using Core.Identification;
 using Core.Stats;
 using Jmodot.Core.Math;
+using Physics;
 using Shared;
 using Strategies;
 
@@ -95,8 +96,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     [Export] private bool _overrideOcclusionMask;
 
     /// <summary>Physics layers that BLOCK sight (walls, closed doors) when <c>Override Occlusion Mask</c> is on
-    /// or the project wires no default. The ray excludes this sensor's parent body and the target, so layers
-    /// shared with either are safe to include.</summary>
+    /// or the project wires no default. The ray excludes this sensor's parent body and the target, and passes every
+    /// creature (<see cref="SceneryRay"/>), so layers shared with creatures are safe to include.</summary>
     [Export(PropertyHint.Layers3DPhysics)] private uint _occlusionMask = 3;
 
     /// <summary>Vertical offset applied to both ray endpoints — sight runs eye-to-eye, not
@@ -416,7 +417,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
         if (FindOwnEntity() is { } self) { exclude.Add(self.GetRid()); }
         if (body is CollisionObject3D target) { exclude.Add(target.GetRid()); }
         query.Exclude = exclude;
-        using var hit = spaceState.IntersectRay(query);
+        using var hit = SceneryRay.Cast(spaceState, query, exclude);
         return hit.Count == 0;
     }
 

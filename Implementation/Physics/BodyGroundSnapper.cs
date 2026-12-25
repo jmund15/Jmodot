@@ -56,10 +56,10 @@ public static class BodyGroundSnapper
         // A CharacterBody3D is never support: a layout that wraps placements stands this body on a
         // sibling, and the probe must look through it to the floor beneath, not report no ground.
         Godot.Collections.Dictionary hit = space.IntersectRay(query);
-        for (int passes = 0; hit.Count > 0 && hit["collider"].AsGodotObject() is CharacterBody3D blocker; passes++)
+        for (int passes = 0; hit.Count > 0 && SceneryRay.IsCreature(hit["collider"].AsGodotObject()); passes++)
         {
             if (passes >= MaxBodiesProbedThrough) { return false; }
-            exclude.Add(blocker.GetRid());
+            exclude.Add(hit["rid"].AsRid());
             query.Exclude = exclude;
             hit = space.IntersectRay(query);
         }

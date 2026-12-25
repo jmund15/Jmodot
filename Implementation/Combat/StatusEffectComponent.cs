@@ -18,6 +18,7 @@ namespace Jmodot.Implementation.Combat;
 
 using AI.BB;
 using Shared;
+using Jmodot.Implementation.Physics;
 
 /// <summary>
 /// Manages active status effects (Runners) on an entity.
@@ -688,8 +689,8 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
     /// <summary>
     /// A status jumps only along a clear line, by the rule line-of-sight sensors use: the project's sight
-    /// occluders block it, eye to eye. Neither end's own body counts, so a wall can catch. Always clear when
-    /// the project wires no occlusion mask.
+    /// occluders block it, eye to eye. A creature never does, and neither end's own body counts, so a wall can catch.
+    /// Always clear when the project wires no occlusion mask.
     /// </summary>
     private static bool HasClearSightline(ICombatant from, ICombatant to)
     {
@@ -703,7 +704,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         if (target is CollisionObject3D targetBody) { exclude.Add(targetBody.GetRid()); }
         var query = PhysicsRayQueryParameters3D.Create(
             source.GlobalPosition + offset, target.GlobalPosition + offset, mask, exclude);
-        using var hit = space.IntersectRay(query);
+        using var hit = SceneryRay.Cast(space, query, exclude);
         return hit.Count == 0;
     }
 
