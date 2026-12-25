@@ -1,6 +1,9 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using Jmodot.Core.Shared;
 using Jmodot.Core.Visual.Effects;
 using Jmodot.Implementation.Shared.GodotExceptions;
 
@@ -9,7 +12,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// Shared .tres; the role a pose plays (<see cref="SpritePoseKind"/>) is chosen where it is played.
 /// </summary>
 [GlobalClass, Tool]
-public partial class SpritePoseProfile : Resource
+public partial class SpritePoseProfile : Resource, IResourceConfigurationWarnings
 {
     /// <summary>Scale multiplier at full ramp: X widens, Y squashes. (1, 1) leaves the sprite's shape alone.</summary>
     [Export] public Vector2 Scale { get; private set; } = Vector2.One;
@@ -53,33 +56,43 @@ public partial class SpritePoseProfile : Resource
     /// ramp, tremble amplitude or frequency, a tilt beyond 180 degrees or a negative wobble frequency, or a Mix-blend tint.</exception>
     public void Validate()
     {
+        if (ShapeFaults().Concat(NumberFaults()).FirstOrDefault() is { } fault)
+        {
+            throw new ResourceConfigurationException(fault, this);
+        }
+    }
+
+    public string[] GetResourceConfigurationWarnings() => ShapeFaults().ToArray();
+
+    private IEnumerable<string> ShapeFaults()
+    {
         if (!IsPositiveFinite(Scale.X) || !IsPositiveFinite(Scale.Y))
         {
-            throw new ResourceConfigurationException($"Pose scale {Scale} must be finite and positive on both axes.", this);
-        }
-
-        if (!IsNonNegativeFinite(RampIn) || !IsNonNegativeFinite(RampOut))
-        {
-            throw new ResourceConfigurationException(
-                $"Pose ramps (in {RampIn}, out {RampOut}) must be finite and not negative.", this);
-        }
-
-        if (!IsNonNegativeFinite(TremblePixels) || !IsNonNegativeFinite(TrembleHz))
-        {
-            throw new ResourceConfigurationException(
-                $"Pose tremble (amplitude {TremblePixels}, frequency {TrembleHz}) must be finite and not negative.", this);
-        }
-
-        if (!float.IsFinite(Tilt) || Mathf.Abs(Tilt) > 180f || !IsNonNegativeFinite(TiltHz))
-        {
-            throw new ResourceConfigurationException(
-                $"Pose tilt (degrees {Tilt}, frequency {TiltHz}) must be finite, within 180 degrees, with a frequency not negative.", this);
+            yield return $"Pose scale {Scale} must be finite and positive on both axes.";
         }
 
         if (Tint is { BlendMode: VisualEffectBlendMode.Mix })
         {
-            throw new ResourceConfigurationException(
-                "A pose tint must blend as Override; the effect controller drops a Mix tint while any Override runs.", this);
+            yield return "A pose tint must blend as Override; the effect controller drops a Mix tint while any Override runs.";
+        }
+    }
+
+    // The setup walk already reports these from the fields' Range hints, so they are not warnings here.
+    private IEnumerable<string> NumberFaults()
+    {
+        if (!IsNonNegativeFinite(RampIn) || !IsNonNegativeFinite(RampOut))
+        {
+            yield return $"Pose ramps (in {RampIn}, out {RampOut}) must be finite and not negative.";
+        }
+
+        if (!IsNonNegativeFinite(TremblePixels) || !IsNonNegativeFinite(TrembleHz))
+        {
+            yield return $"Pose tremble (amplitude {TremblePixels}, frequency {TrembleHz}) must be finite and not negative.";
+        }
+
+        if (!float.IsFinite(Tilt) || Mathf.Abs(Tilt) > 180f || !IsNonNegativeFinite(TiltHz))
+        {
+            yield return $"Pose tilt (degrees {Tilt}, frequency {TiltHz}) must be finite, within 180 degrees, with a frequency not negative.";
         }
     }
 

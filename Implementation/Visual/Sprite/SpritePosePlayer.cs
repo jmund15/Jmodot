@@ -41,7 +41,7 @@ public partial class SpritePosePlayer : Node, IComponent, IBlackboardProvider
     public SpritePoseKind Current => _current;
 
     /// <summary>Raised with the new kind when a pose begins, and with <see cref="SpritePoseKind.None"/> when it ends.</summary>
-    public event Action<SpritePoseKind>? PoseChanged;
+    public event Action<SpritePoseKind> PoseChanged = delegate { };
 
     public override string[] _GetConfigurationWarnings()
     {
@@ -72,15 +72,15 @@ public partial class SpritePosePlayer : Node, IComponent, IBlackboardProvider
     public Node GetUnderlyingNode() => this;
 
     /// <summary>
-    /// Starts <paramref name="profile"/> as the live pose, replacing any live one. A null profile is a
-    /// no-op that replaces nothing.
+    /// Starts <paramref name="profile"/> as the live pose, replacing any live one. A null profile, or the
+    /// kind <see cref="SpritePoseKind.None"/>, is a no-op that replaces nothing.
     /// <paramref name="tiltSign"/> (+1 or -1) picks the side the profile tilt leans to.
     /// </summary>
     /// <exception cref="Jmodot.Implementation.Shared.GodotExceptions.ResourceConfigurationException">
     /// <paramref name="profile"/> fails <see cref="SpritePoseProfile.Validate"/>.</exception>
     public void Begin(SpritePoseKind kind, SpritePoseProfile? profile, float tiltSign = 1f)
     {
-        if (profile == null || _layers == null) { return; }
+        if (profile == null || _layers == null || kind == SpritePoseKind.None) { return; }
 
         profile.Validate();
         StopTint();
@@ -93,7 +93,7 @@ public partial class SpritePosePlayer : Node, IComponent, IBlackboardProvider
         _current = kind;
         if (profile.Tint != null) { _effects?.PlayEffect(profile.Tint); }
         SetProcess(true);
-        if (changed) { PoseChanged?.Invoke(kind); }
+        if (changed) { PoseChanged.Invoke(kind); }
     }
 
     /// <summary>Ends the live pose when it is of <paramref name="kind"/>; the layer ramps out and clears. Otherwise a no-op.</summary>
@@ -129,10 +129,9 @@ public partial class SpritePosePlayer : Node, IComponent, IBlackboardProvider
 
     public override void _ExitTree()
     {
-        StopTint();
+        MarkEnded();
         _layers?.Clear(this);
         _profile = null;
-        _current = SpritePoseKind.None;
         SetProcess(false);
         base._ExitTree();
     }
@@ -143,7 +142,7 @@ public partial class SpritePosePlayer : Node, IComponent, IBlackboardProvider
 
         _current = SpritePoseKind.None;
         StopTint();
-        PoseChanged?.Invoke(SpritePoseKind.None);
+        PoseChanged.Invoke(SpritePoseKind.None);
     }
 
     private void StopTint()
