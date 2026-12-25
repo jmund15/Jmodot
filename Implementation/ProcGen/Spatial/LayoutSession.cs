@@ -21,7 +21,7 @@ internal sealed class LayoutSession : IFloorLayoutSession
     private readonly ConnectorRules _rules;
 
     // Null until the first graph is laid.
-    private GridFloorEmbedder.SearchState? _state;
+    private SearchState? _state;
     private IFloorGraph? _committed;
 
     internal LayoutSession(
@@ -40,7 +40,7 @@ internal sealed class LayoutSession : IFloorLayoutSession
         ArgumentNullException.ThrowIfNull(graphSoFar);
         if (this._state == null)
         {
-            GridFloorEmbedder.SearchState first =
+            SearchState first =
                 this._embedder.BuildState(graphSoFar, this._envelope, this._settings, this._rules);
             if (first.BackboneFailure is { } missed)
             {
@@ -52,7 +52,7 @@ internal sealed class LayoutSession : IFloorLayoutSession
             return null;
         }
 
-        GridFloorEmbedder.SearchState trial = this._state.Clone();
+        SearchState trial = this._state.Clone();
         FloorEmbedResult result = this._embedder.Extend(
             trial, graphSoFar, this._envelope, this._settings, this._settings.TrialRepairBudget);
         if (!result.Succeeded)
@@ -89,7 +89,7 @@ internal sealed class LayoutSession : IFloorLayoutSession
         ISpatialPort? port = spatial.Ports.OfType<ISpatialPort>().FirstOrDefault(p => p.Name == door);
         return port == null
                || (!this._state!.BoundPorts.Contains((room, door))
-                   && !GridFloorEmbedder.OutwardSpanBlocked(pose, spatial.FootprintCells, port, this._state));
+                   && !RoomCandidates.OutwardSpanBlocked(pose, spatial.FootprintCells, port, this._state));
     }
 
     /// <inheritdoc />
