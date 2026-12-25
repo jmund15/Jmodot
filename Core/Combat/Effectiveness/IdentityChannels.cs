@@ -31,10 +31,9 @@ public sealed class IdentityChannels
     /// <summary>The composed identity while any key is stamped, else null.</summary>
     public Identity? Expressed => _composer.Expressed;
 
-    /// <summary>The body's authored identity (its crafted archetype). The composer composes onto a
-    /// clone of this, and provenance-max resolves a category it carries to intrinsic 1.0 regardless
-    /// of any stamped weight. Null before the body binds its archetype — the composer then composes
-    /// from an empty base.</summary>
+    /// <summary>The holder's authored identity. The composer composes onto a clone of this, and
+    /// provenance-max resolves a category it carries to intrinsic 1.0 regardless of any stamped weight.
+    /// While null the composer composes from an empty base.</summary>
     public Identity? AuthoredBase
     {
         get => _authoredBase;
@@ -54,14 +53,16 @@ public sealed class IdentityChannels
     public void Stamp(object key, IReadOnlyList<Category> categories, IReadOnlyList<float> strengths,
         float weightSaturationStrength)
     {
+        // Resolved first: it throws on a mismatched call, which must then leave nothing behind.
+        var weights = ResolveWeightMap(categories, strengths, weightSaturationStrength);
         _composer.StampCategories(key, categories, AuthoredBase ?? new Identity());
-        _stampedWeights[key] = ResolveWeightMap(categories, strengths, weightSaturationStrength);
+        _stampedWeights[key] = weights;
     }
 
     /// <summary>Registers one owner's categories WITH their strengths under <paramref name="key"/>
     /// WITHOUT expressing them: the weight map gains the entries and the expressed identity is
-    /// untouched. The trait-grant route uses this so acquired categories contribute their weight while
-    /// trait EXPRESSION stays owned by whatever binding family claims it.</summary>
+    /// untouched. For a caller that grants weights and leaves expressing the categories to another
+    /// owner.</summary>
     public void StampWeights(object key, IReadOnlyList<Category> categories, IReadOnlyList<float> strengths,
         float weightSaturationStrength)
     {

@@ -10,15 +10,19 @@ using System.Collections.Generic;
 /// </summary>
 public static class CategoryWeights
 {
-    /// <summary>Clamps an acquired strength to a weight in [0, 1]. A non-positive <paramref name="saturationStrength"/>
-    /// is a NaN denominator — the guard resolves to intrinsic <c>1.0</c>.</summary>
+    /// <summary>Clamps an acquired strength to a weight in [0, 1]. A <paramref name="saturationStrength"/> that
+    /// is not above zero gives <c>1.0</c>; a <paramref name="strength"/> that is not a number gives <c>0</c>.</summary>
     public static float FromStrength(float strength, float saturationStrength)
-        => saturationStrength <= 0f ? 1f : Math.Clamp(strength / saturationStrength, 0f, 1f);
+    {
+        if (!(saturationStrength > 0f)) { return 1f; }
+        float weight = strength / saturationStrength;
+        return weight > 0f ? Math.Min(weight, 1f) : 0f;
+    }
 
     /// <summary>Per-name weight map: authored names are intrinsic <c>1.0</c>, each contribution is clamped via
-    /// <see cref="FromStrength"/>, and a name present in both takes the max. A non-positive
-    /// <paramref name="saturationStrength"/> is for the caller to reject where it is authored: this resolves such
-    /// a call to all-intrinsic weights and says nothing.</summary>
+    /// <see cref="FromStrength"/>, and a name present in both takes the max. A
+    /// <paramref name="saturationStrength"/> that is not above zero is for the caller to reject where it is
+    /// authored: this resolves such a call to all-intrinsic weights and says nothing.</summary>
     public static Dictionary<string, float> ResolveWeights(
         IReadOnlyList<string>? authoredCategoryNames,
         IReadOnlyList<KeyValuePair<string, float>> contributions,
