@@ -140,6 +140,21 @@ public sealed class PositionHistory
     /// <exception cref="ArgumentException"><paramref name="results"/> is shorter than <paramref name="distances"/>; nothing is written.</exception>
     /// <exception cref="InvalidOperationException">The trail holds no samples.</exception>
     public void SampleAscending(ReadOnlySpan<float> distances, Span<(Vector3 position, Vector3 facing)> results)
+        => this.Walk(null, distances, results);
+
+    /// <summary>
+    /// <see cref="SampleAscending"/> measured back from <paramref name="head"/>, the pose the leader holds now, then on
+    /// along the recorded samples. A leader that has not yet travelled far enough to be recorded still moves its
+    /// followers. The trail is not changed.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="results"/> is shorter than <paramref name="distances"/>; nothing is written.</exception>
+    /// <exception cref="InvalidOperationException">The trail holds no samples.</exception>
+    public void SampleAscendingFrom((Vector3 position, Vector3 facing) head, ReadOnlySpan<float> distances,
+        Span<(Vector3 position, Vector3 facing)> results)
+        => this.Walk(head, distances, results);
+
+    private void Walk((Vector3 Position, Vector3 Facing)? head, ReadOnlySpan<float> distances,
+        Span<(Vector3 position, Vector3 facing)> results)
     {
         if (results.Length < distances.Length)
         {
@@ -152,10 +167,11 @@ public sealed class PositionHistory
             throw new InvalidOperationException("An empty PositionHistory has no pose to sample.");
         }
 
-        var front = this._samples[this._front];
+        var front = head ?? this._samples[this._front];
         var travelled = 0f;
         var newer = front;
-        var back = 1;
+        // A live head sits ahead of the newest sample, so that sample is still to be walked.
+        var back = head.HasValue ? 0 : 1;
         for (var i = 0; i < distances.Length; i++)
         {
             var distanceBack = distances[i];

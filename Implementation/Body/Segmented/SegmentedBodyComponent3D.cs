@@ -33,9 +33,8 @@ using Jmodot.Implementation.Shared;
 /// piece behind the gap promotes its front unit into a new head; a piece shorter than that dies.
 /// </para>
 /// <para>
-/// Sampling and placement run on the idle frame, which always follows the physics frame that moved
-/// the head, so no execution-order contract exists for an author to get wrong. The consequence is a
-/// one-physics-tick lag on unit hurtbox positions.
+/// Sampling and placement run on the physics tick at <see cref="PhysicsOrder.AfterMovement"/>, so unit
+/// bodies and hurtboxes land with the tick that moved the head.
 /// </para>
 /// <para>
 /// <see cref="_Ready"/> self-populates ONLY when the chain holds no units yet, so a chain handed a
@@ -211,7 +210,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         }
 
         var results = this._sampleResults.AsSpan(0, count);
-        this._history.SampleAscending(distances, results);
+        this._history.SampleAscendingFrom((headPosition, this._headFacing), distances, results);
 
         for (var k = 0; k < count; k++)
         {
