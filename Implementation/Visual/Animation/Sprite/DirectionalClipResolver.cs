@@ -61,6 +61,28 @@ public static class DirectionalClipResolver
     }
 
     /// <summary>
+    /// The clip <paramref name="request"/> plays, or null when nothing resolves: its base name through every
+    /// tier first, and only when that finds nothing, its name without what the art varies.
+    /// </summary>
+    public static StringName? Resolve(
+        Func<StringName, bool> hasAnimation,
+        in DirectionalAnimRequest request,
+        SlotFallbackPolicy policy)
+    {
+        var varied = Resolve(
+            hasAnimation, request.BaseName, request.DirectionLabel, request.Direction,
+            request.DirectionLabels, request.Separator, policy);
+        if (varied != null || request.UnvariedName == request.BaseName)
+        {
+            return varied;
+        }
+
+        return Resolve(
+            hasAnimation, request.UnvariedName, request.DirectionLabel, request.Direction,
+            request.DirectionLabels, request.Separator, policy);
+    }
+
+    /// <summary>
     /// Combines an undirected base name with a non-empty directional label.
     /// </summary>
     public static StringName BuildFinalName(StringName baseName, string directionLabel, string separator)

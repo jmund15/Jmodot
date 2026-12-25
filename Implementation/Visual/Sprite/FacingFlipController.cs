@@ -214,7 +214,7 @@ public partial class FacingFlipController : Node
         var mirrorConfig = ActiveMirror;
         if (mirrorConfig == null) { return; }
 
-        if (resolvedName != request.BaseName)
+        if (!request.IsUndirected(resolvedName))
         {
             // Directional art is facing-correct — clear any mirror left over from a
             // previously-playing base clip, or the directional frames render reversed.

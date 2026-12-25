@@ -87,8 +87,9 @@ public static class AnimationBaseNameComposer
     }
 
     /// <summary>
-    /// The shortest base name that <paramref name="sources"/> can vary into <paramref name="variedName"/>, or null when
-    /// none can. The inverse of <see cref="Compose"/> for a name no one has composed yet.
+    /// The first base name <paramref name="convention"/> proposes that <paramref name="sources"/> can vary into
+    /// <paramref name="variedName"/>, or null when none can. The inverse of <see cref="Compose"/> for a name no
+    /// one has composed yet.
     /// </summary>
     public static StringName? FindBaseName(
         StringName variedName,
@@ -100,10 +101,8 @@ public static class AnimationBaseNameComposer
             return null;
         }
 
-        var name = variedName.ToString();
-        for (var length = 1; length < name.Length; length++)
+        foreach (var candidate in convention.BaseNameCandidates(variedName))
         {
-            var candidate = new StringName(name[..length]);
             foreach (var possible in PossibleNames(candidate, sources, convention))
             {
                 if (possible == variedName)

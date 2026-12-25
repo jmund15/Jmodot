@@ -55,7 +55,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>
     /// What this entity's ART varies for one logical state — a second hurt clip, an equipment style.
     /// Each source contributes a component to the BASE name before direction is resolved, in
-    /// ascending <see cref="AnimVariantSource.Order"/>. Unset (empty) leaves every base name exactly
+    /// ascending <see cref="AnimVariantSource.Order"/>. An animator with no clip for the varied name plays
+    /// the one without variants. Unset (empty) leaves every base name exactly
     /// as the requesting state authored it. A collaborator pushing state reads the entry from this
     /// property after <c>_Ready</c>, never from the authored resource.
     /// </summary>
@@ -177,15 +178,18 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public bool Initialize(IBlackboard bb)
     {
         OwnVariantSources();
-        foreach (var source in VariantSources)
+        var drawn = new System.Collections.Generic.HashSet<string>();
+        for (var i = 0; i < VariantSources.Count; i++)
         {
-            var kind = source?.RngSeedKind;
-            if (kind == null)
+            if (VariantSources[i] is not { RngSeedKind: { } kind } source)
             {
                 continue;
             }
 
-            source!.SetRng(EntityRngResolver.ResolveEntityScoped(bb, kind, this, ref _warnedMissingSeed));
+            // A stream is a function of the entity seed and its name, so a second source of one kind
+            // needs a name of its own or it draws what the first draws.
+            var stream = drawn.Add(kind) ? kind : $"{kind}:{i}";
+            source.SetRng(EntityRngResolver.ResolveEntityScoped(bb, stream, this, ref _warnedMissingSeed));
         }
 
         _rngDistributed = true;
@@ -288,7 +292,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
         var closestDir = DirectionSet.GetClosestDirection(direction);
         if (closestDir.IsZeroApprox()) { return; } // DirectionSet not yet initialized or empty
-        var newLabel = FindNearestLabel(closestDir);
+        // A lookup answers for the usual key; only a hand-typed one needs the walk, and this runs per tick.
+        var newLabel = DirectionLabels.TryGetValue(closestDir, out var exact) ? exact : FindNearestLabel(closestDir);
         if (newLabel == null)
         {
             JmoLogger.Error(this, $"Direction Labels is empty, so direction '{closestDir}' has no name.");
@@ -351,7 +356,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void StartAnimOverDuration(StringName baseName, float seconds)
     {
         StartAnim(baseName);
-        if (!HasAnimationBase(baseName)) { return; }
+        if (ResolvePlayableAnimation() == null) { return; }
 
         var length = IsPlaying() ? GetCurrAnimationLength() : 0f;
         var fits = float.IsFinite(seconds) && seconds > 0f && length > 0f;
@@ -423,23 +428,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     }
 
     /// <summary>
-    /// Resolves which clip a non-directional leaf target should play, degrading through the shared
-    /// three-tier <see cref="DirectionalClipResolver"/> rule at <see cref="SlotFallbackPolicy.NearestDirectional"/>:
-    /// (1) exact directional clip; (2) nearest available directional clip by angular proximity —
-    /// lets a 4-directional art set serve an 8-direction request; (3) the undirected base clip.
-    /// Returns null when no clip exists for this base name at all.
+    /// The clip the standing request plays on the target animator: exact direction, else the nearest one,
+    /// else the undirected clip, and the same again without the art's variants. Null when there is none.
     /// </summary>
     private StringName? ResolvePlayableAnimation()
-    {
-        return DirectionalClipResolver.Resolve(
-            _targetAnimator.HasAnimation,
-            _variedAnimName,
-            ActiveDirectionLabel(),
-            CurrentAnimationDirection,
-            DirectionLabels,
-            DirectionSuffixSeparator,
-            SlotFallbackPolicy.NearestDirectional);
-    }
+        => DirectionalClipResolver.Resolve(
+            _targetAnimator.HasAnimation, BuildDirectionalRequest(), SlotFallbackPolicy.NearestDirectional);
 
     /// <inheritdoc />
     /// <remarks>
@@ -478,7 +472,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             ActiveDirectionLabel(),
             CurrentAnimationDirection,
             DirectionLabels,
-            DirectionSuffixSeparator);
+            DirectionSuffixSeparator,
+            BaseAnimName);
     }
 
     // When DirectionSet is null the orchestrator plays undirected: no label, and a zero facing so
@@ -492,7 +487,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     /// <summary>
     /// Last-resort handling when no clip resolves for the request. Warns once, then synthesizes a
-    /// deferred AnimFinished so a state machine gating its exit on AnimFinished (e.g. CraftSpellState)
+    /// deferred AnimFinished so a state machine gating its exit on AnimFinished
     /// degrades to "zero-length clip completed" instead of hanging forever. Deferred — not synchronous —
     /// to match the engine's always-async animation_finished and to fire after a caller that subscribes
     /// to AnimFinished immediately *after* calling StartAnim within the same frame.
@@ -513,8 +508,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return;
         }
 
+        var tried = baseName == BaseAnimName ? $"'{baseName}'" : $"'{baseName}' and '{BaseAnimName}'";
         JmoLogger.Warning(this,
-            $"Animation not found on target animator: tried '{finalName}' (directional) and '{baseName}' (base). "
+            $"Animation not found on target animator: tried '{finalName}' (directional) and {tried} (base). "
             + "A zero-length AnimFinished is synthesized so AnimFinished-gated states complete instantly "
             + "(no stall), but the sprite freezes on its previous clip. Author the clip or retune the "
             + "state's AnimationName export.");
@@ -525,18 +521,18 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <paramref name="baseName"/> — i.e. the SAME <see cref="DirectionalClipResolver"/> three-tier
     /// degradation the play path uses (exact directional → nearest directional → bare base name),
     /// not just the exact directional name. A stricter gate here would report "no animation" for a
-    /// bare-named clip the play path would happily start, wrongly skipping it (e.g. a spell body's
+    /// bare-named clip the play path would happily start, wrongly skipping it (e.g. a body's
     /// "spawn" clip authored without directional variants). A base the entity varies through
     /// <see cref="VariantSources"/> counts when any one of its varied names resolves, since the play
     /// path would compose that name.
     /// </summary>
     public bool HasAnimationBase(StringName baseName) => FindClip(baseName) != null;
 
-    // The clip a question about baseName is about: the standing variant of the name being played, else
+    // The clip a question about baseName is about: the one the name being played resolves to, else
     // the bare name, else the first variant that has art.
     private StringName? FindClip(StringName baseName)
     {
-        if (baseName == BaseAnimName && ResolveClip(_variedAnimName) is { } standing) { return standing; }
+        if (baseName == BaseAnimName && ResolvePlayableAnimation() is { } standing) { return standing; }
 
         foreach (var name in AnimationBaseNameComposer.PossibleNames(baseName, VariantSources, ActiveNamingConvention()))
         {

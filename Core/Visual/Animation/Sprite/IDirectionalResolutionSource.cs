@@ -19,9 +19,9 @@ public interface IDirectionalResolutionSource
     /// <summary>
     /// Fired once per animator per resolution, including late-registration catch-up.
     /// <c>resolvedName</c> is the clip the animator was told to play, or null when nothing
-    /// resolved (the animator was stopped/hidden). Comparing it against
-    /// <see cref="DirectionalAnimRequest.BaseName"/> distinguishes undirected base art
-    /// (single-direction, facing-flippable) from directional art (already facing-correct).
+    /// resolved (the animator was stopped/hidden). <see cref="DirectionalAnimRequest.IsUndirected"/>
+    /// distinguishes undirected base art (single-direction, facing-flippable) from directional art
+    /// (already facing-correct).
     /// </summary>
     event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied;
 
