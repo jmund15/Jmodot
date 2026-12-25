@@ -17,7 +17,7 @@ public partial class DelayedEffectFactory : CombatEffectFactory
     /// <summary>The status scene that counts down on the target and then applies the effect.</summary>
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     /// <summary>Seconds from the hit until the effect lands.</summary>
-    [Export] public BaseFloatValueDefinition Delay { get; set; } = new ConstantFloatDefinition(1.0f);
+    [Export, RequiredExport] public BaseFloatValueDefinition Delay { get; set; } = new ConstantFloatDefinition(1.0f);
     /// <summary>What happens to the target when the countdown ends.</summary>
     [Export, RequiredExport] public CombatEffectFactory EffectToApply { get; set; } = null!;
     /// <summary>What kind of status this is. Immunities and stacking rules read them.</summary>
