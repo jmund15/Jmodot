@@ -1,10 +1,11 @@
 # Editor help
 
-Inspector help for whoever authors with Jmodot. One installation class, `EditorHelpInstallation`,
+Editor help for whoever authors with Jmodot. One installation class, `EditorHelpInstallation`,
 registers all of it on a host `EditorPlugin`.
 
 | What a designer sees | Where it comes from |
 |---|---|
+| A field's `/// <summary>` as its tooltip, and a class's as its description in the Create dialog | [`DocTooltips`](../DocTooltips/README.md), which needs `<GenerateDocumentationFile>` set in the `.csproj` |
 | A banner at the top of a Resource's Inspector, listing what is set up wrong in it and below it | `ConfigWarnings.SetupFaults`, the same walk a node's dock warnings use |
 | The same banner on a node whose script does not run in the editor, such as a creature's root | The same walk, with the type read off the script's path (`ScriptTypes`) |
 | A list of known blackboard keys on a key export, which still takes a typed key | `[BBKey]` on the export, `[BBKeyClass]` on a class of keys |

@@ -8,42 +8,13 @@ comment you would write anyway, rebuild, and the tooltip is there.
 
 ## Installing it in a project
 
-Godot's plugin convention puts the entry script under `res://addons/<name>/`, which this submodule
-cannot own, so the project supplies a small `EditorPlugin` and this supplies the mechanism.
+It comes with the editor help: [`EditorHelpInstallation`](../EditorHelp/README.md) installs both, so a project
+with that one plugin has the tooltips. There is no second plugin to write.
 
-1. Create `res://addons/csharp_doc_tooltips/plugin.cfg` with `script="DocTooltipPlugin.cs"`.
-2. Beside it, add the entry point:
+The project also sets `<GenerateDocumentationFile>true</GenerateDocumentationFile>` in its `.csproj`.
 
-```csharp
-#if TOOLS
-namespace YourGame.Addons.CsharpDocTooltips;
-
-using Godot;
-using Jmodot.Tools.DocTooltips.Editor;
-
-[Tool]
-public partial class DocTooltipPlugin : EditorPlugin
-{
-    private DocTooltipInstallation? _installation;
-
-    public override void _EnterTree() => this._installation = DocTooltipInstallation.Install(this);
-
-    public override void _ExitTree()
-    {
-        this._installation?.Uninstall();
-        this._installation = null;
-    }
-
-    public override string _GetPluginName() => "C# Doc Tooltips";
-}
-#endif
-```
-
-3. Set `<GenerateDocumentationFile>true</GenerateDocumentationFile>` in the project's `.csproj`.
-4. Enable the plugin in `project.godot` under `[editor_plugins] enabled`.
-
-`Install` reads the doc sidecar of **the host plugin's own assembly**. Declaring the entry point in
-your project is what makes it find your game's summaries rather than Jmodot's — the mechanism never
+`DocTooltipInstallation.Install` reads the doc sidecar of **the host plugin's own assembly**. Declaring the entry
+point in your project is what makes it find your game's summaries rather than Jmodot's — the mechanism never
 resolves off a type in this folder, which would silently read Jmodot's sidecar wherever Jmodot compiles
 as its own assembly.
 
@@ -117,11 +88,12 @@ class; this fills it from the class's `/// <summary>`.
 
 ### Two surfaces, one setting
 
-Project setting `addons/csharp_doc_tooltips/create_dialog_descriptions`, an enum: `Off`,
+Project setting `addons/jmodot_editor_help/create_dialog_descriptions`, an enum: `Off`,
 `Match List Tooltips`, `Description Panel`. Default: `Description Panel`. Editable in Project Settings;
 changing it re-applies live (`CreateDialogDocs` watches `ProjectSettings.settings_changed`). The key is
 namespaced under the addon's canonical folder, the way every published Godot addon owns its
-`res://addons/<name>/` path.
+`res://addons/<name>/` path. A value saved under the older `addons/csharp_doc_tooltips/` name
+moves to this one the first time the plugin loads.
 
 - `Description Panel` (surface B, `DescriptionPanelSurface`) fills the dialog's own Description
   panel. Looks correct; depends on editor internals.
