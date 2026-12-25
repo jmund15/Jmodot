@@ -5,15 +5,16 @@ using Jmodot.Core.Identification;
 
 /// <summary>
 ///     Optional observability sink for <see cref="EffectivenessAlgorithm"/>: the distinct winning entries
-///     (dedup-by-entry), the carried pair → entry selections, and whether any residual (equal-specificity
-///     and -priority) tie was detected. The algorithm only ever APPENDS to a passed instance, so a
+///     (dedup-by-entry), the carried pair → entry selections, and the residual (equal-specificity and
+///     -priority) ties. The algorithm only ever APPENDS to a passed instance, so a
 ///     caller reusing one across resolutions must <see cref="Clear"/> it between calls or the lists
 ///     grow without bound.
 /// </summary>
 public sealed class EffectivenessDiagnostics
 {
-    /// <summary>True when two matching rows tied on specificity and priority, so the winner is arbitrary.</summary>
-    public bool AmbiguousTie { get; set; }
+    /// <summary>One tuple per carried category pair whose best rows tied on specificity and priority, so that the
+    /// winner between <c>First</c> and <c>Second</c> is arbitrary.</summary>
+    public List<(EffectivenessEntry First, EffectivenessEntry Second, Category Attacker, Category Defender)> Ties { get; } = new();
 
     /// <summary>The distinct rows that won at least one carried category pair, in application order.</summary>
     public List<EffectivenessEntry> WinningEntries { get; } = new();
@@ -27,7 +28,7 @@ public sealed class EffectivenessDiagnostics
     /// in steady state.</summary>
     public void Clear()
     {
-        AmbiguousTie = false;
+        Ties.Clear();
         WinningEntries.Clear();
         SelectingPairs.Clear();
     }

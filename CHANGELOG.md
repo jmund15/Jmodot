@@ -62,3 +62,4 @@ What a game must change when it updates the library. One line for each public ty
 - `DispositionScope` scopes now nest: `Enter` no longer warns about a scope already in force, `Exit` of any entered scope is silent, and `Active` is the newest one still standing, so an inner scope hands back to the outer one. A scope that is a node counts only while it is in the tree and not queued for deletion: enter it from `_EnterTree` or later.
 - `DispositionResolver` warns about two tied rows once for each pair, by row number, not on every question.
 - `DebugSteeringComponent` and `DebugFormationComponent` warn once when switched on in a project without the debug_draw_3d addon, and then do nothing.
+- `EffectivenessDiagnostics.AmbiguousTie` is now the list `Ties`, one entry for each category pair whose best rows tie. Code that read the flag asks for `Ties.Count > 0`. `EffectivenessResolver` warns once for each such pair, not on every hit.

@@ -54,7 +54,7 @@ public static class EffectivenessAlgorithm
             foreach (var d in defenderCarried)
             {
                 var entry = SelectWinner(entries, attackerDistances[a], defenderDistances[d],
-                    onAmbiguousTie: (_, _) => { if (diagnostics != null) { diagnostics.AmbiguousTie = true; } });
+                    onAmbiguousTie: (first, second) => diagnostics?.Ties.Add((first, second, a, d)));
 
                 if (entry == null) { continue; }
 

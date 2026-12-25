@@ -24,6 +24,7 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
     // One reusable sink, cleared per resolution: hit resolution is main-thread and non-reentrant, and a
     // fresh instance per hit would allocate two lists on every collision in the game.
     private readonly EffectivenessDiagnostics _diagnostics = new();
+    private readonly HashSet<(string Attacker, string Defender)> _reportedTies = new();
 
     /// <summary>Validates the chart and takes its rows.</summary>
     /// <exception cref="System.ArgumentNullException"><paramref name="chart"/> is null.</exception>
@@ -62,12 +63,15 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
 
         // Two equally-specific, equally-prioritised cells means the chart cannot say which one applies,
         // so the resulting multiplier is arbitrary. That is an authoring defect in the chart, not a
-        // property of this hit — report it whatever the outcome was.
-        if (_diagnostics.AmbiguousTie)
+        // property of this hit, so each pair is reported once, whatever the outcome was.
+        foreach (var tie in _diagnostics.Ties)
         {
+            if (!_reportedTies.Add((tie.Attacker.CategoryName, tie.Defender.CategoryName))) { continue; }
+
             JmoLogger.Warning(typeof(EffectivenessResolver),
-                $"[Effectiveness] Ambiguous chart tie resolving {Describe(attacker)} → {Describe(defender)}; " +
-                $"two cells match at equal specificity and priority. Split them with Priority.");
+                $"[Effectiveness] Ambiguous chart: {DescribeRow(tie.First)} and {DescribeRow(tie.Second)} match attacker " +
+                $"'{tie.Attacker.CategoryName}' → defender '{tie.Defender.CategoryName}' at equal specificity and " +
+                "priority; give them distinct Priority values.");
         }
 
         // Only a non-neutral resolution is an event. Neutral is the overwhelming majority of hits, and
@@ -83,6 +87,9 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
     }
 
     private static string Describe(Identity? identity) => identity?.IdentityName ?? "<none>";
+
+    private string DescribeRow(EffectivenessEntry entry)
+        => $"row {_entries.IndexOf(entry)} ({entry.Attacker.CategoryName}, {entry.Defender.CategoryName})";
 
     /// <summary>Names the chart cells that produced the current resolution, in the order the algorithm
     /// applied them. Empty means no cell matched and the multiplier is the 1.0 identity.</summary>
