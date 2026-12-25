@@ -163,9 +163,13 @@ public abstract partial class BaseAIConsideration3D : Resource
         }
 
         // 4. Apply all subjective modifiers to the scores.
-        foreach (var modifier in _modifiers)
+        if (_modifiers.Count > 0)
         {
-            modifier?.Modify(ref baseScores, context3D, blackboard);
+            var aimed = FindChasedPosition(context3D, blackboard, runtime) is { } chased ? context3D.AimedAt(chased) : context3D;
+            foreach (var modifier in _modifiers)
+            {
+                modifier?.Modify(ref baseScores, aimed, blackboard);
+            }
         }
 
         // 5. Final clamp + mask derivation + channel routing. The clamp sits BEFORE the Weight
@@ -187,6 +191,14 @@ public abstract partial class BaseAIConsideration3D : Resource
             else if (v < 0f) { map.Danger[i] += -v * Weight; }
         }
     }
+
+    /// <summary>
+    /// The one position this consideration chases, circles or flees, which its modifiers measure to. Asked
+    /// after the base scores are calculated. Null leaves the navigator's target in the context.
+    /// </summary>
+    protected virtual Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
+        AIConsiderationRuntime? runtime)
+        => null;
 
     /// <summary>
     /// Child classes MUST implement this method. It contains the core logic for calculating

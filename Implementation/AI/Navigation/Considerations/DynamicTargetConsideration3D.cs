@@ -91,6 +91,17 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IAgen
 
     public override AIConsiderationRuntime? CreateRuntime(IBlackboard? blackboard) => new TargetRuntime();
 
+    protected override Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
+        AIConsiderationRuntime? runtime)
+    {
+        var sample = NarrowRuntime<TargetRuntime>(runtime)?.Sample;
+        if (sample is not { State: TargetSampleState.Resolved, HasMembers: true }) { return null; }
+
+        return sample.Members
+            .Select(member => member.Position)
+            .MinBy(position => position.DistanceSquaredTo(context3D.AgentPosition));
+    }
+
     private static readonly Func<TargetMember, Vector3, float, Vector3> ChaseResponse =
         (_, toTarget, _) => toTarget.Normalized();
 

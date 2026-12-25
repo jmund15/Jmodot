@@ -17,12 +17,6 @@ using GColl = Godot.Collections;
 public abstract partial class BaseAIConsideration2D : Resource
 {
     /// <summary>
-    /// The evaluation priority of this consideration. While all considerations are summed
-    /// together, this can be used for debugging or for systems that may need a specific order.
-    /// </summary>
-    [Export] public int Priority { get; protected set; } = 1;
-
-    /// <summary>
     /// A list of modifiers that can alter the objective scores of this consideration,
     /// allowing an AI's personality (Affinities) to influence its low-level behavior.
     /// </summary>
