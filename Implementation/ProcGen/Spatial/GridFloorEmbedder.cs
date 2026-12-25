@@ -347,7 +347,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             NodeInfo from = infos[edge.From.Id];
             NodeInfo to = infos[edge.To.Id];
             return from.Ports.Any(a => from.Template.CanRealizeConnectorAt(a) && to.Ports.Any(b =>
-                to.Template.CanRealizeConnectorAt(b) && PortCompatibility.Matches((IGraphPort)a, (IGraphPort)b)));
+                to.Template.CanRealizeConnectorAt(b) && PortCompatibility.Matches(a, b)));
         });
     }
 
@@ -679,7 +679,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
         NodeInfo info = infos[nodeId];
         var freeAnchors = info.Ports
-            .Where(p => !boundByCandidate.Contains(p.NameOf()) && IsUnclaimed(nodeId, p, state))
+            .Where(p => !boundByCandidate.Contains(p.Name) && IsUnclaimed(nodeId, p, state))
             .Select(p => (Port: p, Span: SpatialPoseMath.SpanOf(pose, info.Footprint, p)))
             .ToList();
 
@@ -688,7 +688,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         {
             foreach ((ISpatialPort port, WorldSpan span) in freeAnchors)
             {
-                if (!target.Frozen && !PortCompatibility.Matches((IGraphPort)target.Port, (IGraphPort)port))
+                if (!target.Frozen && !PortCompatibility.Matches(target.Port, port))
                 {
                     continue;
                 }
@@ -712,7 +712,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
     private static bool IsUnclaimed(StringName nodeId, ISpatialPort port, SearchState state)
     {
-        StringName name = port.NameOf();
+        StringName name = port.Name;
         return !state.BoundPorts.Contains((nodeId, name)) && !state.ReservedPorts.Contains((nodeId, name));
     }
 
@@ -1120,7 +1120,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
         foreach ((ISpatialPort anchorPort, ISpatialPort myPort) in PortPairs(anchorEdge, anchorId, nodeId, anchorInfo, info, rebind, state))
         {
-            if (!PortCompatibility.Matches((IGraphPort)anchorPort, (IGraphPort)myPort))
+            if (!PortCompatibility.Matches(anchorPort, myPort))
             {
                 bindingConflicts++;
                 continue;
@@ -1153,8 +1153,8 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
                     {
                         (
                             anchorEdge,
-                            myPort.NameOf(),
-                            anchorPort.NameOf(),
+                            myPort.Name,
+                            anchorPort.Name,
                             SpatialPoseMath.ToOpening(window.Value, pose, info.Footprint, myPort),
                             SpatialPoseMath.ToOpening(window.Value, anchorPose, anchorInfo.Footprint, anchorPort)),
                     };
@@ -1232,15 +1232,15 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
         foreach (ISpatialPort anchorPort in AnchorPortCandidates(anchorEdge, anchorId, anchorInfo, state))
         {
-            if (state.BoundPorts.Contains((anchorId, anchorPort.NameOf())) ||
-                state.ReservedPorts.Contains((anchorId, anchorPort.NameOf())))
+            if (state.BoundPorts.Contains((anchorId, anchorPort.Name)) ||
+                state.ReservedPorts.Contains((anchorId, anchorPort.Name)))
             {
                 continue;
             }
 
             foreach (ISpatialPort myPort in info.Ports)
             {
-                if (state.ReservedPorts.Contains((nodeId, myPort.NameOf())))
+                if (state.ReservedPorts.Contains((nodeId, myPort.Name)))
                 {
                     continue;
                 }
@@ -1283,7 +1283,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
             foreach ((ISpatialPort otherPort, ISpatialPort myPort) in ClosurePairs(edge, otherId, nodeId, otherInfo, info, rebind, state, bindings))
             {
-                if (!PortCompatibility.Matches((IGraphPort)otherPort, (IGraphPort)myPort))
+                if (!PortCompatibility.Matches(otherPort, myPort))
                 {
                     continue;
                 }
@@ -1295,8 +1295,8 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
                 {
                     bindings.Add((
                         edge,
-                        myPort.NameOf(),
-                        otherPort.NameOf(),
+                        myPort.Name,
+                        otherPort.Name,
                         SpatialPoseMath.ToOpening(shared.Value, pose, info.Footprint, myPort),
                         SpatialPoseMath.ToOpening(shared.Value, otherPose, otherInfo.Footprint, otherPort)));
                     closed = true;
@@ -1347,8 +1347,8 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
 
                 bindings.Add((
                     edge,
-                    myPort.NameOf(),
-                    otherPort.NameOf(),
+                    myPort.Name,
+                    otherPort.Name,
                     SpatialPoseMath.ToOpening(windows.Value.MyWindow, pose, info.Footprint, myPort),
                     SpatialPoseMath.ToOpening(windows.Value.OtherWindow, otherPose, otherInfo.Footprint, otherPort)));
                 realizations.Add((edge, connector));
@@ -1392,16 +1392,16 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         var myUsed = bindings.Select(b => b.MyPort).ToHashSet();
         foreach (ISpatialPort otherPort in AnchorPortCandidates(edge, otherId, otherInfo, state))
         {
-            if (state.BoundPorts.Contains((otherId, otherPort.NameOf())) ||
-                state.ReservedPorts.Contains((otherId, otherPort.NameOf())))
+            if (state.BoundPorts.Contains((otherId, otherPort.Name)) ||
+                state.ReservedPorts.Contains((otherId, otherPort.Name)))
             {
                 continue;
             }
 
             foreach (ISpatialPort myPort in info.Ports)
             {
-                if (myUsed.Contains(myPort.NameOf()) ||
-                    state.ReservedPorts.Contains((nodeId, myPort.NameOf())))
+                if (myUsed.Contains(myPort.Name) ||
+                    state.ReservedPorts.Contains((nodeId, myPort.Name)))
                 {
                     continue;
                 }
@@ -1484,9 +1484,9 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         int usableFreePorts = 0;
         foreach (ISpatialPort port in info.Ports)
         {
-            if (usedPorts.Contains(port.NameOf()) ||
-                state.BoundPorts.Contains((nodeId, port.NameOf())) ||
-                state.ReservedPorts.Contains((nodeId, port.NameOf())))
+            if (usedPorts.Contains(port.Name) ||
+                state.BoundPorts.Contains((nodeId, port.Name)) ||
+                state.ReservedPorts.Contains((nodeId, port.Name)))
             {
                 continue;
             }
@@ -1709,7 +1709,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
     {
         foreach (ISpatialPort port in info.Ports)
         {
-            if (port.NameOf() == portName)
+            if (port.Name == portName)
             {
                 return port;
             }
@@ -1730,17 +1730,5 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         }
 
         return hash;
-    }
-}
-
-/// <summary>
-///     ISpatialPort intentionally omits Name (it lives on IGraphPort); embedder bookkeeping is
-///     keyed by port name, so resolve it through the graph-port side of the dual-interface object.
-/// </summary>
-internal static class SpatialPortNameExtensions
-{
-    internal static StringName NameOf(this ISpatialPort port)
-    {
-        return ((IGraphPort)port).Name;
     }
 }
