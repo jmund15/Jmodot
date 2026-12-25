@@ -6,8 +6,8 @@ using Godot;
 
 /// <summary>
 /// Installs Jmodot's Inspector help onto a host <see cref="EditorPlugin"/>: setup faults on the Resource
-/// that has them, a list of the known blackboard keys, checks that name themselves in their row, and
-/// warnings that follow an edit.
+/// that has them, a list of the known blackboard keys, checks that name themselves in their row, a
+/// number box in place of a hand-made number Resource, and warnings that follow an edit.
 /// </summary>
 /// <remarks>
 /// It reads the host's own assembly and Jmodot's, so the game's key classes and scripts are found without
@@ -31,6 +31,7 @@ public sealed class EditorHelpInstallation
         {
             new SetupBannerInspectorPlugin(types),
             new BBKeyInspectorPlugin(types),
+            new NumberRowInspectorPlugin(),
         };
         _rowNames = new RowNames(host.GetTree());
     }
