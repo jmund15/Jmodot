@@ -207,7 +207,13 @@ public static class FloorSetup
 
         if (config.PlaceableRooms().Count > 0 && CanBeCounted(config))
         {
-            AddNumbersNeverDrawn(config, advice);
+            var needs = new FloorNeeds(config);
+            List<int> kept = needs.LengthsThatFit();
+            if (kept.Count > 0)
+            {
+                AddNumbersNeverDrawn(config, needs, kept, advice);
+                AddOverBudget(config, needs, kept, advice);
+            }
         }
 
         return advice;
@@ -222,15 +228,8 @@ public static class FloorSetup
            }.All(range => range == null || (range.Min >= 0 && range.Min <= range.Max))
            && (config.AlternateRoutes?.MinAnchorSeparation ?? 1) >= 1;
 
-    private static void AddNumbersNeverDrawn(ISkeletonConfig config, List<string> advice)
+    private static void AddNumbersNeverDrawn(ISkeletonConfig config, FloorNeeds needs, List<int> kept, List<string> advice)
     {
-        var needs = new FloorNeeds(config);
-        List<int> kept = needs.LengthsThatFit();
-        if (kept.Count == 0)
-        {
-            return;
-        }
-
         IntRange? length = config.Spine?.Length;
         if (length != null)
         {
@@ -269,16 +268,22 @@ public static class FloorSetup
                 }
             }
         }
+    }
 
-        if (config.NodeBudget is { } budget && config.Branching is var branching)
+    // The fewest extra loops and side paths asked for, beside what the floor must have.
+    private static void AddOverBudget(ISkeletonConfig config, FloorNeeds needs, List<int> kept, List<string> advice)
+    {
+        if (config.NodeBudget is not { } budget)
         {
-            long required = kept.Min() + ((long)needs.LoopsAtLeast * needs.ShortestLoop);
-            long extra = ((long)(routes.OpportunisticCount?.Min ?? 0) * needs.ShortestLoop)
-                         + ((long)(branching?.Count?.Min ?? 0) * (branching?.Depth?.Min ?? 0));
-            if (extra > 0 && required + extra > budget.Max)
-            {
-                advice.Add($"The extra loops and branches cannot all fit the room budget of {budget.Max}, so some are dropped.");
-            }
+            return;
+        }
+
+        long required = kept.Min() + ((long)needs.LoopsAtLeast * needs.ShortestLoop);
+        long extra = ((long)(config.AlternateRoutes?.OpportunisticCount?.Min ?? 0) * needs.ShortestLoop)
+                     + ((long)(config.Branching?.Count?.Min ?? 0) * (config.Branching?.Depth?.Min ?? 1));
+        if (extra > 0 && required + extra > budget.Max)
+        {
+            advice.Add($"The extra loops and side paths cannot all fit the room budget of {budget.Max}, so some are dropped.");
         }
     }
 
