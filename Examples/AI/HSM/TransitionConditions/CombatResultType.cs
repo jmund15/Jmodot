@@ -1,7 +1,7 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 /// <summary>
-/// Specifies which CombatResult subtype to filter for in a CombatCondition.
+/// Which kind of combat result a check looks for.
 /// </summary>
 public enum CombatResultType
 {

@@ -27,7 +27,6 @@ public static class SeedKinds
     // AI component-kind segments — each AI consumer derives DeriveChild(entitySeed, <kind>)
     // for a statistically-isolated per-consumer stream off the agent's entity seed.
     [SeedStreamKey("selector")] public const string Selector = "selector";
-    [SeedStreamKey("utility_selector")] public const string UtilitySelector = "utility_selector";
     [SeedStreamKey("wander")] public const string Wander = "wander";
     [SeedStreamKey("sine_lateral")] public const string SineLateral = "sine_lateral";
     [SeedStreamKey("composite_consideration")] public const string CompositeConsideration = "composite_consideration";
@@ -44,7 +43,6 @@ public static class SeedKinds
     [SeedStreamKey("dither")] public const string Dither = "dither";
     [SeedStreamKey("cadence_phase")] public const string CadencePhase = "cadence_phase";
     [SeedStreamKey("lag")] public const string Lag = "lag";
-    [SeedStreamKey("probability_to_run")] public const string ProbabilityToRun = "probability_to_run";
     [SeedStreamKey("orbit_goal")] public const string OrbitGoal = "orbit_goal";
     [SeedStreamKey("orbit_direction")] public const string OrbitDirection = "orbit_direction";
 
