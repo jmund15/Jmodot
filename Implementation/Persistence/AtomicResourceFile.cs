@@ -193,6 +193,8 @@ public static class AtomicResourceFile
 
     private static Error SaveWithFirstAndLastLine(Resource resource, string partPath, string tmpPath)
     {
+        // The engine saver creates no folder, and it writes before any text this class writes itself.
+        AtomicFileHelper.EnsureFolder(partPath);
         var err = ResourceSaver.Save(resource, partPath);
         if (err == Error.Ok)
         {

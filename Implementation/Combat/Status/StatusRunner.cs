@@ -89,13 +89,13 @@ public abstract partial class StatusRunner : Node
     /// HitContext captured at <see cref="Start"/> time. Public read for the spread-evaluation loop
     /// (component reuses it when re-applying SourceEffect on a picked target).
     /// </summary>
-    public HitContext Context { get; private set; }
+    public HitContext Context { get; private set; } = null!;
 
     /// <summary>
     /// Target combatant captured at <see cref="Start"/> time. Public read for the spread loop
     /// (component reads target.OwnerNode for the spatial query origin).
     /// </summary>
-    public ICombatant Target { get; private set; }
+    public ICombatant Target { get; private set; } = null!;
 
     /// <summary>
     /// Root lineage seed for this runner's spread rolls. For a primary application it derives from the

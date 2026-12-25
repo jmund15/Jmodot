@@ -1,19 +1,13 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-    <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <Nullable>enable</Nullable>
-    </PropertyGroup>
-
-    <ItemGroup>
-		<CompilerVisibleProperty Include="RootNamespace" />
-		<CompilerVisibleProperty Include="ProjectDir" />
-
-		<PackageReference Include="Godot.SourceGenerators" Version="4.8.0" />
-        <PackageReference Include="GodotSharp" Version="4.8.0" />
-        <PackageReference Include="GodotSharpEditor" Version="4.8.0" />
-        <!-- Tracy profiler C# client — so Jmodot compiles standalone and the dep travels to other consumers. -->
-        <PackageReference Include="Tracy-CSharp" Version="0.11.1" />
-    </ItemGroup>
-
+<!-- The smallest game that holds the library: it compiles with no game, no addon and no package the props do not name. -->
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Above the import: the props define the drawing symbol from this. -->
+    <JmodotDebugDraw>false</JmodotDebugDraw>
+    <!-- Only here: a game decides for itself what its warnings mean. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- What NuGet says about known package faults changes without a change in this code, or with no network. -->
+    <WarningsNotAsErrors>NU1900;NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+  <Import Project="Jmodot.props" />
 </Project>

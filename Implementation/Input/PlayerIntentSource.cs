@@ -33,8 +33,20 @@ public partial class PlayerIntentSource : IntentSourceNode
     [Export] private GCol.Array<VectorBindingBase> _vectorBindings = new();
     /// <summary>The control scheme applied at start. Empty waits for the game to hand one over.</summary>
     [Export] private InputMappingProfile? _inputProfile;
-    /// <summary>Off: the player's input is ignored.</summary>
-    [Export] public bool IsActive { get; set; } = true;
+
+    private bool _isActive = true;
+
+    /// <summary>Off: the player's input is ignored, and both intent snapshots are empty.</summary>
+    [Export]
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            _isActive = value;
+            if (!value) { ClearIntents(); }
+        }
+    }
 
     private Node3D? _owner;
 
@@ -64,14 +76,24 @@ public partial class PlayerIntentSource : IntentSourceNode
         _currentProfile = profile;
         _actionBindings = profile.ActionBindings;
         _vectorBindings = profile.VectorBindings;
-        if (changed) { RaiseProfileChanged(profile); }
+        if (!changed) { return; }
+        // What the old profile buffered may name actions the new one never polls, so nothing would clear it.
+        ClearIntents();
+        RaiseProfileChanged(profile);
+    }
+
+    private void ClearIntents()
+    {
+        _processIntents.Clear();
+        _physicsIntents.Clear();
+        _physicsBuffer.Clear();
     }
 
     public override void _Ready()
     {
         base._Ready();
         if (Engine.IsEditorHint()) { return; }
-        _owner = GetOwner<Node3D>();
+        _owner = GetOwnerOrNull<Node3D>();
 
         // Auto-apply inspector profile if set (otherwise caller must use ApplyMappingProfile)
         if (_inputProfile != null)
@@ -88,6 +110,7 @@ public partial class PlayerIntentSource : IntentSourceNode
         _processIntents = new Dictionary<InputAction, IntentData>(capacity);
         _physicsIntents = new Dictionary<InputAction, IntentData>(capacity);
 
+        if (!IsActive) { return; }
         ProcessFrameUpdateIntentStates();
         PhysicsFramePublishBuffer();
     }
@@ -140,10 +163,6 @@ public partial class PlayerIntentSource : IntentSourceNode
     {
         if (!IsActive)
         {
-            if (_processIntents.Count > 0)
-            {
-                _processIntents.Clear();
-            }
             return;
         }
 

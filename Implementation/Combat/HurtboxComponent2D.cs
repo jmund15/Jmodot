@@ -1,4 +1,5 @@
 using Godot;
+using System.Diagnostics.CodeAnalysis;
 using System;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Components;
@@ -43,7 +44,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
 
     #region State
     public bool IsActive { get; private set; }
-    private ICombatant _combatant;
+    private ICombatant? _combatant;
     #endregion
 
     #region IComponent Implementation
@@ -84,6 +85,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
     /// payload-interception path) can pre-validate before invoking expensive interceptor logic.
     /// </summary>
     /// <returns>True if the hurtbox is active, initialized, has a combatant, and is not invulnerable.</returns>
+    [MemberNotNullWhen(true, nameof(_combatant))]
     public bool CanReceiveHit()
     {
         if (!IsActive) { return false; }

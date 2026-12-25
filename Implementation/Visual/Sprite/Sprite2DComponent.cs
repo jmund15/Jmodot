@@ -9,8 +9,9 @@ using Godot;
 [GlobalClass]
 public partial class Sprite2DComponent : Sprite2D, ISpriteComponent
 {
-    public float GetSpriteHeight() => Texture?.GetHeight() * Scale.Y ?? 0f; // CHECK: check height and width
+    // GetRect answers one frame or region of the sheet, and a 1x1 rect with no texture.
+    public float GetSpriteHeight() => Texture == null ? 0f : GetRect().Size.Y * Scale.Y;
     public float GetSpriteHalfHeight() => GetSpriteHeight() / 2f;
-    public float GetSpriteWidth() => Texture?.GetWidth() * Scale.X ?? 0f;
+    public float GetSpriteWidth() => Texture == null ? 0f : GetRect().Size.X * Scale.X;
     public Node GetUnderlyingNode() => this;
 }

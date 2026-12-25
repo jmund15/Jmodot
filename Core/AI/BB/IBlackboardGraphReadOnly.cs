@@ -39,8 +39,8 @@ public interface IBlackboardGraphReadOnly
     /// Callback exception isolation matches <see cref="IBlackboardReadOnly"/>'s leaf subscription contract: one
     /// throwing subscriber must not break dispatch to other subscribers (design §12).
     /// </summary>
-    void Subscribe(StringName key, Action<object> callback, ScopeWatchMode mode);
+    void Subscribe(StringName key, Action<object?> callback, ScopeWatchMode mode);
 
     /// <summary>Unsubscribe a callback previously registered with the matching <paramref name="key"/> and <paramref name="mode"/>.</summary>
-    void Unsubscribe(StringName key, Action<object> callback, ScopeWatchMode mode);
+    void Unsubscribe(StringName key, Action<object?> callback, ScopeWatchMode mode);
 }

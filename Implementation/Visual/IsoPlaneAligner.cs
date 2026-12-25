@@ -100,6 +100,6 @@ public partial class IsoPlaneAligner : Node3D
         // Orientation only. Assigning the bare basis would silently reset the node's authored
         // scale to 1 — this node sits above whole sprite subtrees, so that lands as a global
         // resize with no error.
-        Basis = ComputeIsoBasis(current).Scaled(Scale);
+        Basis = ComputeIsoBasis(current) * Basis.FromScale(Scale);
     }
 }

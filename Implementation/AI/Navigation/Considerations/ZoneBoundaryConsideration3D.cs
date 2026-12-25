@@ -48,7 +48,7 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
     /// <summary>
     /// Optional BB key for externally-managed zone center.
     /// When null (default): center auto-captured from agent's first evaluation position.
-    /// When set: center read from BB as Vector4(centerX, centerY, centerZ, *).
+    /// When set: center read from BB as Vector4(centerX, centerY, centerZ, radius). A radius of 0 or less is no zone.
     /// Also enables the legacy Vector4 path when <see cref="_zoneShape"/> is null.
     /// </summary>
     [ExportGroup("Zone Center")]
@@ -223,7 +223,8 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
         if (_boundaryZoneKey != null && !_boundaryZoneKey.IsEmpty)
         {
             // BB-sourced center (for shared/external zones)
-            if (!blackboard.TryGet<Vector4>(_boundaryZoneKey, out var zoneData))
+            // W <= 0 is a released zone, not a zone at the origin.
+            if (!blackboard.TryGet<Vector4>(_boundaryZoneKey, out var zoneData) || !(zoneData.W > 0f))
             {
                 center = Vector3.Zero;
                 return false;

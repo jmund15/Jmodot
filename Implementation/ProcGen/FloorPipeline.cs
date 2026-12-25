@@ -16,21 +16,39 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// <summary>
 ///     The single Jmodot-side floor entry point (design-se §1) and the ONE re-roll owner: per
 ///     attempt, <c>SeedManager.DeriveChild(seedRoot, "floor", attempt)</c> feeds the internal
-///     single-attempt topology generator; the finished topology passes the pre-embed gates; the
-///     embedder runs; embed failure re-rolls topology with the next attempt index. The embedder is
-///     deterministic, so re-running it on identical topology cannot change anything — the outer
-///     topology re-roll is the only retry that can.
-///     <para>
-///         Fail-fast exceptions to the re-roll rule (seed-independent failures never consume the
-///         budget): config errors throw at entry; <see cref="ViolationKind.PinUnsatisfiable" />
-///         returns immediately; <see cref="EmbedFailureCause.ClosureParity" /> against a
-///         parity-UNIFORM pool returns immediately (every re-roll re-draws templates from the same
-///         parity class — design-se §4's parity-conditional semantics). A cause becomes a
-///         <see cref="Violation" /> only through <see cref="EmbedFailureMapping" />.
-///     </para>
+///     single-attempt topology generator. <see cref="GenerateGraph" /> returns that topology as it is, for a game with its
+///     own layout. In <see cref="Generate" /> each part is laid on the grid as it is drawn, and drawn again where it has no
+///     place; the finished topology passes the pre-embed gates and the session gives its final layout. The layout is
+///     deterministic, so a failed attempt is drawn anew with the next attempt index. A config error throws at entry, since
+///     no seed can change it. A cause becomes a <see cref="Violation" /> only through <see cref="EmbedFailureMapping" />.
 /// </summary>
 public static class FloorPipeline
 {
+    /// <summary>
+    ///     The room graph alone, for a game that lays it out itself: no room or door needs a size. The setup check runs
+    ///     once, then a failed draw is tried again with the next seed, up to <paramref name="maxAttempts" />. A result that
+    ///     did not succeed carries the last draw's violations.
+    /// </summary>
+    public static GraphGenerationResult GenerateGraph(ISkeletonConfig config, int seedRoot, int maxAttempts = 16)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
+        ThrowOnSetupFaults(config, Array.Empty<string>());
+
+        GraphGenerationResult result = default;
+        for (int attempt = 0; attempt < maxAttempts && !result.Succeeded; attempt++)
+        {
+            result = GraphGenerator.GenerateSingle(config, AttemptSeed(seedRoot, attempt));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     A floor laid on the grid: every room and door needs a size. A config with a setup fault throws
+    ///     <see cref="ResourceConfigurationException" /> with all of them; a result that did not succeed carries the last
+    ///     attempt's violations.
+    /// </summary>
     public static FloorGenerationResult Generate(
         ISkeletonConfig config,
         GeometryEnvelope envelope,
@@ -51,9 +69,11 @@ public static class FloorPipeline
         }
 
         envelope.Validate();
+
+        ThrowOnSetupFaults(config, FloorSetup.SizeFaultsOf(config));
+
         embedder ??= new GridFloorEmbedder();
 
-        bool parityUniform = PoolIsParityUniform(config.TemplatePool);
         ConnectorRules connectorRules = config.AlternateRoutes?.ConnectorRules ?? default;
 
         IReadOnlyList<Violation> lastViolations = new List<Violation>
@@ -61,27 +81,12 @@ public static class FloorPipeline
             new(ViolationKind.SpineInfeasible, Severity.Fatal, "No floor attempt produced a topology."),
         };
 
-        // Progressive-embed mode: the generator receives a factory that opens an embedder session over
-        // the laid spine, validating each decoration against the grid before commit. The closure hands
-        // the produced session back so this loop can emit the final layout (BuildResult) instead of a
-        // fresh holistic Embed. Reset per attempt so a pre-spine failure never reuses a stale session.
-        ILayoutAdvisor? sessionAdvisor = null;
-        Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = settings.UseProgressiveEmbed
-            ? backbone => sessionAdvisor = embedder.BeginSession(backbone, envelope, settings.Embedder, connectorRules)
-            : null;
-
         for (int attempt = 0; attempt < settings.MaxFloorAttempts; attempt++)
         {
-            sessionAdvisor = null;
-            int floorSeed = SeedManager.DeriveChild(seedRoot, "floor", attempt);
-            var stage1 = GraphGenerator.GenerateSingle(config, floorSeed, rngFactory, advisorFactory);
+            IFloorLayoutSession session = embedder.BeginSession(envelope, settings.Embedder, connectorRules);
+            var stage1 = GraphGenerator.GenerateSingle(config, AttemptSeed(seedRoot, attempt), rngFactory, session);
             if (!stage1.Succeeded)
             {
-                if (stage1.Violations.Any(v => v.Reason == ViolationKind.PinUnsatisfiable))
-                {
-                    return FloorGenerationResult.Failure(attempt + 1, stage1.Violations, settings.UseProgressiveEmbed);
-                }
-
                 lastViolations = stage1.Violations;
                 continue;
             }
@@ -93,20 +98,11 @@ public static class FloorPipeline
                 continue;
             }
 
-            // Advisor mode emits from the frozen poses it accumulated while the generator validated each
-            // decoration; otherwise run the classic holistic embed. Both yield the same result shape.
-            FloorEmbedResult embed = sessionAdvisor != null
-                ? sessionAdvisor.BuildResult(topology)
-                : embedder.Embed(topology, envelope, settings.Embedder, connectorRules);
+            FloorEmbedResult embed = session.Finish(topology);
             if (!embed.Succeeded)
             {
-                EmbedFailureCause cause = embed.FailureCause!.Value;
-                lastViolations = Append(stage1.Violations, EmbedFailureMapping.ToViolation(cause, embed.FailingNodeId));
-                if (cause == EmbedFailureCause.ClosureParity && parityUniform)
-                {
-                    return FloorGenerationResult.Failure(attempt + 1, lastViolations, settings.UseProgressiveEmbed);
-                }
-
+                lastViolations = Append(
+                    stage1.Violations, EmbedFailureMapping.ToViolation(embed.FailureCause!.Value, embed.FailingNodeId));
                 continue;
             }
 
@@ -117,31 +113,24 @@ public static class FloorPipeline
                 embed.Doorways,
                 attempt + 1,
                 stage1.Violations,
-                embed.Connectors,
-                settings.UseProgressiveEmbed);
+                embed.Connectors);
         }
 
-        return FloorGenerationResult.Failure(settings.MaxFloorAttempts, lastViolations, settings.UseProgressiveEmbed);
+        return FloorGenerationResult.Failure(settings.MaxFloorAttempts, lastViolations);
     }
 
-    // One parity class (or none) means ClosureParity is seed-independent: re-drawing templates can
-    // never change a cycle's joint parity, so retrying is provably futile.
-    private static bool PoolIsParityUniform(IReadOnlyList<INodeTemplate> templatePool)
+    // Checked once per call: every attempt would fail the same way on a config that cannot make a floor.
+    private static void ThrowOnSetupFaults(ISkeletonConfig config, IEnumerable<string> ofTheEntry)
     {
-        var descriptors = new HashSet<string>(StringComparer.Ordinal);
-        foreach (INodeTemplate template in templatePool)
+        List<string> faults = FloorSetup.FaultsOf(config).Concat(ofTheEntry).ToList();
+        if (faults.Count > 0)
         {
-            if (template is not ISpatialNodeTemplate spatial)
-            {
-                continue;
-            }
-
-            var spatialPorts = template.Ports.OfType<ISpatialPort>().ToList();
-            descriptors.Add(SpatialParity.DescriptorOf(spatial.FootprintCells, spatialPorts));
+            throw new ResourceConfigurationException(
+                $"This floor config cannot be used:\n- {string.Join("\n- ", faults)}", (object)config);
         }
-
-        return descriptors.Count <= 1;
     }
+
+    private static int AttemptSeed(int seedRoot, int attempt) => SeedManager.DeriveChild(seedRoot, "floor", attempt);
 
     private static IReadOnlyList<Violation> Append(IReadOnlyList<Violation> warnings, Violation violation)
     {

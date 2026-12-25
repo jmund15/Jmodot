@@ -46,7 +46,7 @@ public abstract partial class BaseAIConsideration2D : Resource
         // 2. Apply all subjective modifiers to the base scores.
         foreach (var modifier in _modifiers)
         {
-            modifier.Modify(ref baseScores, context, blackboard);
+            modifier?.Modify(ref baseScores, context, blackboard);
         }
 
         // 3. Add the final, modified scores to the processor's master score dictionary.

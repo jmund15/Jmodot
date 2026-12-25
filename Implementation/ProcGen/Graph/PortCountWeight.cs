@@ -10,7 +10,7 @@ using Jmodot.Core.ProcGen.Graph;
 ///     <see cref="SpineSpec.Weights" />, it keeps spine interiors port-rich enough to leave SPARE
 ///     ports for the alternate routes and branches that attach after the spine is laid — otherwise
 ///     a corner-heavy spine consumes both ports per interior node and the loops/branches silently
-///     under-fill (gotcha_procgen_loop_embed_needs_turning_pieces). Stateless per the
+///     under-fill. Stateless per the
 ///     <see cref="SlotWeight" /> contract (no mutable state beyond the <c>[Export]</c>).
 /// </summary>
 [GlobalClass, Tool]
@@ -23,7 +23,7 @@ public sealed partial class PortCountWeight : SlotWeight
     /// <summary>Topological (port count) bias — reads no metrics, so it stays active in the pre-Sink spine pass.</summary>
     public override bool RequiresMetrics => false;
 
-    internal override int Weight(in Placement p, PartialGraph g)
+    public override int Weight(in Placement p, IGraphView g)
         => WeightForPortCount(p.Template.Ports.Count, this.PerPortBonus);
 
     /// <summary>

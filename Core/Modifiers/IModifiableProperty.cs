@@ -47,16 +47,19 @@ public interface IModifiableProperty
 
     /// <summary>
     /// Adds every active modifier of this property, with its original owner, to <paramref name="target"/>.
+    /// A target of the same value type keeps each application's id and skips an id it already holds.
     /// Used for merging stat sheets (e.g. Blueprint -> Instance). No modifier is dropped: either all transfer
     /// or the call throws before <paramref name="target"/> changes.
     /// </summary>
+    /// <param name="target">The property that receives the modifiers.</param>
+    /// <param name="skipOwner">True for an owner whose modifiers the target already carries; those stay here.</param>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="target"/> holds another value type and a modifier here is not an <see cref="AttributeModifier"/>.
     /// </exception>
     /// <exception cref="InvalidCastException">
     /// <paramref name="target"/> holds another value type that the modifiers here cannot apply to.
     /// </exception>
-    void TransferModifiersTo(IModifiableProperty target);
+    void TransferModifiersTo(IModifiableProperty target, Func<object, bool>? skipOwner = null);
 
     /// <summary>
     /// Sets the base value of the property without removing any active modifiers.

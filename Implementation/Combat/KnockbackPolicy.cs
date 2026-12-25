@@ -48,7 +48,8 @@ public static class KnockbackPolicy
         if (shaping.PopRatio > 0f)
         {
             var pop = Mathf.Min(shaping.PopRatio * new Vector2(impulse.X, impulse.Z).Length(), shaping.PopMaxImpulse);
-            if (pop > impulse.Y)
+            // A push aimed downward stays downward.
+            if (pop > impulse.Y && !(impulse.Y < 0f))
             {
                 impulse = new Vector3(impulse.X, pop, impulse.Z);
             }

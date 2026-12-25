@@ -9,9 +9,9 @@ using System.Collections.Generic;
 public partial class DelayedStatusRunner : StatusRunner
 {
     public float Delay { get; set; }
-    public ICombatEffect Effect { get; set; }
+    public ICombatEffect Effect { get; set; } = null!;
 
-    private Timer _delayTimer;
+    private Timer _delayTimer = null!;
 
     public void Setup(float delay,
         ICombatEffect effect,

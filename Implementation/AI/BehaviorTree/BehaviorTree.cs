@@ -13,8 +13,8 @@ using Shared.GodotExceptions;
 using Tasks;
 
 /// <summary>
-/// A tree of steps, run by the state above it. The state enters and exits the tree; the tree ticks its root step and
-/// reports each end through <see cref="TreeFinishedLoop"/>. An ended tree stays stopped until its state calls
+/// A tree of steps, run by the state above it. The state enters, ticks and exits the tree; the tree ticks its root
+/// step and reports each end through <see cref="TreeFinishedLoop"/>. An ended tree stays stopped until its state calls
 /// <see cref="StartOver"/> or leaves.
 /// </summary>
 [GlobalClass, Tool]
@@ -131,20 +131,22 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
 
     #region LIFECYCLE & PROCESSING
 
-    public override void _Process(double delta)
+    /// <summary>Runs one frame of presentation. The state that holds the tree calls it.</summary>
+    public void Frame(float delta)
     {
         if (Engine.IsEditorHint() || !Enabled || !IsInitialized) { return; }
-        RootTask?.ProcessFrame((float)delta);
+        RootTask?.ProcessFrame(delta);
     }
 
-    public override void _PhysicsProcess(double delta)
+    /// <summary>Runs one physics tick. The state that holds the tree calls it: the tree never ticks itself.</summary>
+    public void Tick(float delta)
     {
         _deliveriesThisFrame = 0;
         _simSeconds += delta;
         if (Engine.IsEditorHint() || !Enabled || !IsInitialized) { return; }
 
         DrainPendingAtFrameHead();
-        RootTask?.ProcessPhysics((float)delta);
+        RootTask?.ProcessPhysics(delta);
     }
 
     /// <summary>

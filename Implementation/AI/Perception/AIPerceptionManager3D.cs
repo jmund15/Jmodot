@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.AI.Perception;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Core.AI;
 using Core.AI.BB;
@@ -159,6 +160,17 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         }
     }
 
+    // A target that is freed or queued for deletion may never get an exit report from the sensors holding it.
+    private void LoseEverySense(Node3D target)
+    {
+        foreach (var contribution in this._sensorContributions[target].Values)
+        {
+            if (!contribution.SensingActive) { continue; }
+            contribution.SensingActive = false;
+            contribution.ExitTime = GameClock.NowSeconds;
+        }
+    }
+
     private const float ConfidenceEpsilon = 0.001f;
 
     private void OnPerceptUpdated(IAISensor3D sensor, Percept3D percept)
@@ -249,7 +261,6 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         List<IAISensor3D>? deadKeys = null;
         bool sensing = false;
-        double lastReport = double.MinValue;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
@@ -257,9 +268,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
                 continue;
             }
-            if (!kvp.Value.SensingActive) { continue; }
-            sensing = true;
-            lastReport = System.Math.Max(lastReport, kvp.Value.LastUpdateTime);
+            if (kvp.Value.SensingActive) { sensing = true; }
         }
 
         if (deadKeys != null)
@@ -282,17 +291,18 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         var fusedConfidence = PerceptionFusion.FuseConfidence(contributions.Values, this._fusionMode);
         var best = PerceptionFusion.SelectBestContribution(contributions.Values);
-        if (best == null) { return; }
+        var newest = PerceptionFusion.SelectNewestContribution(contributions.Values);
+        if (best == null || newest == null) { return; }
 
         var fusedPercept = new Percept3D(
             target: target,
-            position: best.Position,
-            velocity: best.Velocity,
+            position: newest.Position,
+            velocity: newest.Velocity,
             identity: identity,
             confidence: fusedConfidence,
             decayStrategy: best.DecayStrategy,
             // Fusing again is not a new sighting: a reader that asks how old the memory is means the last sensor report.
-            timestamp: lastReport
+            timestamp: newest.LastUpdateTime
         );
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))
@@ -375,6 +385,8 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 continue;
             }
 
+            if (!target.IsValid()) { this.LoseEverySense(target); }
+
             this.RefuseAndPush(target, info.Identity);
         }
 
@@ -447,7 +459,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     #region Public API for AI Brain & Other Systems
 
     /// <summary>Tries to retrieve the memory record for a specific target.</summary>
-    public bool TryGetMemoryOf(Node3D target, out Perception3DInfo info)
+    public bool TryGetMemoryOf(Node3D target, [NotNullWhen(true)] out Perception3DInfo? info)
     {
         return this._memoryByTarget.TryGetValue(target, out info) && info.IsActive;
     }
@@ -497,20 +509,27 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     /// <summary>
     ///     Finds the most prominent (highest confidence) active memory belonging to a specific category. This is a highly
-    ///     performant query.
+    ///     performant query. Among equally confident memories, the one nearest <paramref name="nearestTo"/> wins;
+    ///     without it, which of them is returned is unspecified.
     /// </summary>
-    public Perception3DInfo? GetBestMemoryForCategory(Category category)
+    public Perception3DInfo? GetBestMemoryForCategory(Category category, Vector3? nearestTo = null)
     {
         var memorySet = GetSensedByCategory(category);
 
-        Perception3DInfo bestMatch = null;
+        Perception3DInfo? bestMatch = null;
         var maxConfidence = -1.0f;
+        var bestDistance = float.PositiveInfinity;
 
         foreach (var info in memorySet)
         {
-            if (info.IsActive && info.CurrentConfidence > maxConfidence)
+            if (!info.IsActive) { continue; }
+
+            var confidence = info.CurrentConfidence;
+            var distance = nearestTo?.DistanceSquaredTo(info.LastKnownPosition) ?? 0f;
+            if (confidence > maxConfidence || (confidence == maxConfidence && distance < bestDistance))
             {
-                maxConfidence = info.CurrentConfidence;
+                maxConfidence = confidence;
+                bestDistance = distance;
                 bestMatch = info;
             }
         }
@@ -521,7 +540,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     public IEnumerable<Perception3DInfo> GetSensedByCollLayer(int collLayer)
     {
         return this._memoryByTarget.Keys.OfType<CollisionObject3D>()
-            .Where(obj => obj.GetCollisionLayerValue(collLayer))
+            .Where(obj => IsInstanceValid(obj) && obj.GetCollisionLayerValue(collLayer))
             .Select(obj => this._memoryByTarget[obj]);
     }
 

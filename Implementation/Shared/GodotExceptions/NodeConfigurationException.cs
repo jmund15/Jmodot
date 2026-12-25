@@ -10,16 +10,22 @@ using Godot;
 /// </summary>
 public class NodeConfigurationException : GodotConfigurationException
 {
-    /// <summary>The name of the node where the configuration error occurred.</summary>
+    /// <summary>The name of the node where the configuration error occurred; its type when it has none.</summary>
     public string NodeName => ObjectName;
 
     public NodeConfigurationException(string message, Node node)
-        : base(message, node.Name) // <-- Pass the name to the base constructor
+        : base(message, LabelOf(node))
     {
     }
 
     public NodeConfigurationException(string message, Node node, Exception inner)
-        : base(message, node.Name, inner) // <-- Pass to the other base constructor
+        : base(message, LabelOf(node), inner)
     {
+    }
+
+    private static string LabelOf(Node node)
+    {
+        var name = node.Name.ToString();
+        return name.Length > 0 ? name : node.GetType().Name;
     }
 }

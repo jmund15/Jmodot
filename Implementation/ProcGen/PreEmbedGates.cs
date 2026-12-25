@@ -10,8 +10,8 @@ using Jmodot.Core.ProcGen.Spatial;
 /// <summary>
 ///     Cheap, deterministic necessary-condition gates the pipeline runs on a finished topology
 ///     BEFORE any pose search (design-se §1): (b) per-node bipartite matching of incident edges
-///     against template ports under <see cref="PortCompatibility.Matches" /> — stage 1 binds by
-///     TYPE only, so width-incompatible neighborhoods pass generation and must be caught here;
+///     against template ports under <see cref="PortCompatibility.Matches" /> — the generator joins
+///     only fitting doors, so this is the backstop for a topology built any other way;
 ///     (c) envelope arithmetic (footprint-area sum and per-template dimension fit). Gate (a)
 ///     closure-parity runs inside the embedder's own pre-search check — a typed
 ///     <see cref="EmbedFailureCause.ClosureParity" /> return IS that gate firing. Non-spatial

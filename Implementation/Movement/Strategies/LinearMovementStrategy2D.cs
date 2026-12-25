@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Shared.Attributes;
 using Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// 2D twin of <see cref="LinearMovementStrategy3D"/>. Linear movement using
@@ -29,12 +30,12 @@ public partial class LinearMovementStrategy2D : BaseMovementStrategy2D
         if (!desiredDirection.IsZeroApprox())
         {
             newVelocity = newVelocity.MoveToward(targetVelocity,
-                stats.GetStatValue<float>(_accelerationAttr) * delta);
+                JmoMath.RateStep(stats.GetStatValue<float>(_accelerationAttr), delta));
         }
         else
         {
             newVelocity = newVelocity.MoveToward(Vector2.Zero,
-                stats.GetStatValue<float>(_frictionAttr) * delta);
+                JmoMath.RateStep(stats.GetStatValue<float>(_frictionAttr), delta));
         }
 
         return newVelocity;

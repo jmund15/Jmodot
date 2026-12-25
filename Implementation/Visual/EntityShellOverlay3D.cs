@@ -94,6 +94,7 @@ public partial class EntityShellOverlay3D : Node3D
         }
 
         ApplyCenter();
+        SetRatio(1f);
     }
 
     /// <summary>

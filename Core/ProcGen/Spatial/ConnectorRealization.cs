@@ -18,8 +18,14 @@ public readonly record struct ConnectorRealization
     /// <summary>Port name at <see cref="ToNodeId" />.</summary>
     public StringName ToPort { get; init; }
 
+    private readonly IReadOnlyList<CellPlacement>? _boxes;
+
     /// <summary>Axis-aligned connector boxes in normalized floor cells.</summary>
-    public IReadOnlyList<CellPlacement> Boxes { get; init; }
+    public IReadOnlyList<CellPlacement> Boxes
+    {
+        get => this._boxes ?? System.Array.Empty<CellPlacement>();
+        init => this._boxes = value;
+    }
 
     /// <summary>Length of the connector path in cells, the quantity the authored connector cap bounds: the gap plus any
     /// sideways shift between facing doors, junction to junction for any other shape.</summary>
@@ -38,7 +44,7 @@ public readonly record struct ConnectorRealization
         this.ToNodeId = toNodeId;
         this.FromPort = fromPort;
         this.ToPort = toPort;
-        this.Boxes = boxes;
+        this._boxes = boxes;
         this.LengthCells = lengthCells;
     }
 }

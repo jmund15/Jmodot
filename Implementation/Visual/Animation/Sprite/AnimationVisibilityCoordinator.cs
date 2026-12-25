@@ -13,9 +13,9 @@ using Core.Visual.Effects;
 [GlobalClass]
 public partial class AnimationVisibilityCoordinator : Node
 {
-    private NodePath _targetAnimatorPath;
+    private NodePath? _targetAnimatorPath;
     /// <summary>The animator whose current clip decides which nodes are shown.</summary>
-    [Export] public NodePath TargetAnimatorPath
+    [Export] public NodePath? TargetAnimatorPath
     {
         get => _targetAnimatorPath;
         set { _targetAnimatorPath = value; UpdateConfigurationWarnings(); }
@@ -67,7 +67,7 @@ public partial class AnimationVisibilityCoordinator : Node
 
 
     private string _animNameSuffixSeparator = "_";
-    /// <summary>The clip name is cut at the last one of these before matching, so run_down shows the run node. Empty matches the whole name.</summary>
+    /// <summary>A clip no node is named for is cut at the last one of these, so run_down shows the run node. Empty never cuts.</summary>
     [Export] public string AnimNameSuffixSeparator
     {
         get => _animNameSuffixSeparator;
@@ -78,12 +78,9 @@ public partial class AnimationVisibilityCoordinator : Node
     /// When true, all managed sprites are hidden when the target animator
     /// emits <see cref="IAnimComponent.AnimStopped"/>. Defaults to <c>false</c>
     /// to preserve the legacy "Stop is silent, sprite stays at last frame"
-    /// behavior — many wizard body states (RunStraight/RunChargeSpell
-    /// and others) call <see cref="IAnimComponent.StopAnim"/> on exit
-    /// expecting the body sprite to remain visible until the next state's
-    /// StartAnim. Set to <c>true</c> per scene where teardown SHOULD hide
-    /// (e.g. <c>free_hand_visuals.tscn</c> — the cast-hand sprite is a
-    /// transient overlay and must vanish after StopAnim).
+    /// behavior: a state that stops the animator on exit expects the body to stay
+    /// visible until the next state's StartAnim. Set to <c>true</c> where teardown
+    /// SHOULD hide, as for a transient overlay that must vanish after StopAnim.
     /// </summary>
     [Export] public bool HideAllOnStop { get; set; } = false;
 
@@ -96,7 +93,7 @@ public partial class AnimationVisibilityCoordinator : Node
     /// <summary>
     /// Extracts the animation lookup key from a node name by stripping the prefix
     /// and optionally removing the suffix after the first underscore.
-    /// e.g. "Vis_PotionAdd_Front" → "potionadd"
+    /// e.g. "Vis_Blink_Front" → "blink"
     /// </summary>
     private StringName ExtractAnimKeyFromNodeName(string nodeName)
     {
@@ -296,7 +293,7 @@ public partial class AnimationVisibilityCoordinator : Node
 
     private void SetupAnimatorConnection()
     {
-        var target = GetNodeOrNull(TargetAnimatorPath);
+        var target = TargetAnimatorPath is { } path ? GetNodeOrNull(path) : null;
         if (target is IAnimComponent animComp)
         {
             _targetAnimComponent = animComp;
@@ -334,6 +331,7 @@ public partial class AnimationVisibilityCoordinator : Node
     private void OnAnimStopped(StringName _)
     {
         if (!HideAllOnStop) { return; }
+        DropFreedNodes();
         foreach (var node in _allManagedNodes)
         {
             SetNodeVisible(node, false);
@@ -343,48 +341,41 @@ public partial class AnimationVisibilityCoordinator : Node
 
     private void OnAnimStarted(StringName animName)
     {
+        DropFreedNodes();
+
         // 1. Hide All
         foreach (var node in _allManagedNodes)
         {
             SetNodeVisible(node, false);
         }
 
-        // 2. Normalize Input
-        string nameStr = animName.ToString().ToLower();
-
-        // 3. Exact-first: a node registered under the FULL clip name (e.g. "wallsmack_up" via
-        // IgnoreNodeNameAfterUnderscore=false) wins; do NOT also show base-keyed nodes.
-        StringName exactKey = new StringName(nameStr);
-        if (_visibilityCache.TryGetValue(exactKey, out var exactNodes))
+        // 2. Show the nodes of the first name of this clip that has any
+        foreach (var key in KeysFor(_targetAnimComponent, animName.ToString()))
         {
-            foreach (var node in exactNodes)
-            {
-                SetNodeVisible(node, true);
-            }
-            VisibleNodesChanged.Invoke();
-            return;
-        }
+            if (!_visibilityCache.TryGetValue(key, out var nodesToShow) || nodesToShow.Count == 0) { continue; }
 
-        // 4. Fall back to the suffix-stripped base key (run_left -> run), matching today's behavior.
-        string baseNameStr = nameStr;
-        if (!string.IsNullOrEmpty(AnimNameSuffixSeparator))
-        {
-            int idx = baseNameStr.LastIndexOf(AnimNameSuffixSeparator);
-            if (idx > 0) { baseNameStr = baseNameStr.Substring(0, idx); }
-        }
-
-        StringName key = new StringName(baseNameStr);
-
-        if (_visibilityCache.TryGetValue(key, out var nodesToShow))
-        {
             foreach (var node in nodesToShow)
             {
                 SetNodeVisible(node, true);
             }
+            break;
         }
 
         // Notify listeners that visible nodes have changed
         VisibleNodesChanged.Invoke();
+    }
+
+    // The keys a playing clip can show nodes under, most exact first: the clip itself (a node named for one
+    // direction), the clip without its last part, and the name that was asked for.
+    private IEnumerable<string> KeysFor(IAnimComponent animator, string anim)
+    {
+        var lowered = anim.ToLower();
+        yield return lowered;
+        yield return DirectionalClipResolver.CutLastPart(lowered, AnimNameSuffixSeparator);
+        if (animator is IAnimationOrchestrator orchestrator)
+        {
+            yield return orchestrator.GetBaseAnimName(anim).ToString().ToLower();
+        }
     }
 
     #region Public Node Access
@@ -394,12 +385,24 @@ public partial class AnimationVisibilityCoordinator : Node
     /// </summary>
     public IReadOnlyList<Node> GetVisibleNodes()
     {
+        DropFreedNodes();
         return _allManagedNodes.Where(IsNodeVisible).ToList();
     }
 
     public IReadOnlyList<Node> GetAllVisualNodes()
     {
+        DropFreedNodes();
         return _allManagedNodes;
+    }
+
+    private void DropFreedNodes()
+    {
+        if (_allManagedNodes.RemoveAll(node => !IsInstanceValid(node)) == 0) { return; }
+
+        foreach (var nodes in _visibilityCache.Values)
+        {
+            nodes.RemoveAll(node => !IsInstanceValid(node));
+        }
     }
 
     private bool IsNodeVisible(Node node)
@@ -470,7 +473,7 @@ public partial class AnimationVisibilityCoordinator : Node
                 string expectedKey = ExtractAnimKeyFromNodeName(childName);
                 registeredKeys.Add(expectedKey);
 
-                if (availableAnims.Length > 0 && !AnyAnimResolvesKey(expectedKey, availableAnims))
+                if (availableAnims.Length > 0 && !AnyAnimResolvesKey(animComp, expectedKey, availableAnims))
                 {
                     unreachableSlots.Add($"'{childName}' (key '{expectedKey}')");
                 }
@@ -482,7 +485,7 @@ public partial class AnimationVisibilityCoordinator : Node
             string expectedKey = rawKey.ToString().ToLower();
             registeredKeys.Add(expectedKey);
 
-            if (availableAnims.Length > 0 && !AnyAnimResolvesKey(expectedKey, availableAnims))
+            if (availableAnims.Length > 0 && !AnyAnimResolvesKey(animComp, expectedKey, availableAnims))
             {
                 unreachableSlots.Add($"ManualVisibilityMap key '{rawKey}'");
             }
@@ -511,7 +514,7 @@ public partial class AnimationVisibilityCoordinator : Node
             foreach (var anim in availableAnims)
             {
                 if (IsScaffoldingAnim(anim)) { continue; }
-                if (!AnyKeyResolvesAnim(anim, registeredKeys)) { unshownAnims.Add(anim); }
+                if (!KeysFor(animComp, anim).Any(registeredKeys.Contains)) { unshownAnims.Add(anim); }
             }
 
             if (unshownAnims.Count > 0)
@@ -523,38 +526,8 @@ public partial class AnimationVisibilityCoordinator : Node
         return warnings.ToArray();
     }
 
-    /// <summary>
-    /// True when playing <paramref name="anim"/> would show a node registered under
-    /// <paramref name="key"/>, applying the same two tiers <see cref="OnAnimStarted"/> resolves in:
-    /// the full clip name first, then the directional-suffix-stripped base.
-    /// </summary>
-    private bool AnimResolvesKey(string anim, string key)
-    {
-        string lowered = anim.ToLower();
-        if (lowered == key) { return true; }
-
-        if (string.IsNullOrEmpty(AnimNameSuffixSeparator)) { return false; }
-        int idx = lowered.LastIndexOf(AnimNameSuffixSeparator);
-        return idx > 0 && lowered.Substring(0, idx) == key;
-    }
-
-    private bool AnyAnimResolvesKey(string key, string[] availableAnims)
-    {
-        foreach (var anim in availableAnims)
-        {
-            if (AnimResolvesKey(anim, key)) { return true; }
-        }
-        return false;
-    }
-
-    private bool AnyKeyResolvesAnim(string anim, HashSet<string> registeredKeys)
-    {
-        foreach (var key in registeredKeys)
-        {
-            if (AnimResolvesKey(anim, key)) { return true; }
-        }
-        return false;
-    }
+    private bool AnyAnimResolvesKey(IAnimComponent animator, string key, string[] availableAnims)
+        => availableAnims.Any(anim => KeysFor(animator, anim).Contains(key));
 
     /// <summary>
     /// RESET is Godot's authoring-time default-pose clip; it is never started as a state animation,

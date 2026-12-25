@@ -76,6 +76,12 @@ public partial class DebugFormationComponent : Node
 
     public override void _Ready()
     {
+        if (_enableDebug && !DebugDrawAddon.Require(this))
+        {
+            SetProcess(false);
+            return;
+        }
+
         // Try to find the SquadRoster if not explicitly set
         if (_roster == null)
         {
@@ -107,6 +113,7 @@ public partial class DebugFormationComponent : Node
     /// </summary>
     private void DrawFormationSlots()
     {
+#if JMODOT_DEBUG_DRAW
         // Check if formation is active
         if (!_squadBlackboard!.TryGet<bool>(BBDataSig.FormationActive, out var isActive) || !isActive)
         {
@@ -160,6 +167,7 @@ public partial class DebugFormationComponent : Node
             // Draw slot index as text above the sphere
             DebugDraw3D.DrawText(slotPos + Vector3.Up * _slotSphereRadius * 2f, $"[{slotIndex}]", 16, slotColor);
         }
+#endif
     }
 
     /// <summary>
@@ -167,6 +175,7 @@ public partial class DebugFormationComponent : Node
     /// </summary>
     private void DrawMemberConnections(Dictionary<int, Vector3> slotPositions, HashSet<int> occupiedSlots)
     {
+#if JMODOT_DEBUG_DRAW
         if (_roster == null)
         {
             return;
@@ -208,6 +217,7 @@ public partial class DebugFormationComponent : Node
 
             DebugDraw3D.DrawLine(memberPos, slotPos, _connectionLineColor);
         }
+#endif
     }
 
     /// <summary>

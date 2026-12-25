@@ -198,7 +198,7 @@ public partial class AIAffinitiesComponent : Node, IComponent, IBlackboardProvid
         float oldEffective = prop.Value;
 
         Guid id = prop.AddModifier(modifier, owner);
-        var handle = new ModifierHandle(prop, id);
+        var handle = new ModifierHandle(affinity, id);
 
         float newEffective = prop.Value;
         FireIfChanged(affinity, oldEffective, newEffective);
@@ -213,23 +213,15 @@ public partial class AIAffinitiesComponent : Node, IComponent, IBlackboardProvid
     {
         if (handle == null) { return; }
 
-        // Find which affinity owns this property to fire the correct event
-        Affinity? affinity = FindAffinityForProperty(handle.Property);
-        if (affinity == null)
+        if (handle.Target is not Affinity affinity || !_properties.TryGetValue(affinity, out var prop))
         {
-            JmoLogger.Warning(this, $"RemoveModifier called with a handle whose property is not owned by this component. Modifier {handle.ModifierId} removed without event.");
+            JmoLogger.Warning(this, $"RemoveModifier called with a handle for no affinity this component holds. Nothing removed (modifier {handle.ModifierId}).");
+            return;
         }
 
-        var typedProp = (ModifiableProperty<float>)handle.Property;
-        float oldEffective = affinity != null ? typedProp.Value : 0f;
-
-        typedProp.RemoveModifier(handle.ModifierId);
-
-        if (affinity != null)
-        {
-            float newEffective = typedProp.Value;
-            FireIfChanged(affinity, oldEffective, newEffective);
-        }
+        float oldEffective = prop.Value;
+        prop.RemoveModifier(handle.ModifierId);
+        FireIfChanged(affinity, oldEffective, prop.Value);
     }
 
     /// <summary>
@@ -289,21 +281,6 @@ public partial class AIAffinitiesComponent : Node, IComponent, IBlackboardProvid
         {
             AffinityChanged.Invoke(affinity, oldEffective, newEffective);
         }
-    }
-
-    /// <summary>
-    /// Reverse-lookup: finds the Affinity key for a given property reference.
-    /// </summary>
-    private Affinity? FindAffinityForProperty(IModifiableProperty property)
-    {
-        foreach (var (affinity, prop) in _properties)
-        {
-            if (ReferenceEquals(prop, property))
-            {
-                return affinity;
-            }
-        }
-        return null;
     }
 
     #region IDebugPanelProvider

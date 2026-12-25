@@ -203,17 +203,17 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         foreach (var existing in this._records) { occupied.Add(existing.LocalAnchor); }
 
         var anchor = this.AnchorProfile.Place(this.MeasureBounds(), occupied, footprint, this._rng.GetRndFloat);
-        // A pose rider rides at its authored offset (origin by default) and only ever spends its anchor
-        // on fling spread, so a congested silhouette must not refuse it; a pose-less rider has nowhere
-        // else to sit. The origin-vs-anchor decision stays HERE, where a future per-host placement
+        // A pose rider sits at its pose's authored offset (origin by default), not at the placed anchor,
+        // so a congested silhouette must not refuse it; a pose-less rider has nowhere else to sit. The origin-vs-anchor decision stays HERE, where a future per-host placement
         // strategy has exactly one site to replace.
         if (anchor == null && pose == null) { return false; }
 
         var localAnchor = pose != null ? pose.PoseOffset : (anchor ?? Vector3.Zero);
+        var grip = rider.MaxGrip;
         record = new AttachmentRecord(
             rider,
             this._nextAttachSequence++,
-            Mathf.Max(rider.MaxGrip, 0f),
+            grip > 0f ? grip : 0f,
             footprint,
             localAnchor,
             AttachmentPhase.Reserved,
@@ -324,6 +324,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
             return;
         }
 
+        if (this._records[index].Phase == AttachmentPhase.Riding) { return; }
+
         this._records[index] = this._records[index] with { Phase = AttachmentPhase.Riding };
         rider.OnAttached(this, this._records[index].LocalAnchor);
         this.RiderAttached.Invoke(rider);
@@ -396,8 +398,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
             var rider = outcome.Record.Rider;
             this.ReleaseRecord(rider, DetachCause.Shed);
 
-            // A rider the damage killed has already detached itself and is NOT flung — the guard
-            // below skips it. Its fling direction was resolved above only to aim the hit it took.
+            // Only a freed or queued-for-deletion rider is skipped. One the damage killed but that still
+            // stands is flung like any other.
             if (!IsRiderAlive(rider)) { continue; }
 
             rider.OnShed(directions[rider], outcome.ForceSpent, request.AttackKnockbackForce, attribution);
@@ -414,8 +416,9 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (index < 0) { return false; }
         if (!GodotObject.IsInstanceValid(this._entity) || !this._entity.IsInsideTree()) { return false; }
 
+        // A posed rider's anchor is its pose's authored offset, never a scattered seat: pose art is drawn on a
+        // host-sized canvas with the rider already at the right body spot.
         worldPosition = this.TrySeatOnBody(this._records[index], out var seat) ? seat
-            : this._records[index].Pose != null ? this._entity.GlobalPosition
             : this._entity.ToGlobal(this._records[index].LocalAnchor);
         return true;
     }
@@ -427,7 +430,7 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
     /// <summary>
     /// The seat the profile gives a posed rider on this body. False for a pose-less rider, which sits at its anchor, and
     /// under a profile that seats no pose: pose art is drawn on a host-sized canvas with the rider already at the right
-    /// spot, so on the host it was drawn over the rider rides the origin, and adding the anchor would double that offset.
+    /// spot, so on the host it was drawn over the rider rides its authored offset, the origin by default.
     /// </summary>
     private bool TrySeatOnBody(AttachmentRecord record, out Vector3 seat)
     {

@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.Movement.Acceleration;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Shared.Attributes;
 using Jmodot.Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Composable convergence profile for horizontal velocity. A consumer that has already
@@ -44,7 +45,7 @@ public partial class AccelerationProfile3D : Resource
     public Vector3 Converge(Vector3 currentHorizontal, Vector3 targetHorizontal, IStatProvider? stats, float delta)
     {
         var rate = _rate.ResolveFloatValue(stats);
-        return currentHorizontal.MoveToward(targetHorizontal, rate * delta);
+        return currentHorizontal.MoveToward(targetHorizontal, JmoMath.RateStep(rate, delta));
     }
 
     #region Test Helpers

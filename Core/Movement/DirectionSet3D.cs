@@ -12,7 +12,7 @@ using Implementation.Shared;
 [GlobalClass, Tool]
 public abstract partial class DirectionSet3D : Resource
 {
-    private IEnumerable<Vector3> _directions = Enumerable.Empty<Vector3>();
+    private Vector3[] _directions = System.Array.Empty<Vector3>();
     private IReadOnlyList<Vector3>? _orderedCache;
     private bool _hasCircularOrder;
 
@@ -20,13 +20,15 @@ public abstract partial class DirectionSet3D : Resource
     /// The collection of normalized direction vectors that make up this set.
     /// This property is populated by the concrete implementations. Reassigning it
     /// invalidates the lazily-built <see cref="OrderedDirections"/> ring.
+    /// The set keeps its own copy, so a list changed after it was assigned changes nothing.
     /// </summary>
     public IEnumerable<Vector3> Directions
     {
         get => this._directions;
         protected set
         {
-            this._directions = value;
+            // A plain copy: walked for each creature each tick, where a Godot array crosses into the engine.
+            this._directions = value.ToArray();
             this._orderedCache = null;
         }
     }

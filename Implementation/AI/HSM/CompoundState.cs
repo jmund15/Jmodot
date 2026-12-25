@@ -23,7 +23,7 @@ using Shared.GodotExceptions;
         /// child with no Entry Rules, so never a reaction.
         /// </summary>
         [Export]
-        public State InitialSubState { get; protected set; }
+        public State? InitialSubState { get; protected set; }
 
         /// <summary>
         /// The state a finished child returns to: the start state as authored, read once at Init, so a subclass that
@@ -47,7 +47,8 @@ using Shared.GodotExceptions;
         /// <summary>The screen corner the debug panel opens in.</summary>
         [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopRight;
 
-        public State PrimarySubState { get; protected set; }
+        /// <summary>The state this runs, or ran last once it was left. Null until it is first entered.</summary>
+        public State? PrimarySubState { get; protected set; }
 
         /// <summary>
         /// The innermost active state under this compound: descends PrimarySubState while the link is active.
@@ -74,11 +75,14 @@ using Shared.GodotExceptions;
 
         protected override bool OffersMovementOverride => false;
 
+        /// <summary>A compound is ready to be left when the state running inside it is.</summary>
+        public override bool CanExit(State newState) => PrimarySubState is not { IsActive: true } inner || inner.CanExit(newState);
+
         protected override StateGuard InnerGuard => PrimarySubState is { IsActive: true } inner ? inner.GuardInForce : StateGuard.Open;
 
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
 
-        private DebugSMComponent _debugComponent;
+        private DebugSMComponent? _debugComponent;
         private readonly HashSet<(State from, State to)> _loggedRefusals = new();
         private List<IDebugPanelProvider>? _nestedProviders;
 
@@ -213,7 +217,13 @@ using Shared.GodotExceptions;
         protected override void OnProcessPhysics(float delta)
         {
             base.OnProcessPhysics(delta);
-            PrimarySubState?.ProcessPhysics(delta);
+            PrimarySubState?.Advance(delta);
+        }
+
+        internal override void Settle(float delta)
+        {
+            base.Settle(delta);
+            PrimarySubState?.Settle(delta);
         }
 
         // DEPRECATED
@@ -232,6 +242,14 @@ using Shared.GodotExceptions;
             if (!newSubState.IsValid())
             {
                 JmoLogger.Error(this, $"Attempted to transition from '{oldSubState.Name}' to a null or invalid state.");
+                return;
+            }
+
+            // Only the running state moves the machine. A late signal can come from a state that was already left, or from
+            // inside a compound that was left and still remembers its last state.
+            if (PrimarySubState != oldSubState || !oldSubState.IsActive)
+            {
+                JmoLogger.Debug(this, $"[HSM] Received transition from '{oldSubState.Name}', but current state is '{PrimarySubState?.Name}'. Ignoring stale transition.");
                 return;
             }
 
@@ -255,13 +273,6 @@ using Shared.GodotExceptions;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
                 ActiveRule = null;
                 oldSubState.MoveCommitted = MoveCommitted;
-                return;
-            }
-
-            if (PrimarySubState != oldSubState)
-            {
-                // This can happen if a transition signal arrives late, after another transition has already occurred.
-                JmoLogger.Debug(this, $"[HSM] Received transition from '{oldSubState.Name}', but current state is '{PrimarySubState.Name}'. Ignoring stale transition.");
                 return;
             }
 

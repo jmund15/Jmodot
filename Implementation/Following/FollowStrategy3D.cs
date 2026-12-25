@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Following;
 
+using Core.Shared;
 using Godot;
 using GCol = Godot.Collections;
 
@@ -34,7 +35,7 @@ using GCol = Godot.Collections;
 /// </para>
 /// </summary>
 [GlobalClass, Tool]
-public abstract partial class FollowStrategy3D : Resource
+public abstract partial class FollowStrategy3D : Resource, IResourceConfigurationWarnings
 {
     /// <summary>
     /// Optional list of juice/modulation layers applied in order after
@@ -43,6 +44,27 @@ public abstract partial class FollowStrategy3D : Resource
     /// strategy precedent in the broader codebase).
     /// </summary>
     [Export] public GCol.Array<FollowModifier3D>? Modifiers { get; set; }
+
+    /// <summary>
+    /// The fastest the follow drives its follower, after the modifiers. Zero sets no limit. A follower that something
+    /// else already moves faster keeps that speed, and the follow only turns it, except inside Arrive Radius, where all
+    /// of its speed, a fall or a shove included, is held down.
+    /// </summary>
+    [Export(PropertyHint.Range, "0.0,100.0,0.1,or_greater,suffix:u/s")]
+    public float MaxSpeed { get; set; }
+
+    /// <summary>
+    /// Inside this distance all of the follower's speed, a fall or a shove included, is held to a share of Max Speed
+    /// that shrinks with the distance left, so it settles on the target and does not swing past it. Zero never slows.
+    /// It needs a Max Speed.
+    /// </summary>
+    [Export(PropertyHint.Range, "0.0,20.0,0.01,or_greater,suffix:m")]
+    public float ArriveRadius { get; set; }
+
+    public virtual string[] GetResourceConfigurationWarnings()
+        => ArriveRadius > 0f && !(MaxSpeed > 0f)
+            ? ["'Arrive Radius' is set but 'Max Speed' is zero, so the follower is never slowed."]
+            : [];
 
     /// <summary>
     /// Factory — produces a fresh per-follower runtime state. Called once
@@ -75,11 +97,10 @@ public abstract partial class FollowStrategy3D : Resource
         float delta);
 
     /// <summary>
-    /// Convenience: computes the base impulse and then applies every non-null
-    /// <see cref="Modifiers"/> entry in declared order. Consumers may call this
-    /// instead of invoking <see cref="ComputeImpulse"/> + modifier iteration
-    /// themselves — equivalent but keeps the modifier-array contract in one
-    /// place for null-safety and ordering guarantees.
+    /// Convenience: computes the base impulse, applies every non-null
+    /// <see cref="Modifiers"/> entry in declared order, and then holds the result to <see cref="MaxSpeed"/> and
+    /// <see cref="ArriveRadius"/>. Consumers call this one:
+    /// <see cref="ComputeImpulse"/> alone applies no modifier and no speed limit.
     /// </summary>
     public Vector3 ComputeAndModifyImpulse(
         ref FollowState3D state,
@@ -89,15 +110,25 @@ public abstract partial class FollowStrategy3D : Resource
         float delta)
     {
         var impulse = ComputeImpulse(ref state, followerPosition, targetPosition, followerVelocity, delta);
-        if (Modifiers == null)
+        if (Modifiers != null)
         {
-            return impulse;
+            foreach (var mod in Modifiers)
+            {
+                if (mod == null) { continue; }
+                impulse = mod.ModifyImpulse(impulse, ref state, followerVelocity, delta);
+            }
         }
-        foreach (var mod in Modifiers)
-        {
-            if (mod == null) { continue; }
-            impulse = mod.ModifyImpulse(impulse, ref state, followerVelocity, delta);
-        }
-        return impulse;
+        return LimitSpeed(impulse, followerVelocity, followerPosition.DistanceTo(targetPosition));
+    }
+
+    private Vector3 LimitSpeed(Vector3 impulse, Vector3 velocity, float distance)
+    {
+        if (!(MaxSpeed > 0f)) { return impulse; }
+
+        var limit = distance < ArriveRadius
+            ? MaxSpeed * distance / ArriveRadius
+            : Mathf.Max(MaxSpeed, velocity.Length());
+        var resulting = velocity + impulse;
+        return resulting.Length() > limit ? resulting.LimitLength(limit) - velocity : impulse;
     }
 }

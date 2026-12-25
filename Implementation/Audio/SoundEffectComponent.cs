@@ -44,9 +44,11 @@ public partial class SoundEffectComponent : Node, IComponent
     private bool _warnedNullProfile;
     private bool _warnedNullSeam;
     private bool _warnedNullEntrySound;
+    private Node? _agent;
 
     public bool Initialize(IBlackboard bb)
     {
+        bb.TryGet(BBDataSig.Agent, out _agent);
         if (bb.TryGet<IAnimationOrchestrator>(BBDataSig.AnimationOrchestrator, out var anim) && anim != null)
         {
             _animationOrchestrator = anim;
@@ -162,7 +164,8 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             // Keyed on the ENTRY's own name, not the event name: the tick re-resolves by this key,
             // and a direction-suffixed event name resolves to nothing.
-            StartCadence(entry.Sound, entry.CadenceInterval, entry.Animation);
+            // A row is found by its name, so it has one.
+            StartCadence(entry.Sound, entry.CadenceInterval, entry.Animation!);
         }
     }
 
@@ -241,7 +244,10 @@ public partial class SoundEffectComponent : Node, IComponent
         => director.Play(new SoundRequest(sound, CurrentPosition()));
 
     private Vector3 CurrentPosition()
-        => GetParent<Node3D>()?.GlobalPosition ?? Vector3.Zero;
+    {
+        var body = (_agent != null && IsInstanceValid(_agent) ? _agent : null) ?? GetParent();
+        return body is Node3D spatial ? spatial.GlobalPosition : Vector3.Zero;
+    }
 
     private void StartCadence(SoundProfile sound, float interval, StringName animName)
     {

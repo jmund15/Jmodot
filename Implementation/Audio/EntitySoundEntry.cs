@@ -28,7 +28,7 @@ public enum PlayMode
 public partial class EntitySoundEntry : Resource, IResourceConfigurationWarnings, IAgentConfigurationWarnings
 {
     /// <summary>Animation name matched against the orchestrator's AnimStarted events.</summary>
-    [Export] public StringName Animation { get; set; }
+    [Export] public StringName? Animation { get; set; }
 
     /// <summary>Sound played for this animation. A null Sound drops the request at play (graceful, one-time warning).</summary>
     [Export] public SoundProfile? Sound { get; set; }
@@ -54,7 +54,7 @@ public partial class EntitySoundEntry : Resource, IResourceConfigurationWarnings
         var clips = EntityLookup.EntityOf(agent).GetChildrenOfType<AnimationPlayer>()
             .SelectMany(player => player.GetAnimationList())
             .ToArray();
-        string name = Animation;
+        string name = Animation!; // HasNoName returned above.
         if (clips.Length == 0 || clips.Any(clip => clip == name || clip.StartsWith(name + "_", System.StringComparison.Ordinal)))
         {
             return System.Array.Empty<string>();

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Shared.Attributes;
 using Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// 2D movement strategy for idle/halt states: ignores desiredDirection entirely
@@ -31,7 +32,7 @@ public partial class IdleFrictionStrategy2D : BaseMovementStrategy2D
         Vector2 previousDirection, IStatProvider stats, float delta)
     {
         var friction = stats.GetStatValue<float>(_frictionAttr);
-        var next = currentVelocity.MoveToward(Vector2.Zero, friction * delta);
+        var next = currentVelocity.MoveToward(Vector2.Zero, JmoMath.RateStep(friction, delta));
 
         if (next.LengthSquared() < _stopThreshold * _stopThreshold)
         {

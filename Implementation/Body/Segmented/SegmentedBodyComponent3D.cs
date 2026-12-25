@@ -14,7 +14,6 @@ using Implementation.Health;
 using Implementation.Physics;
 using Implementation.Shared;
 using Implementation.Shared.GodotExceptions;
-using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Grows and drives the train of units trailing a head entity. It instances them from one authored
@@ -33,9 +32,8 @@ using Jmodot.Implementation.Shared;
 /// piece behind the gap promotes its front unit into a new head; a piece shorter than that dies.
 /// </para>
 /// <para>
-/// Sampling and placement run on the idle frame, which always follows the physics frame that moved
-/// the head, so no execution-order contract exists for an author to get wrong. The consequence is a
-/// one-physics-tick lag on unit hurtbox positions.
+/// Sampling and placement run on the physics tick at <see cref="PhysicsOrder.AfterMovement"/>, so unit
+/// bodies and hurtboxes land with the tick that moved the head.
 /// </para>
 /// <para>
 /// <see cref="_Ready"/> self-populates ONLY when the chain holds no units yet, so a chain handed a
@@ -152,6 +150,10 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             this.HookSegment(segment);
             if (segment.Body.IsInsideTree()) { NormalizeWorldBasis(segment.Body); }
         }
+
+        // Back in the tree with no units (_history exists only after _Ready): the removal freed them, as a pool
+        // taking the head back does, so the body is grown again.
+        if (this._history != null && this.Segments.Count == 0) { this._spawnProbesLeft = SpawnGroundProbeFrames; }
     }
 
     public override void _ExitTree()
@@ -193,7 +195,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         if (Engine.IsEditorHint()) { return; }
         if (this._promotionGroundRetryPending) { this.ResolveSplits(retryDue: true); }
         if (this._head == null || this._history == null) { return; }
-        if (this._spawnProbesLeft > 0) { this.TrySpawnInitialSegments(); }
+        // A dead head waits rather than giving up: a pool may revive it.
+        if (this._spawnProbesLeft > 0 && this._headHealth is not { IsDead: true }) { this.TrySpawnInitialSegments(); }
         if (this._segments.Count == 0) { return; }
 
         var headPosition = this._head.GlobalPosition;
@@ -211,7 +214,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         }
 
         var results = this._sampleResults.AsSpan(0, count);
-        this._history.SampleAscending(distances, results);
+        this._history.SampleAscendingFrom((headPosition, this._headFacing), distances, results);
 
         for (var k = 0; k < count; k++)
         {

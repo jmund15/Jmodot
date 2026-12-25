@@ -36,6 +36,7 @@ public partial class DebugSteeringComponent : Node
 
     private DebugSteeringRecorder? _recorder;
     private Node3D? _agent;
+    private bool _refused;
 
     public override void _Ready()
     {
@@ -50,7 +51,7 @@ public partial class DebugSteeringComponent : Node
     /// </summary>
     public void EnableOverlay()
     {
-        if (_recorder != null) { return; }
+        if (_recorder != null || _refused) { return; }
         _enableDebug = true;
         ResolveAndEnable();
         if (_recorder != null) { SetProcess(true); }
@@ -59,6 +60,8 @@ public partial class DebugSteeringComponent : Node
     private void ResolveAndEnable()
     {
         if (!_enableDebug) { return; }
+        _refused = !DebugDrawAddon.Require(this);
+        if (_refused) { return; }
 
         _processor ??= GetParent()?.GetFirstChildOfType<AISteeringProcessor3D>();
         if (_processor == null)
@@ -79,6 +82,7 @@ public partial class DebugSteeringComponent : Node
 
     private void DrawOverlay()
     {
+#if JMODOT_DEBUG_DRAW
         var bins = _processor!.MovementDirections.OrderedDirections;
         var contributions = _recorder!.Contributions;
         Vector3 origin = _agent!.GlobalPosition + Vector3.Up * _heightOffset;
@@ -114,6 +118,7 @@ public partial class DebugSteeringComponent : Node
         {
             DebugDraw3D.DrawSphere(origin + bins[committed] * _arrowScale, 0.25f, _committedColor);
         }
+#endif
     }
 
     // Golden-ratio hue spacing gives visually distinct colors for any consideration count.

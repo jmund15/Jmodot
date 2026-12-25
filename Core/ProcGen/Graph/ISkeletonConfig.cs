@@ -11,9 +11,12 @@ using Jmodot.Core.Shared;
 ///     other — their only shared channel is this global config (the "draws-from-global" contract);
 ///     effective rules per placement = global ∪ structure-local.
 ///     <para>
-///         Consumed polymorphically — the generator calls <see cref="Validate" /> at generation
-///         start through this reference and never downcasts to the concrete profile (BOUNDARY
-///         invariant).///     </para>
+///         Consumed polymorphically — the generator never downcasts to the concrete profile (BOUNDARY
+///         invariant). <c>FloorSetup</c> is the one check of a config; a game's own extra check goes on
+///         its config or room class as an <c>IResourceConfigurationWarnings</c> and only adds faults: the library's
+///         checks run on every room whatever it reports, so it does not forward them. A config that is a Resource also
+///         returns <c>FloorSetup.CrossFaultsOf(this)</c> from its check, so the Inspector shows them.
+///     </para>
 /// </summary>
 public interface ISkeletonConfig
 {
@@ -40,12 +43,4 @@ public interface ISkeletonConfig
 
     /// <summary>The branch spec, or null for none.</summary>
     BranchSpec? Branching { get; }
-
-    /// <summary>
-    ///     Fail-fast topology feasibility check, run at generation start. Throws
-    ///     <see cref="System.ArgumentException" /> on a per-knob range violation (delegated to
-    ///     <c>IntRange.Validate</c>) or <see cref="Jmodot.Implementation.Shared.GodotExceptions.ResourceConfigurationException" /> on a cross-knob /
-    ///     structural violation (over-subscribed budget, out-of-range pin, degenerate pool).
-    /// </summary>
-    void Validate();
 }

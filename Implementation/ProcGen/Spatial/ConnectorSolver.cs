@@ -499,8 +499,8 @@ internal static class ConnectorSolver
     /// <summary>
     ///     Turns an axis-aligned polyline of junction points into one box per non-degenerate leg: the width×width square
     ///     at a point, swept to the next. Legs whose endpoints coincide are dropped. Both legs at a turn run through all
-    ///     of its square, so the bend's outer corner is covered; the renderer dedupes the double cover and
-    ///     ConnectorGridGeometry.RegionBoxes trims it onto the earlier segment.
+    ///     of its square, so the bend's outer corner is covered twice; a consumer that builds geometry from the boxes
+    ///     trims the overlap.
     /// </summary>
     private static List<(Vector3I Origin, Vector3I Size)> BuildBoxes(IReadOnlyList<Vector3I> points, int width)
     {

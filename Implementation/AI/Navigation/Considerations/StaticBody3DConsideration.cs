@@ -70,7 +70,7 @@ public partial class StaticBody3DConsideration : BaseAIConsideration3D
 
         foreach (var percept in relevantPercepts)
         {
-            bool hasValidTarget = percept.Target != null && GodotObject.IsInstanceValid(percept.Target);
+            bool hasValidTarget = GodotObject.IsInstanceValid(percept.Target);
 
             // Use closest surface point for accurate distance weighting on wide objects.
             Vector3 closestPoint = hasValidTarget
@@ -131,6 +131,9 @@ public partial class StaticBody3DConsideration : BaseAIConsideration3D
             Vector3 toTargetDir = toSurface.Normalized();
             scores[directions.GetClosestDirection(toTargetDir)] += scoreAmount;
         }
+
+        // Bodies that share a direction add up; past the full score, more of them change nothing.
+        foreach (var dir in directions.Directions) { scores[dir] = Mathf.Clamp(scores[dir], -1f, 1f); }
 
         return scores;
     }

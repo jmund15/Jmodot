@@ -1,3 +1,6 @@
 # Godot shader macros continue lines with a backslash; a CR after it breaks compilation.
 *.gdshader text eol=lf
 *.gdshaderinc text eol=lf
+
+# Every slice of work adds lines to it; git keeps them all.
+CHANGELOG.md merge=union

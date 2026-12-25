@@ -56,7 +56,7 @@ public partial class GrabbableComponent3D : Node3D, IGrabbable3D, IThrowable3D, 
     public override void _Ready()
     {
         // This component assumes it is a direct child of the entity's root node.
-        PhysicalBody = GetParent<Node3D>();
+        PhysicalBody = GetParentOrNull<Node3D>();
         if (PhysicalBody == null)
         {
             JmoLogger.Error(this, "GrabbableComponent must have a Node3D parent to manipulate!");

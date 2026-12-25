@@ -83,7 +83,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
 
     #region Public State
     public bool IsActive { get; private set; }
-    public IAttackPayload CurrentPayload { get; private set; }
+    public IAttackPayload? CurrentPayload { get; private set; }
 
     /// <summary>
     /// Optional pre-hit hook that filters/modifies the payload before ProcessHit.
@@ -101,8 +101,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
     /// it on pool acquire.
     /// <para>
     /// <b>Ordering contract.</b> An <see cref="AutoStartWithDefault"/> hitbox assembles its swing
-    /// inside <c>_Ready</c>, so the source must be installed BEFORE the hitbox enters the tree on
-    /// that path.
+    /// as soon as it is both ready and initialized, so the source must be installed BEFORE then.
     /// </para>
     /// </summary>
     public IEffectFactorySource? FactorySource { get; set; }
@@ -153,7 +152,13 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         return true;
     }
 
-    public void OnPostInitialize() { }
+    public void OnPostInitialize()
+    {
+        if (AutoStartWithDefault && IsNodeReady() && CurrentPayload == null)
+        {
+            StartDefaultAttack();
+        }
+    }
 
     public event Action Initialized = delegate { };
 
@@ -169,7 +174,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         // when AddChild is called during OnAreaEntered signal chains.
         Deactivate();
 
-        if (AutoStartWithDefault)
+        if (AutoStartWithDefault && IsInitialized)
         {
             StartDefaultAttack();
         }
@@ -665,12 +670,14 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         // Original CurrentPayload is preserved for OnHitRegistered observers — the interceptor
         // only affects what ProcessHit sees. See HitboxComponent3D for the defensive-guard
         // rationale (null return / thrown exception both silently drop the hit otherwise).
-        IAttackPayload payloadForProcessHit = CurrentPayload;
+        // Held in a local: a hit can end its own attack, which clears CurrentPayload before observers run.
+        var payload = CurrentPayload;
+        IAttackPayload payloadForProcessHit = payload;
         if (PayloadInterceptor != null)
         {
             try
             {
-                var interceptResult = PayloadInterceptor.InterceptPayload(hurtbox, CurrentPayload);
+                var interceptResult = PayloadInterceptor.InterceptPayload(hurtbox, payload);
                 if (interceptResult == null)
                 {
                     Shared.JmoLogger.Error(this, $"PayloadInterceptor returned null (contract violation) — falling back to original payload");
@@ -692,7 +699,7 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         {
             Shared.JmoLogger.Debug(this, $"[HIT] HIT ACCEPTED by {ResolveHitTarget(hurtbox).Name}");
             // Always notify with the ORIGINAL payload — interceptor must not affect observers.
-            OnHitRegistered?.Invoke(hurtbox, CurrentPayload);
+            OnHitRegistered?.Invoke(hurtbox, payload);
         }
         else
         {

@@ -22,12 +22,12 @@ public partial class Blackboard : Node, IBlackboard
     private Dictionary<StringName, object> _pocoData = new();
 
 
-    // May have to use Action<object> because the Godot C# source generator cannot handle a Godot-specific
+    // May have to use Action<object?> because the Godot C# source generator cannot handle a Godot-specific
     // struct (Variant) as a generic type argument for a standard C# delegate (Action<T>).
     // The Variant is "boxed" as an object when the event is invoked.
     // This field is not serialized, so either Godot.Collections or System.Collections.Generic is fine.
     // We use Godot.Collections for consistency within the class.
-    protected Dictionary<StringName, Action<object>> Subscriptions { get; set; } = new();
+    protected Dictionary<StringName, Action<object?>> Subscriptions { get; set; } = new();
 
     public bool ContainsLocal(StringName key)
         => _pocoData.ContainsKey(key) || _variantData.ContainsKey(key);
@@ -91,7 +91,7 @@ public partial class Blackboard : Node, IBlackboard
                 return; // No change
             }
             _pocoData[key] = val;
-            // Pass the boxed POCO value to subscribers — Subscriptions IS Action<object>,
+            // Pass the boxed POCO value to subscribers — Subscriptions IS Action<object?>,
             // so the historical "null variant" workaround is no longer required. Pre-Pos-3
             // this branch handed null to subscribers and the actual value was reachable only
             // via TryGet; that asymmetry broke BlackboardGraph's wildcard AnyKeyChanged
@@ -192,7 +192,7 @@ public partial class Blackboard : Node, IBlackboard
         // If we are here, the key truly doesn't exist.
         throw new KeyNotFoundException($"The key '{key}' was not found in the blackboard.");
     }
-    public void Subscribe(StringName key, Action<object> callback)
+    public void Subscribe(StringName key, Action<object?> callback)
     {
         if (Subscriptions.ContainsKey(key))
         {
@@ -204,14 +204,18 @@ public partial class Blackboard : Node, IBlackboard
         }
     }
 
-    public void Unsubscribe(StringName key, Action<object> callback)
+    public void Unsubscribe(StringName key, Action<object?> callback)
     {
         if (Subscriptions.ContainsKey(key))
         {
-            Subscriptions[key] -= callback;
-            if (Subscriptions[key] == null)
+            var rest = Subscriptions[key] - callback;
+            if (rest == null)
             {
                 Subscriptions.Remove(key);
+            }
+            else
+            {
+                Subscriptions[key] = rest;
             }
         }
     }
@@ -221,9 +225,9 @@ public partial class Blackboard : Node, IBlackboard
     /// subscriber exists. Used by <see cref="BlackboardGraph"/> to dispatch scope-aware
     /// subscriptions across the graph topology at write time. Exception-isolated.
     /// </summary>
-    internal event Action<StringName, object>? AnyKeyChanged;
+    internal event Action<StringName, object?>? AnyKeyChanged;
 
-    private void NotifySubscribers(StringName key, object newValue)
+    private void NotifySubscribers(StringName key, object? newValue)
     {
         if (Subscriptions.TryGetValue(key, out var callbacks) && callbacks != null)
         {

@@ -24,6 +24,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
     private readonly List<BlackboardGraph> _children = new();
     private bool _disposed;
     private bool _anyKeyHooked;
+    private bool _watchingRemoval;
     private readonly Dictionary<StringName, GraphKeyState> _keyStates = new();
 
     /// <summary>
@@ -206,6 +207,17 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         {
             return;
         }
+        ReleaseSubgraph();
+
+        // Godot frees children when the parent node is freed — no need to QueueFree _local explicitly.
+        if (GodotObject.IsInstanceValid(this))
+        {
+            QueueFree();
+        }
+    }
+
+    private void ReleaseSubgraph()
+    {
         _disposed = true;
 
         // Snapshot — children mutate _children via DetachParent during their own dispose.
@@ -222,17 +234,23 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
             _local.AnyKeyChanged -= OnLocalAnyKeyChanged;
             _anyKeyHooked = false;
         }
-
-        // Godot frees children when the parent node is freed — no need to QueueFree _local explicitly.
-        if (GodotObject.IsInstanceValid(this))
-        {
-            QueueFree();
-        }
     }
 
-    public override void _ExitTree() => DisposeSubgraph();
+    // A reparent leaves the tree too, so a graph kept alive is disposed only once it is seen not to come back.
+    public override void _EnterTree()
+    {
+        if (_watchingRemoval || Engine.IsEditorHint()) { return; }
+        _watchingRemoval = true;
+        this.OnRemovedFromTree(DisposeSubgraph);
+    }
 
-    public void Subscribe(StringName key, Action<object> callback, ScopeWatchMode mode)
+    public override void _Notification(int what)
+    {
+        // A freed graph cannot come back, so it releases at once.
+        if (what == NotificationPredelete && _watchingRemoval && !_disposed) { ReleaseSubgraph(); }
+    }
+
+    public void Subscribe(StringName key, Action<object?> callback, ScopeWatchMode mode)
     {
         if (!_keyStates.TryGetValue(key, out var state))
         {
@@ -242,7 +260,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         GetListForMode(state, mode).Add(callback);
     }
 
-    public void Unsubscribe(StringName key, Action<object> callback, ScopeWatchMode mode)
+    public void Unsubscribe(StringName key, Action<object?> callback, ScopeWatchMode mode)
     {
         if (!_keyStates.TryGetValue(key, out var state))
         {
@@ -255,7 +273,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         }
     }
 
-    private static List<Action<object>> GetListForMode(GraphKeyState state, ScopeWatchMode mode) => mode switch
+    private static List<Action<object?>> GetListForMode(GraphKeyState state, ScopeWatchMode mode) => mode switch
     {
         ScopeWatchMode.LocalOnly => state.LocalOnly,
         ScopeWatchMode.LocalOrAncestor => state.LocalOrAncestor,
@@ -263,7 +281,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown ScopeWatchMode."),
     };
 
-    private void OnLocalAnyKeyChanged(StringName key, object value)
+    private void OnLocalAnyKeyChanged(StringName key, object? value)
     {
         // Self: fire all three mode lists (local-set is the trigger for every mode).
         if (_keyStates.TryGetValue(key, out var selfState))
@@ -290,7 +308,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         FanDownLocalOrAncestor(this, key, value);
     }
 
-    private void FanDownLocalOrAncestor(BlackboardGraph node, StringName key, object value)
+    private void FanDownLocalOrAncestor(BlackboardGraph node, StringName key, object? value)
     {
         foreach (var child in node._children)
         {
@@ -302,7 +320,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         }
     }
 
-    private void FireSnapshot(List<Action<object>> callbacks, object value, StringName key, string label)
+    private void FireSnapshot(List<Action<object?>> callbacks, object? value, StringName key, string label)
     {
         if (callbacks.Count == 0)
         {
@@ -326,9 +344,9 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
 
     private sealed class GraphKeyState
     {
-        public readonly List<Action<object>> LocalOnly = new();
-        public readonly List<Action<object>> LocalOrAncestor = new();
-        public readonly List<Action<object>> LocalOrDescendant = new();
+        public readonly List<Action<object?>> LocalOnly = new();
+        public readonly List<Action<object?>> LocalOrAncestor = new();
+        public readonly List<Action<object?>> LocalOrDescendant = new();
         public bool IsEmpty => LocalOnly.Count == 0 && LocalOrAncestor.Count == 0 && LocalOrDescendant.Count == 0;
     }
 

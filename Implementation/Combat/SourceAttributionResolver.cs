@@ -30,7 +30,7 @@ using Implementation.Actors;
 /// </remarks>
 public static class SourceAttributionResolver
 {
-    public static Node? Resolve(
+    public static Node Resolve(
         ImpactInfo info,
         CombatLog? combatLog,
         IExternalForceReceiver? forceReceiver,
@@ -45,7 +45,7 @@ public static class SourceAttributionResolver
     /// voluntary fall), which consumers like <see cref="ForceImpactDamageApplier"/> use to gate
     /// self-damage out of force-driven damage application.
     /// </summary>
-    public static (Node? Source, ImpactCause Cause) ResolveWithCause(
+    public static (Node Source, ImpactCause Cause) ResolveWithCause(
         ImpactInfo info,
         CombatLog? combatLog,
         IExternalForceReceiver? forceReceiver,

@@ -137,9 +137,8 @@ public partial class PlayAnimAction : BehaviorAction, IAnimatedState
 
     private void OnAnimFinished(StringName finished)
     {
-        // The orchestrator reports the RESOLVED clip, which carries a direction suffix when the
-        // library authors one, so a claim on the base name matches by prefix.
-        if (this.Clip.IsEmpty || !finished.ToString().StartsWith(this.Clip.ToString(), StringComparison.Ordinal))
+        // The orchestrator reports the RESOLVED clip, so ask what that clip was asked as.
+        if (this.Clip.IsEmpty || this._animator?.GetBaseAnimName(finished) != this.Clip)
         {
             return;
         }

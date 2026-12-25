@@ -39,6 +39,7 @@ public static class JmoLogger
         {
             null => "<null>",
             string s => s,
+            Type type => type.Name,
             _ => context.GetType().Name,
         };
         _TestOnLogEmitted?.Invoke(level, tag, message);
@@ -70,7 +71,7 @@ public static class JmoLogger
     }
 
     /// <summary>
-    /// Whether <see cref="Debug"/> messages are emitted — a view over <see cref="MinimumLevel"/>,
+    /// Whether <see cref="Debug(object,string,Node,string,int,string)"/> messages are emitted — a view over <see cref="MinimumLevel"/>,
     /// not independent state. Setting it false returns the threshold to <see cref="LogLevel.Info"/>
     /// rather than silencing Info as well, matching what the flag meant before the threshold existed.
     /// </summary>
@@ -149,58 +150,107 @@ public static class JmoLogger
         int callerLineNumber,
         string callerMemberName)
     {
-        // Gracefully handle cases where a null context is passed.
-        if (context == null)
-        {
-            return $"[NULL CONTEXT] {level}: {message}";
-        }
-
-        string contextStr;
-        string ownerStr;
-
-        // Intelligently format the context string based on the object's type.
-        switch (context)
-        {
-            case Node node:
-                var nodeOwner = (node.IsInsideTree()) ? (owner ?? node.GetOwner()) : null;
-                ownerStr = nodeOwner != null ? $" (Owner: {nodeOwner.GetPath()})" : "";
-                if (node is ILogIdentity nodeIdentity && !string.IsNullOrEmpty(nodeIdentity.LogLabel))
-                {
-                    contextStr = $"[{nodeIdentity.LogLabel}]{ownerStr}";
-                    break;
-                }
-
-                var pathStr = (node.IsInsideTree()) ? node.GetPath().ToString() : "[Detached]";
-                contextStr = $"[{node.GetType().Name} @ '{pathStr}']{ownerStr}";
-                break;
-            case Resource resource:
-                ownerStr = owner != null ? $" (Owner: {owner.GetPath()})" : "";
-                contextStr = $"[{resource.GetType().Name} @ '{resource.ResourcePath}']{ownerStr}";
-                break;
-            default:
-                if (context is ILogIdentity objectIdentity && !string.IsNullOrEmpty(objectIdentity.LogLabel))
-                {
-                    contextStr = $"[{objectIdentity.LogLabel}]";
-                    break;
-                }
-
-                // If it overrides ToString(), use it. Otherwise use Type Name.
-                var str = context.ToString() ?? string.Empty;
-                // Check if default ToString (Namespace.ClassName) was returned
-                if (str == context.GetType().ToString())
-                {
-                    contextStr = $"[{context.GetType().Name}]";
-                }
-                else { contextStr = $"[{context.GetType().Name}: {str}]"; }
-                break;
-        }
-
         // Extract just the filename from the full path for cleaner output.
         var fileName = System.IO.Path.GetFileName(callerFilePath);
         var callerInfo = $"{fileName}:{callerLineNumber} in {callerMemberName}()";
 
-        return $"{contextStr} " +
+        return $"{ContextLabel(context, owner)} " +
                $"\n{level}: {message} @ {callerInfo}";
+    }
+
+    private static string ContextLabel(object? context, Node? owner)
+    {
+        switch (context)
+        {
+            case null:
+                return "[NULL CONTEXT]" + OwnerSuffix(owner);
+            case Type type:
+                return $"[{type.Name}]" + OwnerSuffix(owner);
+            case GodotObject freed when !GodotObject.IsInstanceValid(freed):
+                return $"[{freed.GetType().Name} (freed)]" + OwnerSuffix(owner);
+        }
+
+        var shownOwner = owner;
+        if (shownOwner == null && context is Node inTree && inTree.IsInsideTree())
+        {
+            shownOwner = inTree.GetOwner();
+        }
+
+        if (context is ILogIdentity identity && !string.IsNullOrEmpty(identity.LogLabel))
+        {
+            return $"[{identity.LogLabel}]" + OwnerSuffix(shownOwner);
+        }
+
+        var typeName = context.GetType().Name;
+        switch (context)
+        {
+            case Node node:
+                var path = node.IsInsideTree() ? node.GetPath().ToString() : "[Detached]";
+                return $"[{typeName} @ '{path}']" + OwnerSuffix(shownOwner);
+            case Resource resource:
+                var label = resource.DisplayLabel();
+                return (label == typeName ? $"[{typeName}]" : $"[{typeName} @ '{label}']") + OwnerSuffix(shownOwner);
+            default:
+                // A ToString() left at its default only repeats the type.
+                var text = context.ToString() ?? string.Empty;
+                return (text == context.GetType().ToString() ? $"[{typeName}]" : $"[{typeName}: {text}]")
+                       + OwnerSuffix(shownOwner);
+        }
+    }
+
+    private static string OwnerSuffix(Node? owner)
+    {
+        if (owner == null)
+        {
+            return string.Empty;
+        }
+
+        if (!GodotObject.IsInstanceValid(owner))
+        {
+            return " (Owner: [Freed])";
+        }
+
+        if (owner.IsInsideTree())
+        {
+            return $" (Owner: {owner.GetPath()})";
+        }
+
+        var name = owner.Name.ToString();
+        return $" (Owner: {(name.Length > 0 ? name : owner.GetType().Name)})";
+    }
+
+    /// <summary>The one write path: every public log call goes through here, so each reaches the test spy.</summary>
+    private static void Emit(
+        LogLevel level,
+        string heading,
+        object context,
+        string message,
+        Node? owner,
+        string callerFilePath,
+        int callerLineNumber,
+        string callerMemberName)
+    {
+        if (level != LogLevel.Error && !IsEnabled(level))
+        {
+            return;
+        }
+
+        var text = BuildLogMessage(heading, context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
+        switch (level)
+        {
+            case LogLevel.Error:
+                GD.PushError(text);
+                break;
+            case LogLevel.Warning:
+                GD.PushWarning(text);
+                break;
+            default:
+                GD.Print(text);
+                break;
+        }
+#if TOOLS
+        EmitTestSignal(level, context, message);
+#endif
     }
 
     #region Error Logging (For Critical, Non-Functional Bugs)
@@ -225,10 +275,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        GD.PushError(BuildLogMessage("ERROR", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Error, context, message);
-#endif
+        Emit(LogLevel.Error, "ERROR", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -255,14 +302,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Warning))
-        {
-            return;
-        }
-        GD.PushWarning(BuildLogMessage("WARNING", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Warning, context, message);
-#endif
+        Emit(LogLevel.Warning, "WARNING", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -289,14 +329,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Info))
-        {
-            return;
-        }
-        GD.Print(BuildLogMessage("INFO", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Info, context, message);
-#endif
+        Emit(LogLevel.Info, "INFO", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -308,7 +341,8 @@ public static class JmoLogger
     /// <see cref="MinimumLevel"/> reaches <see cref="LogLevel.Debug"/> (equivalently,
     /// <see cref="DebugEnabled"/> is true). Use for high-frequency or verbose diagnostics that
     /// would clutter normal output.
-    /// The early-return pattern avoids message-formatting cost when disabled.
+    /// A <c>$"..."</c> message takes the <see cref="DebugLogText"/> overload, which builds no text while
+    /// Debug is off; a message the caller has already built is paid for either way.
     /// </summary>
     /// <param name="context">The object (Node, Resource, etc.) that is the source of the message.</param>
     /// <param name="message">The debug message. Use string interpolation for dynamic values.</param>
@@ -324,14 +358,25 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Debug))
+        Emit(LogLevel.Debug, "DEBUG", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
+    }
+
+    /// <inheritdoc cref="Debug(object, string, Node, string, int, string)"/>
+    public static void Debug(
+        object context,
+        ref DebugLogText message,
+        Node? owner = null,
+        [CallerFilePath] string callerFilePath = "",
+        [CallerLineNumber] int callerLineNumber = 0,
+        [CallerMemberName] string callerMemberName = "")
+    {
+        if (!message.IsEnabled)
         {
             return;
         }
-        GD.Print(BuildLogMessage("DEBUG", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Debug, context, message);
-#endif
+
+        Emit(LogLevel.Debug, "DEBUG", context, message.ToStringAndClear(), owner, callerFilePath, callerLineNumber,
+            callerMemberName);
     }
 
     #endregion
@@ -360,7 +405,7 @@ public static class JmoLogger
         [CallerMemberName] string callerMemberName = "")
     {
         var message = $"Caught Exception: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
-        GD.PushError(BuildLogMessage("EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
+        Emit(LogLevel.Error, "EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
         return ex;
     }
 
@@ -385,19 +430,31 @@ public static class JmoLogger
         [CallerMemberName] string callerMemberName = "")
     {
         var message = $"Handled Exception: {ex.GetType().Name}: {ex.Message}";
-        GD.PushWarning(BuildLogMessage("HANDLED EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
+        Emit(LogLevel.Warning, "HANDLED EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
-    /// <summary>
-    /// Logs an unhandled exception caught by the global FirstChanceException handler.
-    /// Writes directly to godot.log via System.IO because GD.PushError is unreliable
-    /// inside FirstChanceException handlers (Godot's bridge may be mid-exception-handling
-    /// and silently drops re-entrant error calls).
-    /// </summary>
+    /// <summary>Logs an exception the caller knows nothing caught, straight to godot.log.</summary>
     /// <param name="ex">The unhandled exception.</param>
     public static void LogUnhandledException(Exception ex)
+        => AppendToEngineLog($"ERROR: [UNHANDLED EXCEPTION] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}");
+
+    /// <summary>
+    /// Logs an exception as it is thrown, before anything can know whether it will be caught, straight to godot.log.
+    /// </summary>
+    /// <param name="ex">The thrown exception.</param>
+    /// <param name="level">How loud the line is.</param>
+    /// <param name="calledFrom">The method that led to the throw, when the exception's own trace does not name it.</param>
+    internal static void LogThrownException(Exception ex, LogLevel level, string? calledFrom = null)
     {
-        var message = $"ERROR: [UNHANDLED EXCEPTION] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}";
+        var message = $"{level.ToString().ToUpperInvariant()}: [EXCEPTION THROWN] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}";
+        if (calledFrom != null) { message += $"\n   called from {calledFrom}"; }
+        AppendToEngineLog(message);
+    }
+
+    // System.IO, because GD.PushError is unreliable inside a FirstChanceException handler: the engine's bridge may be
+    // mid-exception and silently drops a re-entrant error call.
+    private static void AppendToEngineLog(string message)
+    {
         try
         {
             var logPath = System.IO.Path.Combine(

@@ -56,6 +56,65 @@ public static class AnimationBaseNameComposer
         return convention.GetFullAnimationName(baseName, variants);
     }
 
+    /// <summary>
+    /// Every name <see cref="Compose"/> could give <paramref name="baseName"/>, the bare name first, from what each
+    /// source says it may contribute. A source that cannot list its labels adds none.
+    /// </summary>
+    public static IEnumerable<StringName> PossibleNames(
+        StringName baseName,
+        IReadOnlyList<AnimVariantSource>? sources,
+        AnimationNamingConvention convention)
+    {
+        var rows = new List<List<string>> { new() };
+        foreach (var source in Ordered(sources ?? System.Array.Empty<AnimVariantSource>()))
+        {
+            var labels = source.PossibleVariants(baseName);
+            var extended = new List<List<string>>(rows);
+            foreach (var row in rows)
+            {
+                foreach (var label in labels)
+                {
+                    extended.Add(new List<string>(row) { label });
+                }
+            }
+            rows = extended;
+        }
+
+        foreach (var row in rows)
+        {
+            yield return row.Count == 0 ? baseName : convention.GetFullAnimationName(baseName, row);
+        }
+    }
+
+    /// <summary>
+    /// The first base name <paramref name="convention"/> proposes that <paramref name="sources"/> can vary into
+    /// <paramref name="variedName"/>, or null when none can. The inverse of <see cref="Compose"/> for a name no
+    /// one has composed yet.
+    /// </summary>
+    public static StringName? FindBaseName(
+        StringName variedName,
+        IReadOnlyList<AnimVariantSource>? sources,
+        AnimationNamingConvention convention)
+    {
+        if (sources == null || sources.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var candidate in convention.BaseNameCandidates(variedName))
+        {
+            foreach (var possible in PossibleNames(candidate, sources, convention))
+            {
+                if (possible == variedName)
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
     // Insertion-stable ascending sort over a list that is authored per entity and never large:
     // List.Sort is unstable, so two sources sharing an Order would swap between frames.
     private static IEnumerable<AnimVariantSource> Ordered(IReadOnlyList<AnimVariantSource> sources)

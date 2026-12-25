@@ -28,7 +28,7 @@ public static class StateMoves
         var moves = Entries(state).ToList();
         foreach (var transition in state.Routes)
         {
-            if (transition.CanHappen && state.GetNodeOrNull<State>(transition.TargetStatePath) is { } target)
+            if (transition.CanHappen && transition.TargetStatePath is { } path && state.GetNodeOrNull<State>(path) is { } target)
             {
                 moves.Add(new StateMove(transition, target, transition.CanPropagateUp));
             }

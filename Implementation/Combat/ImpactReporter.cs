@@ -60,6 +60,13 @@ internal sealed class ImpactReporter
         _owner = owner;
     }
 
+    /// <summary>Drops the last hit and any unpublished death, so a pooled body's next life pairs with neither.</summary>
+    internal void ForgetLastLife()
+    {
+        _lastHit = null;
+        _pendingDeath = null;
+    }
+
     internal PayloadScope BeginPayload(HitContext context, float effectivenessScale = 1f)
     {
         var scope = new PayloadScope(

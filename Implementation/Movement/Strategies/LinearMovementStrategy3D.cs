@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Combat.EffectDefinitions;
+using Jmodot.Implementation.Shared;
 using Core.Shared.Attributes;
 using Core.Stats;
 
@@ -41,7 +42,18 @@ public partial class LinearMovementStrategy3D : BaseMovementStrategy3D
             ? _acceleration.ResolveFloatValue(stats)
             : _friction.ResolveFloatValue(stats);
 
-        var newHorizontal = horizontalCurrent.MoveToward(horizontalTarget, rate * delta);
+        var newHorizontal = horizontalCurrent.MoveToward(horizontalTarget, JmoMath.RateStep(rate, delta));
         return new Vector3(newHorizontal.X, currentVelocity.Y, newHorizontal.Z);
     }
+
+    #region Test Helpers
+#if TOOLS
+    internal void SetValuesForTest(BaseFloatValueDefinition maxSpeed, BaseFloatValueDefinition acceleration, BaseFloatValueDefinition friction)
+    {
+        _maxSpeed = maxSpeed;
+        _acceleration = acceleration;
+        _friction = friction;
+    }
+#endif
+    #endregion
 }

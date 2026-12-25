@@ -63,7 +63,6 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
         IBlackboard blackboard,
         AIConsiderationRuntime? runtime)
     {
-        // Initialize all directions with zero scores
         var scores = directions.Directions.ToDictionary(dir => dir, _ => 0f);
 
         if (FindSlotPosition(blackboard) is not { } targetSlotPosition) { return scores; }
@@ -102,9 +101,10 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
         return DirectionScoring.ByAlignment(directions, idealDirection, scale: scoreBase, into: scores);
     }
 
+    /// <summary>The slot, at the agent's own height: the term steers on the ground.</summary>
     protected override Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
         AIConsiderationRuntime? runtime)
-        => FindSlotPosition(blackboard);
+        => FindSlotPosition(blackboard) is { } slot ? slot with { Y = context3D.AgentPosition.Y } : null;
 
     /// <summary>
     /// Where this member belongs in the formation. Null while the squad has no active formation, while this member
