@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Core.AI.HSM;
+using Shared;
 
 /// <summary>One move a running state may make: the rule that decides it and the state it leads to.</summary>
 /// <param name="Rule">A sibling's <see cref="StateEntryRule"/>, or the running state's own <see cref="StateTransition"/>.</param>
@@ -61,6 +62,29 @@ public static class StateMoves
             inner = inForce;
         }
     }
+
+    /// <summary>
+    /// Whether anything set up in the scene can bring the machine into <paramref name="state"/>. One of these must
+    /// hold: its compound starts in it, it has an entry rule, another state has a transition to it, or a node of the
+    /// machine names it in a field, such as a <see cref="BTState"/>'s On Success Go To. True outside a compound.
+    /// </summary>
+    public static bool CanBeEntered(State state)
+    {
+        if (state.GetParent() is not CompoundState compound) { return true; }
+        if (compound.FindStartState() == state) { return true; }
+        if (state.EntryRules.Any(rule => rule != null && rule.Conditions.Count > 0)) { return true; }
+
+        State machine = compound;
+        while (machine.GetParent() is State above) { machine = above; }
+        return machine.FindChildren("*", owned: false).Prepend(machine)
+            .Any(node => node != state && !state.IsAncestorOf(node) && LeadsTo(node, state));
+    }
+
+    private static bool LeadsTo(Node node, State target)
+        => (node is State from && from.Routes.Any(route =>
+               route.Conditions.Count > 0 && from.GetNodeOrNull(route.TargetStatePath) == target))
+           || ExportMembers.Of(node.GetType()).Any(member =>
+               typeof(State).IsAssignableFrom(member.ValueType) && ReferenceEquals(member.GetValue(node), target));
 
     /// <summary>The two lists of <see cref="Takeovers"/> as the sentence the inspector shows.</summary>
     public static string Describe(State state)
