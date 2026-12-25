@@ -13,6 +13,10 @@ using GCol = Godot.Collections;
 [GlobalClass]
 public partial class AnimSpeedProfileSet : Resource
 {
+    /// <summary>
+    /// One row per clip name that has a profile of its own. The first row that names the clip wins; a row
+    /// with no name or no profile is passed over.
+    /// </summary>
     [Export]
     private GCol.Array<AnimSpeedProfileSetEntry> _entries = new();
 

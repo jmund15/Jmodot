@@ -28,7 +28,7 @@ internal static class VelocityAnimSpeedMath
 
         if (overrideShape != null)
         {
-            float normalizedInput = Mathf.Clamp(speed / curveMaxVelocity, 0f, 1f);
+            float normalizedInput = curveMaxVelocity > 0f ? Mathf.Clamp(speed / curveMaxVelocity, 0f, 1f) : 1f;
             rawScale = overrideShape.GetMultiplier(normalizedInput);
         }
         else if (sensitivity <= 0f)
@@ -116,11 +116,11 @@ internal static class VelocityAnimSpeedMath
 
     /// <summary>
     /// Resolves the effective baseline and sensitivity based on which velocity values are set.
-    /// 4-mode switch based on how many velocity BFVs are non-null:
+    /// By how many velocity values are given:
     ///   Mode 0: No velocities → fallback baseline (8), manual sensitivity
     ///   Mode 1: 1 velocity + manual sensitivity → derives baseline if needed
     ///   Mode 2: 2 velocities → derives sensitivity from known points
-    ///   Mode 3: 3 velocities → derives sensitivity from baseline + max
+    ///   Mode 3: 3 velocities → derives sensitivity from baseline + max; the min velocity is not read
     /// </summary>
     public static void ResolveEffectiveValues(
         float? baselineVal, float? maxScaleVal, float? minScaleVal,
@@ -177,7 +177,7 @@ internal static class VelocityAnimSpeedMath
                 return;
 
             default:
-                // Mode 3: 3 velocities → derive from baseline+max, validate min
+                // Mode 3: 3 velocities → derive from baseline+max
                 baseline = baselineVal!.Value;
                 effectiveSensitivity = DeriveSensitivity(baseline, maxScaleVal!.Value, maxSpeedScale);
                 return;

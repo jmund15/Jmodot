@@ -4,22 +4,23 @@ using Godot;
 using Godot.Collections;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Math;
+using Jmodot.Core.Shared;
 using Jmodot.Core.Stats;
 
 /// <summary>
 /// Self-contained velocity-based animation speed modifier.
-/// Supports 3 derivation modes based on how many velocity BFVs are set:
-///   Mode 0: No velocities → uses fallback baseline (8), manual Sensitivity
-///   Mode 1: 1 velocity + manual Sensitivity → derives the missing baseline
-///   Mode 2: 2 velocities → derives Sensitivity from known points
-///   Mode 3: 3 velocities → derives Sensitivity, validates consistency
+/// How many velocities are set decides how the curve is worked out:
+///   0: fallback baseline (8 m/s), manual Sensitivity
+///   1: manual Sensitivity, derives the missing baseline
+///   2: derives Sensitivity from the two points
+///   3: derives Sensitivity from the baseline and the max; the min velocity is not read
 ///
 /// Core formula: speedScale = Pow(speed / baseline, sensitivity), clamped to [Min, Max].
 /// Editor preview shows resolved baseline, velocity thresholds, effective sensitivity, and mode.
 /// </summary>
 [Tool]
 [GlobalClass]
-public partial class VelocityScaleModifier : AnimSpeedModifier
+public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigurationWarnings
 {
     // --- Manual backing fields for auto-update ---
 
@@ -35,7 +36,9 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
 
     // --- Velocity BFVs (optional — mode detection based on which are non-null) ---
 
-    /// <summary>Velocity where animation plays at its native speed (1.0x). Supports stat resolution.</summary>
+    /// <summary>
+    /// Speed in metres per second at which the clip plays at its own speed (1x). May follow a stat.
+    /// </summary>
     [Export]
     public BaseFloatValueDefinition? BaselineVelocity
     {
@@ -47,7 +50,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
-    /// <summary>Velocity where MaxSpeedScale is reached. Supports stat resolution.</summary>
+    /// <summary>Speed in metres per second at which Max Speed Scale is reached. May follow a stat.</summary>
     [Export]
     public BaseFloatValueDefinition? MaxScaleVelocity
     {
@@ -59,7 +62,10 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
-    /// <summary>Velocity where MinSpeedScale kicks in. Supports stat resolution.</summary>
+    /// <summary>
+    /// Speed in metres per second at which Min Speed Scale is reached. May follow a stat. Not read when
+    /// Baseline Velocity and Max Scale Velocity are both set.
+    /// </summary>
     [Export]
     public BaseFloatValueDefinition? MinScaleVelocity
     {
@@ -88,9 +94,9 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
 
     // --- Clamping ---
 
+    /// <summary>The lowest multiplier this modifier gives, as a multiple of the clip's own speed.</summary>
     [ExportGroup("Clamping")]
-
-    [Export]
+    [Export(PropertyHint.Range, "0,4,0.05,or_greater")]
     public float MinSpeedScale
     {
         get => _minSpeedScale;
@@ -101,7 +107,8 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
-    [Export]
+    /// <summary>The highest multiplier this modifier gives, as a multiple of the clip's own speed.</summary>
+    [Export(PropertyHint.Range, "0,8,0.05,or_greater")]
     public float MaxSpeedScale
     {
         get => _maxSpeedScale;
@@ -124,14 +131,23 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
-    // --- Preview (always visible, read-only) ---
+    // --- Preview: worked out on each read and never saved. The empty setters take and drop an old saved line.
 
+    /// <summary>How the curve is being worked out from what is set.</summary>
     [ExportGroup("")]
-    [Export] public string PreviewMode { get; private set; } = "";
-    [Export] public string PreviewBaseline { get; private set; } = "";
-    [Export] public string PreviewMinVelocity { get; private set; } = "";
-    [Export] public string PreviewMaxVelocity { get; private set; } = "";
-    [Export] public string PreviewSensitivity { get; private set; } = "";
+    [Export] public string PreviewMode { get => Describe().Mode; private set { } }
+
+    /// <summary>Speed in metres per second at which the clip plays at its own speed.</summary>
+    [Export] public string PreviewBaseline { get => Describe().Baseline; private set { } }
+
+    /// <summary>Speed in metres per second at which Min Speed Scale is reached.</summary>
+    [Export] public string PreviewMinVelocity { get => Describe().MinVelocity; private set { } }
+
+    /// <summary>Speed in metres per second at which Max Speed Scale is reached.</summary>
+    [Export] public string PreviewMaxVelocity { get => Describe().MaxVelocity; private set { } }
+
+    /// <summary>The sensitivity in use, and whether it was typed in or worked out from the velocities.</summary>
+    [Export] public string PreviewSensitivity { get => Describe().Sensitivity; private set { } }
 
     // --- Advanced Override ---
 
@@ -148,7 +164,11 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
-    [Export]
+    /// <summary>
+    /// The speed in metres per second at the right end of Override Shape. At 0 the curve's right end is used
+    /// at any speed.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,32,0.1,or_greater,suffix:m/s")]
     public float CurveMaxVelocity
     {
         get => _curveMaxVelocity;
@@ -165,37 +185,30 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
 
     public override AnimSpeedState OnInitialize(AnimSpeedState state, IStatProvider? stats)
     {
-        float? baseVal = BaselineVelocity?.ResolveFloatValue(stats);
-        float? maxVal = MaxScaleVelocity?.ResolveFloatValue(stats);
-        float? minVal = MinScaleVelocity?.ResolveFloatValue(stats);
-
-        VelocityAnimSpeedMath.ResolveEffectiveValues(
-            baseVal, maxVal, minVal,
-            Sensitivity, MinSpeedScale, MaxSpeedScale,
-            out float baseline, out float sensitivity);
-
-        state.ResolvedConfig = new ResolvedAnimSpeedConfig(baseline, sensitivity);
+        state.Data = Resolve(stats);
         return state;
     }
 
     public override float GetMultiplier(float speed, AnimSpeedState state)
     {
-        if (!state.ResolvedConfig.HasValue)
-        {
-            // Fallback: resolve with null stats (should not happen after OnInitialize)
-            var fallbackState = OnInitialize(AnimSpeedState.Default, null);
-            return VelocityAnimSpeedMath.ComputeScale(
-                speed, fallbackState.ResolvedConfig!.Value.Baseline,
-                fallbackState.ResolvedConfig!.Value.Sensitivity,
-                MinSpeedScale, MaxSpeedScale,
-                OverrideShape, CurveMaxVelocity);
-        }
-
-        var config = state.ResolvedConfig.Value;
+        // A consumer that never created a state gets the values without stats.
+        var config = state.Data as ResolvedAnimSpeedConfig? ?? Resolve(null);
         return VelocityAnimSpeedMath.ComputeScale(
             speed, config.Baseline, config.Sensitivity,
             MinSpeedScale, MaxSpeedScale,
             OverrideShape, CurveMaxVelocity);
+    }
+
+    private ResolvedAnimSpeedConfig Resolve(IStatProvider? stats)
+    {
+        VelocityAnimSpeedMath.ResolveEffectiveValues(
+            BaselineVelocity?.ResolveFloatValue(stats),
+            MaxScaleVelocity?.ResolveFloatValue(stats),
+            MinScaleVelocity?.ResolveFloatValue(stats),
+            Sensitivity, MinSpeedScale, MaxSpeedScale,
+            out float baseline, out float sensitivity);
+
+        return new ResolvedAnimSpeedConfig(baseline, sensitivity);
     }
 
     public override float ExtractSpeed(Vector3 velocity)
@@ -209,15 +222,15 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
     {
         var name = property["name"].AsStringName();
 
-        // Preview fields are always read-only
+        // Preview fields are read-only and derived, so they are shown and not stored.
         if (name == PropertyName.PreviewMode
             || name == PropertyName.PreviewBaseline
             || name == PropertyName.PreviewMinVelocity
             || name == PropertyName.PreviewMaxVelocity
             || name == PropertyName.PreviewSensitivity)
         {
-            var usage = property["usage"].As<PropertyUsageFlags>() | PropertyUsageFlags.ReadOnly;
-            property["usage"] = (int)usage;
+            var usage = property["usage"].As<PropertyUsageFlags>() & ~PropertyUsageFlags.Storage;
+            property["usage"] = (int)(usage | PropertyUsageFlags.ReadOnly);
         }
 
         // Sensitivity becomes read-only when ≥2 velocities are set
@@ -228,65 +241,50 @@ public partial class VelocityScaleModifier : AnimSpeedModifier
         }
     }
 
+    public string[] GetResourceConfigurationWarnings() => CountSetVelocities() == 3
+        ? new[] { "Min Scale Velocity is not read: Baseline Velocity and Max Scale Velocity set the curve on their own. Clear one of the three." }
+        : System.Array.Empty<string>();
+
     private void OnEditorPropertyChanged()
     {
         if (Engine.IsEditorHint())
         {
-            RecalculatePreview();
+            NotifyPropertyListChanged();
         }
     }
 
-    private void OnSubResourceChanged()
-    {
-        if (Engine.IsEditorHint())
-        {
-            RecalculatePreview();
-        }
-    }
+    private void OnSubResourceChanged() => OnEditorPropertyChanged();
 
-    private void RecalculatePreview()
+    private (string Mode, string Baseline, string MinVelocity, string MaxVelocity, string Sensitivity) Describe()
     {
         if (OverrideShape != null)
         {
-            PreviewMode = "Curve Override";
-            PreviewBaseline = "(curve)";
-            PreviewMinVelocity = "(curve)";
-            PreviewMaxVelocity = "(curve)";
-            PreviewSensitivity = "(curve)";
+            return ("Curve Override", "(curve)", "(curve)", "(curve)", "(curve)");
         }
-        else
+
+        var config = Resolve(null);
+        int count = CountSetVelocities();
+        bool isDefault = IsDefaultResolution(BaselineVelocity)
+                      || IsDefaultResolution(MaxScaleVelocity)
+                      || IsDefaultResolution(MinScaleVelocity);
+        string suffix = isDefault ? " (default)" : "";
+
+        float minVel = VelocityAnimSpeedMath.ComputeVelocityForScale(MinSpeedScale, config.Baseline, config.Sensitivity);
+        float maxVel = VelocityAnimSpeedMath.ComputeVelocityForScale(MaxSpeedScale, config.Baseline, config.Sensitivity);
+
+        string mode = count switch
         {
-            VelocityAnimSpeedMath.ResolveEffectiveValues(
-                BaselineVelocity?.ResolveFloatValue(null),
-                MaxScaleVelocity?.ResolveFloatValue(null),
-                MinScaleVelocity?.ResolveFloatValue(null),
-                Sensitivity, MinSpeedScale, MaxSpeedScale,
-                out float baseline, out float sensitivity);
+            0 => "Fallback (no velocities set)",
+            1 => "1 velocity + manual sensitivity",
+            2 => "2 velocities → sensitivity derived",
+            _ => "3 velocities → sensitivity derived; Min Scale Velocity is not read"
+        };
 
-            int count = CountSetVelocities();
-            bool isDefault = IsDefaultResolution(BaselineVelocity)
-                          || IsDefaultResolution(MaxScaleVelocity)
-                          || IsDefaultResolution(MinScaleVelocity);
-            string suffix = isDefault ? " (default)" : "";
-
-            float minVel = VelocityAnimSpeedMath.ComputeVelocityForScale(MinSpeedScale, baseline, sensitivity);
-            float maxVel = VelocityAnimSpeedMath.ComputeVelocityForScale(MaxSpeedScale, baseline, sensitivity);
-
-            PreviewMode = count switch
-            {
-                0 => "Fallback (no velocities set)",
-                1 => "1 velocity + manual sensitivity",
-                2 => "2 velocities → sensitivity derived",
-                _ => "3 velocities → sensitivity derived + validated"
-            };
-
-            PreviewBaseline = $"{baseline:F1}{suffix}";
-            PreviewMinVelocity = float.IsNaN(minVel) ? "N/A (sensitivity=0)" : $"{minVel:F1}";
-            PreviewMaxVelocity = float.IsNaN(maxVel) ? "N/A (sensitivity=0)" : $"{maxVel:F1}";
-            PreviewSensitivity = count >= 2 ? $"{sensitivity:F3} (derived)" : $"{sensitivity:F3} (manual)";
-        }
-
-        NotifyPropertyListChanged();
+        return (mode,
+            $"{config.Baseline:F1}{suffix}",
+            float.IsNaN(minVel) ? "N/A (sensitivity=0)" : $"{minVel:F1}",
+            float.IsNaN(maxVel) ? "N/A (sensitivity=0)" : $"{maxVel:F1}",
+            count >= 2 ? $"{config.Sensitivity:F3} (derived)" : $"{config.Sensitivity:F3} (manual)");
     }
 
     private int CountSetVelocities()

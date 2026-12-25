@@ -1,19 +1,19 @@
 namespace Jmodot.Implementation.Visual.Animation.Speed;
 
 /// <summary>
-/// Per-instance animation speed state. Owned by the consumer.
-/// Analogous to RotationState — Resources are stateless factories, state lives here.
+/// The state one consumer of a speed profile owns. A composite profile keeps one of these for each of its
+/// modifiers and hands a modifier only its own.
 /// </summary>
 public struct AnimSpeedState
 {
-    /// <summary>Elapsed time since the consumer started (for time-based effects).</summary>
+    /// <summary>Seconds since the consumer started.</summary>
     public float ElapsedTime;
 
-    /// <summary>
-    /// Resolved velocity config (baseline + sensitivity). Populated at init by
-    /// VelocityScaleModifier via CompositeAnimSpeedProfile pipeline.
-    /// </summary>
-    public ResolvedAnimSpeedConfig? ResolvedConfig;
+    /// <summary>What a modifier resolved or has counted, in a type of its own. Null until it writes one.</summary>
+    public object? Data;
+
+    /// <summary>The state of each modifier, by its place in the profile. Copies of this struct share it.</summary>
+    internal AnimSpeedState[]? PerModifier;
 
     public static readonly AnimSpeedState Default = default;
 }

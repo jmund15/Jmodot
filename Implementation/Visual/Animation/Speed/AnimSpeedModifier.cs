@@ -6,8 +6,8 @@ using Jmodot.Core.Stats;
 /// <summary>
 /// Abstract base for composable animation speed modifiers.
 /// Each modifier returns its independent multiplier contribution.
-/// The pipeline composes all multipliers: scale = 1.0 * mod1 * mod2 * ...
-/// Multipliers are order-independent (multiplication is commutative).
+/// The profile puts the multipliers together by its composition mode. The state a modifier is handed is
+/// its own: keep what it resolves or counts in <see cref="AnimSpeedState.Data"/>.
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class AnimSpeedModifier : Resource
@@ -19,7 +19,7 @@ public abstract partial class AnimSpeedModifier : Resource
     public virtual AnimSpeedState OnInitialize(AnimSpeedState state, IStatProvider? stats) => state;
 
     /// <summary>
-    /// Called every physics frame. Updates modifier-specific state fields.
+    /// Called every physics frame. Returns the modifier's state as it is after this frame.
     /// NOTE: ElapsedTime is incremented by the pipeline, not individual modifiers.
     /// Default: no modification.
     /// </summary>
