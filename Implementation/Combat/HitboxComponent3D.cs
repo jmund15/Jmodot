@@ -854,6 +854,7 @@ using AI.BB;
                 Shared.JmoLogger.Debug(this, "[Impact] TryHitHurtbox BLOCKED - already hit this target");
                 return;
             }
+            hurtbox.NameIn(_hitHurtboxes);
 
             // 3. Pre-hit Interception: filter payload via game-layer interceptor (if wired).
             // The interceptor returns a (possibly empty) payload for ProcessHit, while

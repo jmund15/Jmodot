@@ -239,6 +239,37 @@ public static class NodeExts
     }
 
     /// <summary>
+    /// Adds <paramref name="item"/>, which stands for <paramref name="body"/>, and takes it out when that body
+    /// next leaves the tree. For a list that names a body to pass it over or to remember it: a pooled body
+    /// keeps its instance id and its references into its next life.
+    /// </summary>
+    public static void AddUntilTreeExit<T>(this ICollection<T> list, T item, Node body)
+    {
+        list.Add(item);
+        Action? forget = null;
+        forget = () =>
+        {
+            body.TreeExiting -= forget;
+            list.Remove(item);
+        };
+        body.TreeExiting += forget;
+    }
+
+    /// <summary>
+    /// The instance-id form of <see cref="AddUntilTreeExit{T}"/>. An id with no live node behind it is kept.
+    /// </summary>
+    public static void AddUntilTreeExit(this ICollection<ulong> ids, ulong id)
+    {
+        if (GodotObject.InstanceFromId(id) is Node body)
+        {
+            ids.AddUntilTreeExit(id, body);
+            return;
+        }
+
+        ids.Add(id);
+    }
+
+    /// <summary>
     /// The static-event form of <see cref="BindWhileInTree{TSource,THandler}"/>: the same owner-tree lifetime
     /// and the same per-(owner, handler) idempotence, for an event with no source object to free.
     /// </summary>

@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
@@ -130,9 +131,20 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         return hitSeed;
     }
 
-    /// <summary>Resets per-attack hit-seed counters + the warn latch for clean pool reuse.</summary>
+    // The hit ledgers that name this body. Weakly held: a body that is never pooled would otherwise keep
+    // every ledger that ever struck it.
+    private readonly ConditionalWeakTable<HashSet<HurtboxComponent3D>, object?> _namedIn = new();
+
+    internal void NameIn(HashSet<HurtboxComponent3D> ledger) => _namedIn.AddOrUpdate(ledger, null);
+
+    /// <summary>
+    /// Resets per-attack hit-seed counters and the warn latch for clean pool reuse, and drops this body out
+    /// of every hit ledger: its next life has not been struck.
+    /// </summary>
     public void OnPoolReset()
     {
+        foreach (var named in _namedIn) { named.Key.Remove(this); }
+        _namedIn.Clear();
         _hitSeeds.Reset();
         _warnedMissingSeed = false;
     }
