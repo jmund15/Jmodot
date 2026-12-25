@@ -42,14 +42,14 @@ public sealed partial class AlternateRouteSpec : Resource, IResourceConfiguratio
     /// <summary>The most steps along the main path between the two rooms a loop ends at, for every loop; 0 sets no limit. A loop's rooms have to span that distance, so a short loop between rooms far apart often finds no place.</summary>
     [Export(PropertyHint.Range, "0,16,or_greater")] public int MaxAnchorSeparation { get; private set; }
 
-    /// <summary>Which main-path rooms a loop likes to start and end at. Each entry makes some rooms more or less likely; none rules a room out. Which rooms go into the loop itself is Weights. An empty slot is skipped.</summary>
+    /// <summary>Which main-path rooms a loop likes to start and end at. Each entry makes some rooms more or less likely; none rules a room out. Which rooms go into the loop itself is Weights. An empty slot stops floor generation.</summary>
     [ExportGroup("Placement Rules")]
     [Export] public Godot.Collections.Array<EndpointWeight?> AttachmentWeights { get; private set; } = new();
 
-    /// <summary>Structure-local HARD filters for route placements (combined with global constraints). Empty slots dropped by <see cref="EffectiveConstraints" />.</summary>
+    /// <summary>Structure-local HARD filters for route placements (combined with global constraints). An empty slot stops floor generation.</summary>
     [Export] public Godot.Collections.Array<SlotConstraint?> Constraints { get; private set; } = new();
 
-    /// <summary>Structure-local SOFT biases for route placements (combined with global weights). Empty slots dropped by <see cref="EffectiveWeights" />.</summary>
+    /// <summary>Structure-local SOFT biases for route placements (combined with global weights). An empty slot stops floor generation.</summary>
     [Export] public Godot.Collections.Array<SlotWeight?> Weights { get; private set; } = new();
 
     /// <summary>Null-filtered view of <see cref="AttachmentWeights" />, recomputed per read.</summary>

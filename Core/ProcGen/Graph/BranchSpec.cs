@@ -25,11 +25,11 @@ public sealed partial class BranchSpec : Resource, IResourceConfigurationWarning
     /// <summary>Inclusive count of rooms that leave each room of a side path, and of side-path rooms that leave the room it starts from. Drawn for each, never below 1; a Depth of 1 has only the second. Null means 1.</summary>
     [Export] public IntRange? FanOut { get; private set; }
 
-    /// <summary>Structure-local HARD filters for branch placements (combined with global constraints). Empty slots dropped by <see cref="EffectiveConstraints" />.</summary>
+    /// <summary>Structure-local HARD filters for branch placements (combined with global constraints). An empty slot stops floor generation.</summary>
     [ExportGroup("Placement Rules")]
     [Export] public Godot.Collections.Array<SlotConstraint?> Constraints { get; private set; } = new();
 
-    /// <summary>Structure-local SOFT biases for branch placements (combined with global weights). Empty slots dropped by <see cref="EffectiveWeights" />.</summary>
+    /// <summary>Structure-local SOFT biases for branch placements (combined with global weights). An empty slot stops floor generation.</summary>
     [Export] public Godot.Collections.Array<SlotWeight?> Weights { get; private set; } = new();
 
     /// <summary>Null-filtered view of <see cref="Constraints" />, recomputed per read.</summary>
