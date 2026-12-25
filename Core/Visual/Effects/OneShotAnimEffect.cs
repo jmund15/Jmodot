@@ -56,11 +56,20 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     }
 
     /// <summary>
-    /// Plays the specified animation by name.
+    /// Plays the specified animation by name, starting a new completion. A clip that could never finish
+    /// (no animator, no such clip, or a looping one) completes the effect at once with an error.
     /// </summary>
     public void Play(StringName animName)
     {
-        AnimComponent?.StartAnim(animName);
+        _hasFinished = false;
+        if (AnimComponent == null || !AnimComponent.HasAnimation(animName) || AnimComponent.IsAnimationLooping(animName))
+        {
+            JmoLogger.Error(this, $"One-shot clip '{animName}' is missing or loops; the effect finishes at once.");
+            MarkFinished();
+            return;
+        }
+
+        AnimComponent.StartAnim(animName);
     }
 
     /// <summary>
@@ -90,7 +99,7 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     }
 
     /// <summary>
-    /// Marks the effect complete and dispatches <see cref="OnEffectFinished"/>, at most once.
+    /// Marks the effect complete and dispatches <see cref="OnEffectFinished"/>, at most once per <see cref="Play"/>.
     /// Call from any non-animation completion trigger (duration timer, degenerate fallback).
     /// </summary>
     protected void MarkFinished()
