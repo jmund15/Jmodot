@@ -13,7 +13,7 @@ using Jmodot.Implementation.Shared;
 [GlobalClass]
 public partial class DroppableComponent3D : Node3D, IDroppable3D
 {
-    /// <summary>Downward settle speed applied on drop (units/sec). Gravity is engine-applied via MoveAndSlide.</summary>
+    /// <summary>Downward acceleration this component applies while the dropped body settles (units/sec^2). The project's and the body's gravity are not read.</summary>
     [Export] public float SettleGravity { get; set; } = 9.8f;
 
     public bool IsSettled { get; private set; } = true;

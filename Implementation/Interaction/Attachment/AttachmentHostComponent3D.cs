@@ -379,8 +379,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
             var rider = outcome.Record.Rider;
             this.ReleaseRecord(rider, DetachCause.Shed);
 
-            // A rider the damage killed has already detached itself and is NOT flung — the guard
-            // below skips it. Its fling direction was resolved above only to aim the hit it took.
+            // Only a freed or queued-for-deletion rider is skipped. One the damage killed but that still
+            // stands is flung like any other.
             if (!IsRiderAlive(rider)) { continue; }
 
             rider.OnShed(directions[rider], outcome.ForceSpent, request.AttackKnockbackForce, attribution);
