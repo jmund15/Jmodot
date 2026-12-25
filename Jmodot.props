@@ -1,0 +1,24 @@
+<!-- What the library needs to compile. A game writes this below its own PropertyGroup:
+     <Import Project="Jmodot/Jmodot.props" /> -->
+<Project>
+  <PropertyGroup>
+    <LangVersion Condition="'$(LangVersion)' == ''">13.0</LangVersion>
+    <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
+
+    <!-- On when the game holds the debug_draw_3d addon. A game may set it to false above the import. -->
+    <JmodotDebugDraw Condition="'$(JmodotDebugDraw)' == '' And Exists('$(MSBuildThisFileDirectory)../addons/debug_draw_3d/native_api/cs/dd3d_cs_api.generated.cs')">true</JmodotDebugDraw>
+    <DefineConstants Condition="'$(JmodotDebugDraw)' == 'true'">$(DefineConstants);JMODOT_DEBUG_DRAW</DefineConstants>
+
+    <!-- The Inspector tooltips are read from the XML doc file. CS1591 and CS1573 come only with that file: they ask
+         for a comment on every member and every parameter. -->
+    <GenerateDocumentationFile Condition="'$(GenerateDocumentationFile)' == ''">true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Tracy-CSharp" Version="0.11.1" />
+    <!-- A checkout that once built the library on its own the old way still holds generated files here. -->
+    <Compile Remove="$(MSBuildThisFileDirectory)obj/**" />
+  </ItemGroup>
+</Project>
