@@ -1,6 +1,8 @@
 namespace Jmodot.Implementation.AI.HSM;
 
+using System.Linq;
 using Godot;
+using Implementation.Combat;
 using Implementation.Combat.Status;
 using Jmodot.Core.Combat;
 using GColl = Godot.Collections;
@@ -27,4 +29,10 @@ public partial class SuppressionProfileSet : Resource
     /// when the active tag has no entry in the entity's own ProfileMap.
     /// </summary>
     [Export] public GColl.Dictionary<CombatTag, BehaviorAlterationProfile> Defaults { get; set; } = new();
+
+    /// <summary>
+    /// Whether a status listed here is on the body now. The one question that starts and ends a suppressed state,
+    /// so a status added to this set does both.
+    /// </summary>
+    public bool IsAnyActive(StatusEffectComponent statuses) => Defaults.Keys.Any(tag => tag != null && statuses.HasTag(tag));
 }

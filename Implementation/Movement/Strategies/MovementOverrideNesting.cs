@@ -6,7 +6,7 @@ using AI.HSM;
 /// The walk-up check every claimant of the movement processor's single strategy-override slot shares.
 /// </summary>
 /// <remarks>
-/// The slot has one owner. A claimant nested under a <see cref="BTState"/> that claims it is rejected,
+/// The slot has one owner. A claimant nested under a <see cref="State"/> that claims it is rejected,
 /// so its strategy never applies. The runtime only logs a warning, so the check is also an
 /// editor-visible configuration warning. It lives here rather than on one action because the hazard
 /// belongs to the slot, not to whichever class noticed it first.
@@ -14,7 +14,7 @@ using AI.HSM;
 public static class MovementOverrideNesting
 {
     /// <summary>
-    /// The warning text for <paramref name="claimant"/> when an ancestor <see cref="BTState"/> already
+    /// The warning text for <paramref name="claimant"/> when an ancestor <see cref="State"/> already
     /// claims the strategy-override slot, or null when the nesting is safe. Call from
     /// <c>_GetConfigurationWarnings()</c>; a null claimant or one outside a tree returns null.
     /// </summary>
@@ -22,10 +22,10 @@ public static class MovementOverrideNesting
     {
         for (var ancestor = claimant?.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
         {
-            if (ancestor is BTState { ClaimsMovementOverride: true } state)
+            if (ancestor is State { ClaimsMovementOverride: true } state)
             {
-                return $"'{claimant!.Name}' sets a movement strategy override, but ancestor BTState "
-                       + $"'{state.Name}' already claims that slot. The slot has one owner: this node's "
+                return $"'{claimant!.Name}' sets a movement strategy override, but the state "
+                       + $"'{state.Name}' above it already claims that slot. The slot has one owner: this node's "
                        + "claim is rejected and its strategy never applies. Author one or the other, not both.";
             }
         }

@@ -2,64 +2,28 @@ namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 using Godot;
 using Implementation.AI.BB;
+using Implementation.AI.HSM;
 using Implementation.Combat;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.AI.HSM;
-using Jmodot.Core.Combat;
-using GCol = Godot.Collections;
+using Jmodot.Core.Shared;
+using Jmodot.Core.Shared.Attributes;
 
 /// <summary>
-/// Transition condition that returns true iff ANY tag in <see cref="Tags"/> is
-/// currently active on the target's <see cref="StatusEffectComponent"/>. The
-/// OR-mode counterpart to <see cref="StatusActiveCondition"/>.
+/// True while any status listed in <see cref="Statuses"/> is on the body. It starts a
+/// <see cref="BehaviorSuppressedState"/>, which reads the same set to end itself, so a new status is one row in it.
 /// </summary>
-/// <remarks>
-/// Used by <see cref="Jmodot.Implementation.AI.HSM.BehaviorSuppressedState"/> entry/exit transitions — author the
-/// list of behavior-altering tags (freeze, stun, root, etc.) once on the entry
-/// transition .tres and the same list with <see cref="Inverted"/>=true on the
-/// exit transition. Adding a new behavior-altering status type means adding it
-/// to those arrays plus a new ProfileMap entry on the entity, no new
-/// transition class needed.
-/// </remarks>
 [GlobalClass, Tool]
-public partial class StatusActiveAnyTagCondition : TransitionCondition
+public partial class StatusActiveAnyTagCondition : TransitionCondition, IResourceConfigurationWarnings
 {
-    /// <summary>
-    /// Tags to OR together. Any one being active on the StatusEffectComponent makes Check return true.
-    /// </summary>
-    [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
-
-    /// <summary>
-    /// If true, returns true when NONE of the tags are active. Useful for exit transitions.
-    /// Note: when the target has no <see cref="StatusEffectComponent"/> on its blackboard,
-    /// Check returns false regardless of Inverted (missing prerequisites do not flip a transition).
-    /// </summary>
-    [Export] public bool Inverted { get; set; }
+    /// <summary>The shared list of statuses that take over a creature's behavior. Any one of them on the body counts.</summary>
+    [Export, RequiredExport] public SuppressionProfileSet Statuses { get; set; } = null!;
 
     public override bool Check(Node agent, IBlackboard bb)
-    {
-        if (!bb.TryGet<StatusEffectComponent>(BBDataSig.StatusEffects, out var statusComp) || statusComp == null)
-        {
-            // Convention: missing prerequisites do not flip a transition. Return
-            // false regardless of Inverted — the transition simply does not fire.
-            return false;
-        }
+        => Statuses != null
+           && bb.TryGet<StatusEffectComponent>(BBDataSig.StatusEffects, out var statuses) && statuses != null
+           && Statuses.IsAnyActive(statuses);
 
-        if (Tags == null || Tags.Count == 0)
-        {
-            return false;
-        }
-
-        bool anyActive = false;
-        foreach (var tag in Tags)
-        {
-            if (tag != null && statusComp.HasTag(tag))
-            {
-                anyActive = true;
-                break;
-            }
-        }
-
-        return Inverted ? !anyActive : anyActive;
-    }
+    public string[] GetResourceConfigurationWarnings()
+        => Statuses == null ? ["Statuses is empty, so this check is never true. Assign the project's suppression profile set."] : [];
 }
