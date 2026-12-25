@@ -202,9 +202,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         foreach (var existing in this._records) { occupied.Add(existing.LocalAnchor); }
 
         var anchor = this.AnchorProfile.Place(this.MeasureBounds(), occupied, footprint, this._rng.GetRndFloat);
-        // A pose rider rides at its authored offset (origin by default) and only ever spends its anchor
-        // on fling spread, so a congested silhouette must not refuse it; a pose-less rider has nowhere
-        // else to sit. The origin-vs-anchor decision stays HERE, where a future per-host placement
+        // A pose rider sits at its pose's authored offset (origin by default), not at the placed anchor,
+        // so a congested silhouette must not refuse it; a pose-less rider has nowhere else to sit. The origin-vs-anchor decision stays HERE, where a future per-host placement
         // strategy has exactly one site to replace.
         if (anchor == null && pose == null) { return false; }
 
@@ -395,12 +394,9 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
         if (index < 0) { return false; }
         if (!GodotObject.IsInstanceValid(this._entity) || !this._entity.IsInsideTree()) { return false; }
 
-        // Pose art is drawn on a host-sized canvas with the rider already at the right body spot, so a
-        // posed rider rides the host's own origin — applying the anchor too would double the offset the
-        // art already bakes in. LocalAnchor keeps its fling-direction role either way.
-        worldPosition = this._records[index].Pose != null
-            ? this._entity.GlobalPosition
-            : this._entity.ToGlobal(this._records[index].LocalAnchor);
+        // A posed rider's anchor is its pose's authored offset, never a scattered seat: pose art is drawn on a
+        // host-sized canvas with the rider already at the right body spot.
+        worldPosition = this._entity.ToGlobal(this._records[index].LocalAnchor);
         return true;
     }
 
