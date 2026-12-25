@@ -243,7 +243,7 @@ internal sealed class LoopPass
     private List<int> FittingLengths(AlternateRouteSpec spec, bool required, FloorSoFar now)
         => FloorNeeds.ValuesOf(spec.Length, whenUnset: 1)
             .Where(length => length >= 1 && (required
-                ? this._needs.Missing(now with { SideRooms = now.SideRooms + length }) == null
+                ? this._needs.Missing(now with { LoopRooms = now.LoopRooms + length }) == null
                 : this._graph.NodeCount + length <= this._budgetMax))
             .ToList();
 
@@ -317,7 +317,7 @@ internal sealed class LoopPass
         }
 
         FloorSoFar now = this.FloorNow(loopsAfter, x, y);
-        return this._needs.Missing(now with { SideRooms = now.SideRooms + this._needs.ShortestLoop }) == null;
+        return this._needs.Missing(now with { LoopRooms = now.LoopRooms + this._needs.ShortestLoop }) == null;
     }
 
     // The gated main-path edges between the entrance and this room. A loop whose ends differ here walks around a gate.
