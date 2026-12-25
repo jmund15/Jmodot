@@ -4,15 +4,21 @@ using System.Collections.Generic;
 using System.Linq;
 using Jmodot.Core.ProcGen.Graph;
 
-/// <summary>Paths a layout had no place for. Two paths are the same when their rooms are.</summary>
+/// <summary>
+///     Paths a layout had no place for. Two paths are the same when their rooms are, because the layout picks the doors
+///     inside a loop itself.
+/// </summary>
 internal sealed class TriedPaths
 {
     private readonly List<IReadOnlyList<INodeTemplate>> _paths = new();
 
     internal void Add(IReadOnlyList<GraphNode> rooms) => this._paths.Add(rooms.Select(room => room.Template).ToList());
 
-    internal bool Contains(IReadOnlyList<GraphNode> rooms)
-        => this._paths.Any(path => path.SequenceEqual(rooms.Select(room => room.Template)));
+    /// <summary>The rooms that, right after <paramref name="rooms" />, would end one of these paths.</summary>
+    internal IEnumerable<INodeTemplate> EndsAfter(IReadOnlyList<GraphNode> rooms)
+        => this._paths
+            .Where(path => path.Count == rooms.Count + 1 && path.SkipLast(1).SequenceEqual(rooms.Select(room => room.Template)))
+            .Select(path => path[^1]);
 }
 
 /// <summary>A path of several rooms, drawn one after another. The caller puts the whole path to the layout.</summary>
@@ -57,7 +63,8 @@ internal sealed class PathDraw
 
         // Per place: the graph before its room, and the joins not drawn there while the rooms before it stay.
         var before = new List<PartialGraph.GraphCheckpoint> { this._graph.Checkpoint() };
-        var refused = new List<RefusedJoins> { new() };
+        RefusedJoins RefusedHere() => new(rooms.Count == length - 1 ? tried.EndsAfter(rooms) : null);
+        var refused = new List<RefusedJoins> { RefusedHere() };
         int deadEnds = 0;
 
         while (true)
@@ -74,7 +81,7 @@ internal sealed class PathDraw
                 if (!closing)
                 {
                     before.Add(this._graph.Checkpoint());
-                    refused.Add(new RefusedJoins());
+                    refused.Add(RefusedHere());
                     continue;
                 }
 
@@ -85,24 +92,18 @@ internal sealed class PathDraw
                         provenance: madeBy);
                 }
 
-                if (!tried.Contains(rooms))
-                {
-                    return rooms;
-                }
+                return rooms;
             }
-            else
-            {
-                if (place == 0)
-                {
-                    ranOut = true;
-                    break;
-                }
 
-                before.RemoveAt(place);
-                refused.RemoveAt(place);
+            if (place == 0)
+            {
+                ranOut = true;
+                break;
             }
 
             // A dead end: the last room is taken back, and it is not joined there that way again.
+            before.RemoveAt(place);
+            refused.RemoveAt(place);
             int last = rooms.Count - 1;
             this._graph.RollbackTo(before[last]);
             refused[last].Add(joined[last]);

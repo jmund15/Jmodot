@@ -10,16 +10,13 @@ using Jmodot.Core.Shared;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
-///     The constructive floor-graph generator (P3a.6, realizer-free since P3b.3, single-attempt
-///     since P3b.5): turns an <see cref="ISkeletonConfig" /> + ONE floor seed into a deterministic,
-///     gate-aware Source→Sink topology. A static utility —
-///     every draw derives a distinct seeded sub-stream from the floor seed, so the whole algorithm
-///     is RNG-free at the boundary and re-runnable byte-for-byte.
+///     Turns an <see cref="ISkeletonConfig" /> and one floor seed into a floor graph, from its entrance to its exit. Each
+///     part is put to the <see cref="ILayoutSession" /> as soon as it is drawn: the main path, then each required neighbor,
+///     loop and side room. A part with no place is drawn again. With no session it draws the graph alone. The same seed
+///     gives the same graph, because every draw reads its own stream of that seed.
 ///     <para>
-///         Stage 1 of the two-stage pipeline (design-se §1): this pass is pure topology — geometry
-///         embedding is the holistic embedder's job (stage 2). <see cref="FloorPipeline"/> is the ONE
-///         re-roll owner: it derives the per-attempt floor seed, and every failure returned here is one
-///         another draw may not have.
+///         It draws one floor. <see cref="FloorPipeline"/> owns the tries: it derives the seed of each, and every
+///         failure returned here is one another draw may not have.
 ///     </para>
 /// </summary>
 internal static class GraphGenerator
