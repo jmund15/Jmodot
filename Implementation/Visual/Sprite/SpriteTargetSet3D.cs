@@ -122,8 +122,9 @@ public sealed class SpriteTargetSet3D
 
     /// <summary>
     /// The authoring-time half of <see cref="TryResolveExplicit{T}"/>, for
-    /// <c>_GetConfigurationWarnings</c>. Reports every problem rather than the first, so one
-    /// pass through the scene dock fixes the whole list.
+    /// <c>_GetConfigurationWarnings</c>. Reports every slot holding the wrong kind of node rather than the
+    /// first, so one pass through the scene dock fixes the whole list. Empty slots are the setup walk's
+    /// (<see cref="Jmodot.Implementation.Shared.ConfigWarnings.SetupFaults(Node)"/>).
     /// </summary>
     public static string[] DescribeExplicitListProblems<T>(IReadOnlyList<T> authored) where T : Node
     {
@@ -131,8 +132,7 @@ public sealed class SpriteTargetSet3D
 
         for (var i = 0; i < authored.Count; i++)
         {
-            if (authored[i] == null) { problems.Add($"Sprites[{i}] is empty."); }
-            else if (authored[i] is not SpriteBase3D)
+            if (authored[i] != null && authored[i] is not SpriteBase3D)
             {
                 problems.Add($"Sprites[{i}] ('{authored[i].Name}') is not a SpriteBase3D.");
             }

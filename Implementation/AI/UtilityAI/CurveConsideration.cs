@@ -11,9 +11,11 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public partial class CurveConsideration : UtilityConsideration
 {
+    /// <summary>Reshapes the score: the input score runs across, the result up. Empty leaves it unchanged.</summary>
     [Export]
     protected Curve? SampleCurve;
 
+    /// <summary>The score to reshape.</summary>
     [Export]
     protected UtilityConsideration? BaseConsideration;
 

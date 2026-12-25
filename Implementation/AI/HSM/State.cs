@@ -73,11 +73,11 @@ public partial class State : Node, IState
 
     /// <summary>
     /// True when a rule that can move the machine out of this state satisfies <paramref name="predicate"/>: one of
-    /// <see cref="Routes"/>, or an entry rule of a state that can take over from it.
+    /// <see cref="Routes"/>, or an entry rule of another state that beats the guard.
     /// </summary>
     public bool HasRoute(Func<MoveRule, bool> predicate)
         => Routes.Any(predicate)
-           || StateMoves.Takeovers(this).Takers.Any(taker => taker != this && taker.EntryRules.Any(rule => rule != null && predicate(rule)));
+           || StateMoves.EntriesAgainstGuard(this).Any(entry => entry.Beats && entry.Move.Target != this && predicate(entry.Move.Rule));
 
     /// <summary>
     /// The highest guard among this state and the states active inside it, read now. An entry rule takes over when
@@ -121,7 +121,8 @@ public partial class State : Node, IState
     /// The strategy this state holds from enter to exit; null holds none. Asked once per entry, before
     /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first.
     /// </summary>
-    protected virtual BaseMovementStrategy3D? PickMovementStrategy() => MovementStrategyOverride;
+    protected virtual BaseMovementStrategy3D? PickMovementStrategy()
+        => OffersMovementOverride ? MovementStrategyOverride : null;
 
     /// <summary>
     /// Movement quirks active over this state's subtree. Invalid entries appear as configuration
@@ -170,7 +171,7 @@ public partial class State : Node, IState
 
     /// <summary>
     /// The rule of the move being asked for. Set before EmitSignal, cleared after.
-    /// Used by CompoundState to call OnTransitionCommitted on its conditions once the move is made.
+    /// Used by CompoundState to call OnUsed on its conditions once the move is made.
     /// Relies on Godot signals being synchronous — the handler runs inline before this is cleared.
     /// </summary>
     internal MoveRule? ActiveRule { get; set; }
@@ -188,6 +189,8 @@ public partial class State : Node, IState
         BB = bb;
 
         ReportUnusableRules();
+        for (var i = 0; i < Transitions.Count; i++) { ValidateMove(Transitions[i], $"Transitions[{i}]"); }
+        for (var i = 0; i < EntryRules.Count; i++) { ValidateMove(EntryRules[i], $"Entry Rules[{i}]"); }
         _moves = StateMoves.For(this);
 
         _statContextRegistration.Resolve(BB, ActiveStatContext);
@@ -204,8 +207,7 @@ public partial class State : Node, IState
     /// </summary>
     public void Enter()
     {
-        _entryMark = BB != null && BB.TryGet<Jmodot.Core.Combat.CombatLog>(BBDataSig.CombatLog, out var log) && log != null
-            ? log.Mark() : Jmodot.Core.Combat.CombatLogMark.Origin;
+        _entryMark = Jmodot.Core.Combat.CombatLog.MarkNow(BB);
         _loggedStops.Clear();
         _loggedNoNext = false;
         _waitingFinish = null;
@@ -417,6 +419,11 @@ public partial class State : Node, IState
     private bool IsStoppedByGuard(in StateMove move)
         => move.Rule is StateEntryRule rule && !rule.Beats(move.Target == this ? InnerGuard : GuardInForce);
 
+    private void ValidateMove(MoveRule move, string path)
+    {
+        if (move.IsValid()) { move.Validate(path, this, Agent); }
+    }
+
     private void ReportUnusableRules()
     {
         if (Transitions.Any(t => !t.IsValid()))
@@ -471,6 +478,10 @@ public partial class State : Node, IState
 
     /// <summary>Forgets every move, so only the test moves this state on. Call it after Init.</summary>
     internal void _TestClearMoves() => _moves.Clear();
+
+    /// <summary>Test seam: of this state's own transitions, keeps only those to <paramref name="target"/>. Entry rules stay.</summary>
+    internal void _TestKeepOnlyTransitionsTo(State target)
+        => _moves.RemoveAll(move => move.Rule is StateTransition && move.Target != target);
     internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
 #endif
     #endregion
@@ -478,12 +489,13 @@ public partial class State : Node, IState
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
+        var rootOfOpenPart = Owner == null && ConfigWarnings.IsPartOpenedAlone(this);
 
         if (FaceTarget != FaceTargetMode.Face && FaceTargetKey != null && !FaceTargetKey.IsEmpty)
         {
             warnings.Add("Face Target Key is ignored unless Face Target is Face.");
         }
-        if (FaceTarget == FaceTargetMode.Face)
+        if (FaceTarget == FaceTargetMode.Face && !ConfigWarnings.IsPartOpenedAlone(this))
         {
             if (!ConfigWarnings.TryFindEntitySibling<Animation.AnimationClaimResolver>(this, out var resolver)
                 || resolver == null)
@@ -496,7 +508,7 @@ public partial class State : Node, IState
             }
         }
 
-        if (EntryRules.Count > 0 && GetParent() is not CompoundState)
+        if (EntryRules.Count > 0 && GetParent() is not CompoundState && !rootOfOpenPart)
         {
             warnings.Add("Entry Rules are never asked here: this state has no CompoundState parent, so there is no sibling to take over from.");
         }
@@ -517,6 +529,8 @@ public partial class State : Node, IState
             // The State node, unlike the resource, has a scene context and can validate the path.
             if (!HasNode(path))
             {
+                if (rootOfOpenPart) { continue; }
+
                 warnings.Add($"{slot} has an invalid TargetStatePath: '{path}'. The node was not found.");
             }
             else if (GetNode(path) is not State)
@@ -544,7 +558,7 @@ public partial class State : Node, IState
     /// commits on a CompoundState that owns the target as a direct child: the immediate parent when the
     /// transition does not propagate, or any ancestor of it when it does.
     /// </summary>
-    private bool IsCommittableTarget(Node target, bool canPropagateUp)
+    protected bool IsCommittableTarget(Node target, bool canPropagateUp)
     {
         var owner = target.GetParent();
         if (owner == GetParent()) { return true; }

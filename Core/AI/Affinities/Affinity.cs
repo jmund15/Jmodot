@@ -9,5 +9,6 @@ namespace Jmodot.Core.AI.Affinities;
 [GlobalClass, Tool]
 public partial class Affinity : Resource
 {
+    /// <summary>The name this personality trait is looked up and shown by. Keep it unique.</summary>
     [Export] public string AffinityName { get; private set; } = "Unnamed Affinity";
 }

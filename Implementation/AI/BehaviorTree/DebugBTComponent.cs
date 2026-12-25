@@ -45,7 +45,7 @@ public partial class DebugBTComponent : DebugAIPanel
 
     public DebugBTComponent()
     {
-        PanelSize = new Vector2(350, 648);
+        PanelSize = new Vector2(560, 648);
     }
 
     public override void _Ready()
@@ -68,6 +68,20 @@ public partial class DebugBTComponent : DebugAIPanel
             _taskRunTime[runningTask] += (float)delta;
             item.SetText(1, _taskRunTime[runningTask].ToString("n2"));
         }
+
+        foreach (var (task, item) in _taskToItem)
+        {
+            if (!task.IsValid()) { continue; }
+            SetReason(item, task.WhyNotStarted ?? string.Empty);
+        }
+    }
+
+    private static void SetReason(TreeItem item, string reason)
+    {
+        if (item.GetText(2) == reason) { return; }
+
+        item.SetText(2, reason);
+        item.SetTooltipText(2, reason);
     }
 
     #region Public API
@@ -126,18 +140,9 @@ public partial class DebugBTComponent : DebugAIPanel
         return _runningTasks.Contains(task);
     }
 
-    /// <summary>
-    /// Sets the embedded height on both this component and its internal Tree control.
-    /// Must be called after BuildTreeView() so the Tree's min size prevents internal scrolling.
-    /// </summary>
-    public void SetEmbeddedHeight(float height)
-    {
-        CustomMinimumSize = new Vector2(0, height);
-        if (_treeUI != null)
-        {
-            _treeUI.CustomMinimumSize = new Vector2(0, height);
-        }
-    }
+    /// <summary>In a dashboard this view is as tall as its rows, so nothing in it scrolls or covers what is below.</summary>
+    public override Vector2 _GetMinimumSize()
+        => EmbeddedMode && _treeUI != null ? new Vector2(0, _treeUI.GetCombinedMinimumSize().Y) : Vector2.Zero;
 
     /// <summary>
     /// Called when the owning BehaviorTree is enabled.
@@ -198,18 +203,21 @@ public partial class DebugBTComponent : DebugAIPanel
         _treeUI = new Tree
         {
             Name = "BTTreeUI",
-            Columns = 2,
+            Columns = 3,
             CustomMinimumSize = EmbeddedMode ? Vector2.Zero : PanelSize,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
         _treeUI.SetColumnTitle(0, "Task Name");
         _treeUI.SetColumnTitle(1, "Time");
+        _treeUI.SetColumnTitle(2, "Why it did not start");
         _treeUI.SetColumnExpand(0, true);
         _treeUI.SetColumnExpandRatio(0, 4);
         _treeUI.SetColumnExpand(1, true);
         _treeUI.SetColumnExpandRatio(1, 1);
         _treeUI.SetColumnCustomMinimumWidth(1, 60);
+        _treeUI.SetColumnExpand(2, true);
+        _treeUI.SetColumnExpandRatio(2, 4);
 
         AddChild(_treeUI);
 
@@ -218,6 +226,7 @@ public partial class DebugBTComponent : DebugAIPanel
             _treeUI.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             _treeUI.ScrollHorizontalEnabled = false;
             _treeUI.ScrollVerticalEnabled = false;
+            _treeUI.MinimumSizeChanged += UpdateMinimumSize;
         }
     }
 
@@ -246,12 +255,14 @@ public partial class DebugBTComponent : DebugAIPanel
         _itemToTask[item] = task;
         _taskRunTime[task] = 0.0f;
         item.SetText(1, "0.00");
+        item.SetAutowrapMode(2, TextServer.AutowrapMode.WordSmart);
         SetItemColor(item, _baseBgColor);
 
         // Store the Callable so we can properly disconnect later
         var callable = Callable.From((long newStatus) => OnTaskStatusChange(task, (TaskStatus)newStatus));
         _signalCallables[task] = callable;
         task.Connect(BehaviorTask.SignalName.TaskStatusChanged, callable);
+        if (task.Status == TaskStatus.Running) { OnTaskStatusChange(task, TaskStatus.Running); }
     }
 
     #endregion
@@ -342,11 +353,17 @@ public partial class DebugBTComponent : DebugAIPanel
         return item.GetCustomBgColor(0);
     }
 
+    internal void SetReasonForTest(BehaviorTask task, string reason) => SetReason(_taskToItem[task], reason);
+
+    internal TextServer.AutowrapMode GetReasonWrapForTest(BehaviorTask task) => _taskToItem[task].GetAutowrapMode(2);
+
     internal string GetTaskTimerText(BehaviorTask task)
     {
         if (!_taskToItem.TryGetValue(task, out var item)) { return string.Empty; }
         return item.GetText(1);
     }
+
+    internal string GetTaskReasonText(BehaviorTask task) => _taskToItem[task].GetText(2);
 
     internal float GetTaskRunTime(BehaviorTask task)
     {

@@ -1,13 +1,11 @@
 namespace Jmodot.Core.AI.HSM;
 
-using Jmodot.Core.Shared;
-
 /// <summary>
 /// When a state takes over from its siblings. It sits on the state that is entered and names no node, so any scene
 /// can share it.
 /// </summary>
 [GlobalClass, Tool]
-public partial class StateEntryRule : MoveRule, IResourceConfigurationWarnings
+public partial class StateEntryRule : MoveRule
 {
     /// <summary>
     /// How hard this rule pushes. It takes over when it beats the running state's Guard. Normal: Open states.
@@ -15,7 +13,10 @@ public partial class StateEntryRule : MoveRule, IResourceConfigurationWarnings
     /// </summary>
     [Export] public EntryStrength Strength { get; private set; } = EntryStrength.Normal;
 
-    /// <summary>Take over even when the running state asks to finish first (its minimum time or its clip). On by default.</summary>
+    /// <summary>
+    /// Take over even when the running state asks to finish first (its minimum time or its clip). Off waits for the
+    /// state beside this one only; a state running inside that one is not asked. On by default.
+    /// </summary>
     [Export] public override bool Urgent { get; protected set; } = true;
 
     /// <summary>May also restart the state that owns this rule, whatever that state's own Guard. Off by default.</summary>
@@ -23,11 +24,6 @@ public partial class StateEntryRule : MoveRule, IResourceConfigurationWarnings
 
     /// <summary>Whether this rule takes over a state held by <paramref name="guard"/>.</summary>
     public bool Beats(StateGuard guard) => (int)Strength > (int)guard;
-
-    public string[] GetResourceConfigurationWarnings()
-        => Conditions.Count > 0
-            ? System.Array.Empty<string>()
-            : new[] { "has no Conditions, so it never takes over. Add the check that should start this state." };
 
     #region Test Helpers
 #if TOOLS

@@ -10,7 +10,7 @@ using Shared;
 /// A concrete naming convention that appends variants as suffixes, separated by a character.
 /// Example: "run" + ["N", "sword"] with separator "_" -> "run_N_sword"
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class SuffixNamingConvention : AnimationNamingConvention
 {
     /// <summary>The text placed before each variant in a clip name, as in run_down.</summary>

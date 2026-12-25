@@ -3,6 +3,8 @@ namespace Jmodot.Core.Combat;
 using Godot;
 using System.Collections.Generic;
 using System.Linq;
+using AI.BB;
+using Implementation.AI.BB;
 using Reactions;
 
 /// <summary>
@@ -25,6 +27,13 @@ public class CombatLog
     public float CombatTimeElapsed { get; private set; } = 0f;
     private readonly Dictionary<ulong, List<CombatResult>> _resultsByFrame = new();
     private readonly SortedList<float, List<CombatResult>> _resultsByCombatTime = new();
+
+    /// <summary>
+    /// The current position of the log on <paramref name="bb"/>, or <see cref="CombatLogMark.Origin"/> when it holds
+    /// none. A state or step takes it when it starts and gives it to its checks.
+    /// </summary>
+    public static CombatLogMark MarkNow(IBlackboard? bb)
+        => bb != null && bb.TryGet<CombatLog>(BBDataSig.CombatLog, out var log) && log != null ? log.Mark() : CombatLogMark.Origin;
 
     /// <summary>Captures the current position, excluding all results already logged at this time.</summary>
     public CombatLogMark Mark() => new(CombatTimeElapsed,

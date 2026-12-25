@@ -7,7 +7,7 @@ using Jmodot.Core.Visual.Animation.Model;
 /// A resource that translates world-space velocity and model orientation into
 /// parameters suitable for a 2D blend space in an AnimationTree, controlling locomotion.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class LocomotionParameterSource : ModelAnimParameterSource
 {
     /// <summary>The AnimationTree parameter that receives the movement direction, seen from the model's facing.</summary>

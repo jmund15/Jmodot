@@ -25,7 +25,7 @@ using GColl = Godot.Collections;
 /// <remarks>
 /// <para>
 /// A new behavior-altering status is one row in <see cref="SharedDefaults"/>. That set starts the state (through
-/// <see cref="Examples.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>), gives it a profile and ends it.
+/// <see cref="Implementation.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>), gives it a profile and ends it.
 /// </para>
 /// <para>
 /// For unique mechanics (button-mash escape, intensity scaling), subclass

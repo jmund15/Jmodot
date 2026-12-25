@@ -72,10 +72,19 @@ public static class ConfigWarnings
     /// stops at the first one owning a blackboard child, which is the entity root the initializer runs over.
     /// So <paramref name="self"/> may be that root or any node under it.
     /// </remarks>
-    public static string? RequireEntitySibling<T>(Node self, string warning) where T : Node
+    public static string? RequireEntitySibling<T>(Node self, string warning) where T : class
     {
-        return TryFindEntitySibling<T>(self, out _) ? null : warning;
+        return IsPartOpenedAlone(self) || TryFindEntitySibling<T>(self, out _) ? null : warning;
     }
+
+    /// <summary>
+    /// Whether the editor has a part of an entity open, such as a state saved as its own scene. What the rest
+    /// of the entity holds is not there to check, so it is checked where the part is used.
+    /// </summary>
+    public static bool IsPartOpenedAlone(Node self)
+        => self.IsInsideTree() && self.GetTree().EditedSceneRoot is { } edited
+           && (edited == self || edited.IsAncestorOf(self))
+           && !EntityScopes(self).Any(IsEntityRoot);
 
     /// <summary>
     /// The warning for a goal, check or attack that reads the main target while nothing on the entity of
@@ -85,7 +94,8 @@ public static class ConfigWarnings
     /// </summary>
     public static string[] PrimaryTargetPublisher(Node self)
     {
-        if (EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
+        if (IsPartOpenedAlone(self)
+            || EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
         {
             return System.Array.Empty<string>();
         }
@@ -100,11 +110,11 @@ public static class ConfigWarnings
     /// entity carrying two candidates the runtime's blackboard-resolved instance and this one can
     /// differ, which is already a scene-authoring defect the entity initializer warns about.
     /// </summary>
-    public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : Node
+    public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : class
     {
         foreach (var scope in EntityScopes(self))
         {
-            if (scope.TryGetFirstChildOfType<T>(out found, includeSubChildren: true)) { return true; }
+            if (scope.TryGetFirstChildOfInterface<T>(out found, includeSubChildren: true)) { return true; }
         }
 
         found = null;
@@ -118,21 +128,23 @@ public static class ConfigWarnings
     public static Node EntityOf(Node self)
     {
         var top = EntityScopes(self).Last();
-        return OwnsABlackboard(top) ? top : self.Owner ?? self;
+        return IsEntityRoot(top) ? top : self.Owner ?? self;
     }
 
     /// <summary><paramref name="self"/> and its ancestors, up to and including the root of its entity.</summary>
-    private static IEnumerable<Node> EntityScopes(Node self)
+    public static IEnumerable<Node> EntityScopes(Node self)
     {
         for (var scope = self; scope != null; scope = scope.GetParent())
         {
             yield return scope;
-            if (OwnsABlackboard(scope)) { yield break; }
+            if (IsEntityRoot(scope)) { yield break; }
         }
     }
 
-    private static bool OwnsABlackboard(Node node)
-        => node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
+    /// <summary>Whether <paramref name="node"/> is the root of an entity: it owns a blackboard, or the graph that holds its blackboards.</summary>
+    public static bool IsEntityRoot(Node node)
+        => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
+           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>
     /// Throws the first fault <see cref="SetupFaults(Resource)"/> finds in an optional slot, so the throw and

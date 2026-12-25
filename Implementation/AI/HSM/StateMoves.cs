@@ -42,22 +42,24 @@ public static class StateMoves
     /// </summary>
     public static (List<State> Takers, List<State> Stopped) Takeovers(State state)
     {
-        var takers = new List<State>();
-        var stopped = new List<State>();
+        var entries = EntriesAgainstGuard(state).ToLookup(entry => entry.Beats, entry => entry.Move.Target);
+        var takers = entries[true].Distinct().ToList();
+        return (takers, entries[false].Distinct().Except(takers).ToList());
+    }
+
+    /// <summary>Each entry rule <see cref="Takeovers"/> weighs, and whether it beats the guard it meets.</summary>
+    internal static IEnumerable<(StateMove Move, bool Beats)> EntriesAgainstGuard(State state)
+    {
         var inner = StateGuard.Open;
         for (State? level = state; level != null; level = level.GetParent() as State)
         {
             var inForce = Higher(inner, level.Guard);
             foreach (var move in Entries(level))
             {
-                var guard = move.Target == level ? inner : inForce;
-                (((StateEntryRule)move.Rule).Beats(guard) ? takers : stopped).Add(move.Target);
+                yield return (move, ((StateEntryRule)move.Rule).Beats(move.Target == level ? inner : inForce));
             }
             inner = inForce;
         }
-
-        takers = takers.Distinct().ToList();
-        return (takers, stopped.Distinct().Except(takers).ToList());
     }
 
     /// <summary>The two lists of <see cref="Takeovers"/> as the sentence the inspector shows.</summary>

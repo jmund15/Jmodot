@@ -43,8 +43,9 @@ using Jmodot.Tools.DocTooltips.DocLookup;
 /// <see cref="GodotObject.Free"/>d synchronously —
 /// giving the engine an ObjectID it revalidates before every dispatch.
 ///
-/// Contract: call <see cref="Install"/> from the host's <c>_EnterTree</c> and <see cref="Uninstall"/>
-/// from its <c>_ExitTree</c>. Installing twice without an intervening uninstall strands the first
+/// Contract: the host derives from <see cref="ReloadSafeEditorPlugin"/> and calls <see cref="Install"/>
+/// and <see cref="Uninstall"/> from the methods of the same names, because a C# rebuild under an open
+/// editor calls neither <c>_EnterTree</c> nor <c>_ExitTree</c>. Installing twice without an intervening uninstall strands the first
 /// index; <see cref="Uninstall"/> is idempotent.
 /// </remarks>
 public sealed class DocTooltipInstallation

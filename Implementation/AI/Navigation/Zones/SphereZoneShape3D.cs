@@ -11,6 +11,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class SphereZoneShape3D : ZoneShape3D
 {
+    /// <summary>The radius of the area on the ground, in metres.</summary>
     [Export(PropertyHint.Range, "1.0, 100.0, 0.5")]
     private float _radius = 10f;
 

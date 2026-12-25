@@ -8,7 +8,6 @@ using Core.AI.BB;
 using Core.AI.Perception;
 using Core.Identification;
 using Core.Shared;
-using Godot.Collections;
 using Implementation.AI.Perception.Strategies;
 using Implementation.Shared;
 
@@ -36,8 +35,10 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private readonly System.Collections.Generic.Dictionary<Node3D, System.Collections.Generic.Dictionary<IAISensor3D, SensorContribution>> _sensorContributions = new();
 
-    /// <summary>A list of all Nodes in the scene that implement the IAISensor interface. Assign in the Godot Editor.</summary>
-    [Export] private Array<Node> _sensors = new();
+    private List<IAISensor3D>? _sensors;
+
+    // What the proximity-only sensors feel right now. Never memory: it has no decay and no target choice reads it.
+    private readonly System.Collections.Generic.Dictionary<Node3D, (HashSet<IAISensor3D> Sensors, Perception3DInfo Info)> _nearby = new();
 
     /// <summary>How multiple sensor contributions are combined into a single fused confidence value.</summary>
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
@@ -63,27 +64,56 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     public event EventHandler<Perception3DInfo> MemoryUpdatedEventHandler = delegate { };
     public event EventHandler<Perception3DInfo> MemoryForgottenEventHandler = delegate { };
 
-    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
+    public override string[] _GetConfigurationWarnings()
+    {
+        var faults = ConfigWarnings.SetupFaults(this);
+        return this.FindSensors().Count > 0
+            ? faults
+            : [.. faults, "No sensor on this entity, so nothing is ever perceived. Add an Area3DSensor3D."];
+    }
 
     public override void _Ready()
     {
         if (Engine.IsEditorHint()) { return; }
 
-        foreach (var node in this._sensors)
+        this._sensors = this.FindSensors();
+        foreach (var sensor in this._sensors)
         {
-            if (node is IAISensor3D sensor)
-            {
-                this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
-                    static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
-
-                if (node is Node sensorNode)
-                {
-                    this.WatchForRemoval(sensor, sensorNode);
-                }
-            }
+            this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
+                static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
+            this.WatchForRemoval(sensor, sensor.GetUnderlyingNode());
         }
 
         this.StartCleanupTimer();
+    }
+
+    /// <summary>Every sensor on this entity, in tree order. An entity nested inside keeps its own.</summary>
+    private List<IAISensor3D> FindSensors()
+    {
+        var found = new List<IAISensor3D>();
+        Collect(this.FindEntity(), found);
+        return found;
+
+        static void Collect(Node node, List<IAISensor3D> found)
+        {
+            foreach (var child in node.GetChildren())
+            {
+                if (ConfigWarnings.IsEntityRoot(child)) { continue; }
+                if (child is IAISensor3D sensor) { found.Add(sensor); }
+                Collect(child, found);
+            }
+        }
+    }
+
+    // The nearest ancestor that holds a blackboard. Without one, the scene this manager was saved in.
+    private Node FindEntity()
+    {
+        for (var scope = this.GetParent(); scope != null; scope = scope.GetParent())
+        {
+            if (ConfigWarnings.IsEntityRoot(scope)) { return scope; }
+        }
+
+        return this.Owner ?? this.GetParent() ?? this;
     }
 
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
@@ -111,6 +141,8 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     internal void HandleSensorRemoved(IAISensor3D sensor)
     {
+        foreach (var target in this._nearby.Keys.ToList()) { this.LeaveNearby(sensor, target); }
+
         var targetsToRefuse = new List<(Node3D target, Identity identity)>();
 
         foreach (var kvp in this._sensorContributions)
@@ -155,6 +187,12 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             return;
         }
 
+        if (sensor.ProximityOnly)
+        {
+            this.TrackNearby(sensor, percept);
+            return;
+        }
+
         if (!this._sensorContributions.TryGetValue(percept.Target, out var contributions))
         {
             contributions = new System.Collections.Generic.Dictionary<IAISensor3D, SensorContribution>();
@@ -183,6 +221,36 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         }
 
         this.RefuseAndPush(percept.Target, percept.Identity);
+    }
+
+    private void TrackNearby(IAISensor3D sensor, Percept3D percept)
+    {
+        var target = percept.Target!;
+        if (percept.Confidence <= ConfidenceEpsilon)
+        {
+            this.LeaveNearby(sensor, target);
+            return;
+        }
+
+        if (this._nearby.TryGetValue(target, out var entry))
+        {
+            entry.Info.Update(percept);
+        }
+        else
+        {
+            entry = (new HashSet<IAISensor3D>(), new Perception3DInfo(percept));
+            this._nearby.Add(target, entry);
+        }
+
+        entry.Sensors.Add(sensor);
+    }
+
+    private void LeaveNearby(IAISensor3D sensor, Node3D target)
+    {
+        if (this._nearby.TryGetValue(target, out var entry) && entry.Sensors.Remove(sensor) && entry.Sensors.Count == 0)
+        {
+            this._nearby.Remove(target);
+        }
     }
 
     private void RefuseAndPush(Node3D target, Identity identity)
@@ -287,20 +355,13 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         this.MemoryUpdatedEventHandler.Invoke(this, info);
     }
 
+    /// <summary>Files the memory under each category it answers to, parents included, as a sensor's Category Filter matches.</summary>
     private void AddToCategoryCache(Perception3DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
+        if (info.Identity == null) { return; }
 
-        foreach (var category in info.Identity.Categories)
+        foreach (var category in info.Identity.CategoriesAndAncestors)
         {
-            if (category == null)
-            {
-                continue;
-            }
-
             if (!this._memoryByCategory.TryGetValue(category, out var set))
             {
                 set = new HashSet<Perception3DInfo>();
@@ -313,23 +374,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private void RemoveFromCategoryCache(Perception3DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
-
-        foreach (var category in info.Identity.Categories)
-        {
-            if (category == null)
-            {
-                continue;
-            }
-
-            if (this._memoryByCategory.TryGetValue(category, out var set))
-            {
-                set.Remove(info);
-            }
-        }
+        foreach (var set in this._memoryByCategory.Values) { set.Remove(info); }
     }
 
     /// <summary>
@@ -376,11 +421,10 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     public string DebugTabName => "Perception";
     public int DebugTabOrder => 5;
-    public bool HasDebugData => _sensors.Count > 0;
+    public bool HasDebugData => RegisteredSensors.Count > 0;
 
-    /// <summary>The registered sensors exposed for debug visualization.</summary>
-    public IReadOnlyList<IAISensor3D> RegisteredSensors =>
-        _sensors.OfType<IAISensor3D>().ToList();
+    /// <summary>The sensors this manager hears: every one on its entity.</summary>
+    public IReadOnlyList<IAISensor3D> RegisteredSensors => this._sensors ?? this.FindSensors();
 
     /// <summary>The fusion mode currently in use.</summary>
     public FusionMode CurrentFusionMode => _fusionMode;
@@ -403,7 +447,6 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     #region Test Helpers
 #if TOOLS
-    internal void SetSensors(Array<Node> sensors) => _sensors = sensors;
     internal void SetFusionMode(FusionMode mode) => _fusionMode = mode;
     internal void SetDefaultDecayStrategy(MemoryDecayStrategy? strategy) => _defaultDecayStrategy = strategy;
     internal MemoryDecayStrategy _TestResolveFallbackDecay() => FallbackDecayStrategy;
@@ -437,6 +480,39 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// <summary>The active memories in <paramref name="category"/>; a foreach over it allocates nothing.</summary>
     public CategoryMemories GetSensedByCategory(Category category)
         => new(this._memoryByCategory.TryGetValue(category, out var memorySet) ? memorySet : null);
+
+    /// <summary>
+    ///     Everything to keep clear of: what the proximity-only sensors feel right now, then the remembered targets
+    ///     they do not already cover, each target once. <paramref name="category"/> narrows both; null takes all.
+    ///     For spacing, never for choosing a target.
+    /// </summary>
+    public IEnumerable<Perception3DInfo> GetNeighbors(Category? category = null)
+    {
+        // A body freed while felt sends no exit.
+        List<Node3D>? freed = null;
+        foreach (var target in this._nearby.Keys)
+        {
+            if (!IsInstanceValid(target)) { (freed ??= new List<Node3D>()).Add(target); }
+        }
+
+        if (freed != null)
+        {
+            foreach (var target in freed) { this._nearby.Remove(target); }
+        }
+
+        foreach (var entry in this._nearby.Values)
+        {
+            if (category == null || entry.Info.Identity.HasCategory(category)) { yield return entry.Info; }
+        }
+
+        IEnumerable<Perception3DInfo> memories = category == null
+            ? this.GetAllActiveMemories()
+            : this.GetSensedByCategory(category);
+        foreach (var info in memories)
+        {
+            if (!this._nearby.ContainsKey(info.Target)) { yield return info; }
+        }
+    }
 
     /// <summary>
     ///     Finds the most prominent (highest confidence) active memory belonging to a specific category. This is a highly

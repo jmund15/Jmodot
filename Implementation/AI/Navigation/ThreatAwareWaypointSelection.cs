@@ -37,6 +37,7 @@ public partial class ThreatAwareWaypointSelection : WaypointSelectionStrategy, I
         ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }
         : System.Array.Empty<string>();
 
+    /// <summary>How far away from the threat to run, in metres.</summary>
     [Export(PropertyHint.Range, "5.0, 40.0, 0.5")]
     private float _fleeDistance = 20.0f;
 

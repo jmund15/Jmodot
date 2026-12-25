@@ -15,4 +15,10 @@ public interface IAISensor3D : IGodotNodeInterface
     ///     The AIPerceptionManager subscribes to this event to populate its memory bank.
     /// </summary>
     event Action<IAISensor3D, Percept3D> PerceptUpdated;
+
+    /// <summary>
+    ///     True when what this sensor reports is only felt nearby, not sensed well enough to act on. The manager
+    ///     keeps it out of memory and hands it out through <c>GetNeighbors</c> alone.
+    /// </summary>
+    bool ProximityOnly => false;
 }

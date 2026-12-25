@@ -3,11 +3,10 @@ namespace Jmodot.Implementation.Stats;
 using System.Collections.Generic;
 using Core.Modifiers;
 using Core.Stats;
-using Core.Stats.Mechanics;
 using Modifiers;
 
 /// <summary>
-///     Stands in for the stats of a body that has none. It declares no stat and no mechanic: a value read gives the
+///     Stands in for the stats of a body that has none. It declares no stat: a value read gives the
 ///     caller's default, a write is refused or does nothing, and <see cref="GetStat{T}"/> throws
 ///     <see cref="KeyNotFoundException"/>.
 /// </summary>
@@ -27,11 +26,6 @@ public class DummyStatProvider : IStatProvider
     public T GetStatValue<T>(Attribute attribute, T defaultValue = default!)
     {
         return defaultValue;
-    }
-
-    public T GetMechanicData<T>(MechanicType mechanicType) where T : MechanicData
-    {
-        return null!;
     }
 
     public bool TryAddModifier(Attribute attribute, AttributeModifier? modifier, object owner, out ModifierHandle? handle)

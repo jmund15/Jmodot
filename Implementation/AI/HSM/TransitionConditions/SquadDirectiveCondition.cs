@@ -4,7 +4,7 @@ using Jmodot.Core.Shared;
 using Godot;
 using BB;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.AI.Squad;
 using Core.Shared.Attributes;
 using Shared;
@@ -15,8 +15,9 @@ using Shared;
 /// for an exact match. Side-effect-free and level-triggered.
 /// </summary>
 [GlobalClass, Tool]
-public partial class SquadDirectiveCondition : TransitionCondition
+public partial class SquadDirectiveCondition : AICondition
 {
+    /// <summary>The squad order this check waits for. Picking a family of orders also matches every order under it.</summary>
     [Export, RequiredExport]
     private SquadDirectiveDefinition _directive = null!;
 

@@ -25,7 +25,8 @@ public sealed record class HitContext
     public Vector3 HitDirection { get; init; }
 
     /// <summary>
-    /// The linear velocity of the Source at the moment of impact.
+    /// The linear velocity of the Source at the moment of impact, when the Source is something other
+    /// than the Attacker (a projectile, a thrown body). Zero when the Attacker strikes with its own body.
     /// Used for calculating dynamic force (e.g. speed-based knockback).
     /// </summary>
     public Vector3 ImpactVelocity { get; init; }

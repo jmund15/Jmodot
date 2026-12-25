@@ -14,7 +14,8 @@ using Godot;
 /// Jmodot naming them. Everything here follows the two rules on
 /// <see cref="Jmodot.Tools.DocTooltips.Editor.DocTooltipInstallation"/>: the engine holds only callables bound
 /// by object id, never a delegate, and <see cref="Uninstall"/> frees at once.
-/// Call <see cref="Install"/> from the host's <c>_EnterTree</c> and <see cref="Uninstall"/> from its <c>_ExitTree</c>.
+/// The host derives from <see cref="ReloadSafeEditorPlugin"/> and calls <see cref="Install"/> and
+/// <see cref="Uninstall"/> from the methods of the same names.
 /// </remarks>
 public sealed class EditorHelpInstallation
 {

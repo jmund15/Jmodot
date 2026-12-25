@@ -254,12 +254,9 @@ public partial class ForceImpactDamageApplier : Node, IComponent
         var climbsLeft = TargetStatProviderMaxClimb;
         for (var n = collider; n != null && climbsLeft-- > 0; n = n.GetParent())
         {
-            if (!n.TryGetFirstChildOfInterface<IBlackboard>(out var bb, includeSubChildren: false) || bb == null)
-            {
-                continue;
-            }
-
-            if (bb.TryGet(BBDataSig.Stats, out IStatProvider? stats) && stats != null)
+            if (ConfigWarnings.IsEntityRoot(n)
+                && n.TryGetFirstChildOfInterface<IBlackboard>(out var bb) && bb != null
+                && bb.TryGet(BBDataSig.Stats, out IStatProvider? stats) && stats != null)
             {
                 return stats;
             }
@@ -289,6 +286,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
 #if TOOLS
     internal void SetRequireExternalCauseForTesting(bool value) => RequireExternalCause = value;
     internal void SetMassForTesting(BaseFloatValueDefinition? value) => Mass = value;
+    internal void SetAbsorptionForTesting(BaseFloatValueDefinition? value) => Absorption = value;
 #endif
     #endregion
 }

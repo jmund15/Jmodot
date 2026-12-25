@@ -2,7 +2,7 @@ namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Interaction;
 using BB;
 
@@ -23,7 +23,7 @@ using BB;
 /// </para>
 /// </remarks>
 [GlobalClass, Tool]
-public partial class RecentlyShedCondition : TransitionCondition
+public partial class RecentlyShedCondition : AICondition
 {
     /// <summary>
     /// How recently the shed must have happened. Sized to cover the frames between the shed and the

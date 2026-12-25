@@ -9,7 +9,7 @@ comment you would write anyway, rebuild, and the tooltip is there.
 ## Installing it in a project
 
 Godot's plugin convention puts the entry script under `res://addons/<name>/`, which this submodule
-cannot own, so the project supplies a small `EditorPlugin` and this supplies the mechanism.
+cannot own, so the project supplies a small `ReloadSafeEditorPlugin` and this supplies the mechanism.
 
 1. Create `res://addons/csharp_doc_tooltips/plugin.cfg` with `script="DocTooltipPlugin.cs"`.
 2. Beside it, add the entry point:
@@ -19,16 +19,17 @@ cannot own, so the project supplies a small `EditorPlugin` and this supplies the
 namespace YourGame.Addons.CsharpDocTooltips;
 
 using Godot;
+using Jmodot.Tools;
 using Jmodot.Tools.DocTooltips.Editor;
 
 [Tool]
-public partial class DocTooltipPlugin : EditorPlugin
+public partial class DocTooltipPlugin : ReloadSafeEditorPlugin
 {
     private DocTooltipInstallation? _installation;
 
-    public override void _EnterTree() => this._installation = DocTooltipInstallation.Install(this);
+    protected override void Install() => this._installation = DocTooltipInstallation.Install(this);
 
-    public override void _ExitTree()
+    protected override void Uninstall()
     {
         this._installation?.Uninstall();
         this._installation = null;
@@ -187,8 +188,9 @@ reachable. Fix the locator in `CreateDialogParts`, or set the project setting to
 Dialogs are found by walking the editor control tree once, deferred, at plugin enable — matching on
 `GetClass() == "CreateDialog"`, which works even for unbound types.
 
-Safe because the editor builds its docks before enabling plugins, and an assembly rebuild re-enters
-the plugin.
+Safe because the editor builds its docks before enabling plugins. An assembly rebuild does not re-enter
+the plugin, so a host derives from `ReloadSafeEditorPlugin`, which uninstalls before the reload and
+installs again after it.
 
 Known hole: a CreateDialog constructed lazily by a dock opened later is missed. It degrades to the
 engine's own empty description, never to an error.

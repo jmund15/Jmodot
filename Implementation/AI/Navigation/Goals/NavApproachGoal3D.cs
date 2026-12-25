@@ -28,6 +28,8 @@ public partial class NavApproachGoal3D : TargetedMovementGoal3D
 
     public override SteeringControlMode ControlMode => SteeringControlMode.NavigationOnly;
 
+    public override bool EndsItself => Band != null;
+
     public override GoalDistanceBand? DistanceBand
         => RangeBandResource.IsValid(Band)
             ? new GoalDistanceBand(Band!.MinRange, Band.MaxRange,

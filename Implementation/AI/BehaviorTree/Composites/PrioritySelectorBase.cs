@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.AI.BehaviorTree.Composites;
 
 using Core.AI;
+using Tasks;
 
 /// <summary>
 /// Shared base for priority-fallback composites ("Selector family"). Executes children in declared
@@ -21,6 +22,9 @@ public abstract partial class PrioritySelectorBase : CompositeTask
     /// reactive preemption) can read and mutate the active slot.
     /// </summary>
     protected int _runningChildIdx = -1;
+
+    public override TimeUpResult? TimeUpResultFor(BehaviorTask child)
+        => HasStepAfter(child) && !child.CanFailEarly ? TimeUpResult.Fail : null;
 
     protected override void OnEnter()
     {

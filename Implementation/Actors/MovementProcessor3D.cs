@@ -268,8 +268,9 @@ public class MovementProcessor3D : IMovementProcessor3D
 
     /// <summary>
     /// Settle-only tick for recovery states (WallHit / GroundFall): applies pending
-    /// impulses + Move(), but skips ExternalForceReceiver aggregate. Prevents sustained
-    /// environmental forces (e.g. wave drag) from re-launching the entity mid-recovery.
+    /// impulses, the vertical part of the non-capture forces (gravity, so a body recovering in the air falls)
+    /// and Move(). Every other environmental force and every velocity offset is skipped, which keeps a
+    /// sustained one (e.g. wave drag) from re-launching the entity mid-recovery.
     /// </summary>
     public void ProcessImpulsesOnly(float delta)
     {
@@ -280,6 +281,8 @@ public class MovementProcessor3D : IMovementProcessor3D
         }
 
         DrainImpulses();
+        var ambient = _forceReceiver3D.GetTotalForce(_owner) - _forceReceiver3D.GetCaptureForce(_owner);
+        _controller.AddVelocity(Vector3.Up * (ScaleByStability(ambient).Y * delta));
         var moveVelocity = _controller.Velocity;
         _controller.Move();
         this.ResolveSlideImpacts(moveVelocity);

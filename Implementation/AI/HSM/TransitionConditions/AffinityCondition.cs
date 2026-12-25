@@ -5,9 +5,9 @@ using Affinities;
 using BB;
 using Core.AI.Affinities;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Shared.Attributes;
-using Examples.AI.HSM.TransitionConditions;
+using Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Shared;
 
 /// <summary>
@@ -15,7 +15,7 @@ using Shared;
 ///     Example: Transition to "Flee" state when Fear > 0.7
 /// </summary>
 [GlobalClass, Tool]
-public partial class AffinityCondition : TransitionCondition
+public partial class AffinityCondition : AICondition
 {
     /// <summary>
     /// The affinity to check. Drag an Affinity resource here.

@@ -11,6 +11,7 @@ using Godot;
 public partial class IdleGoal3D : MovementGoal3D
 {
     public override bool EndsItself => false;
+    public override bool CanFail => false;
 
     public override GoalStatus Advance(in MovementGoalContext ctx, AIConsiderationRuntime? runtime)
         => GoalStatus.Running;

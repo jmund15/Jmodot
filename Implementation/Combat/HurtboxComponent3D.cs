@@ -162,7 +162,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
             Attacker = payload.Attacker,
             Source = payload.Source,
             HitDirection = CalculateHitDirection(payload.Source, hitSeed),
-            ImpactVelocity = CalculateImpactVelocity(payload.Source),
+            ImpactVelocity = CalculateImpactVelocity(payload),
             EpicenterPosition = epicenter,
             EpicenterForward = GetEpicenterForward(payload.Source),
             DistanceFromEpicenter = GlobalPosition.DistanceTo(epicenter),
@@ -320,8 +320,13 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         return fallbackRng.GetRndVector3ZeroY();
     }
 
-    private Vector3 CalculateImpactVelocity(Node source)
+    private Vector3 CalculateImpactVelocity(IAttackPayload payload)
     {
+        var source = payload.Source;
+
+        // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
+        if (ReferenceEquals(source, payload.Attacker)) { return Vector3.Zero; }
+
         // 1. Check for Interface (Preferred)
         if (source is Core.Movement.IVelocityProvider3D velocityProvider)
         {

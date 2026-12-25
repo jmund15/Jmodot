@@ -141,7 +141,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
             Attacker = payload.Attacker,
             Source = payload.Source,
             HitDirection = CalculateHitDirection(payload.Source, hitSeed),
-            ImpactVelocity = CalculateImpactVelocity(payload.Source),
+            ImpactVelocity = CalculateImpactVelocity(payload),
             EpicenterPosition = epicenter,
             DistanceFromEpicenter = GlobalPosition.DistanceTo(epicenter),
             HitSeed = hitSeed,
@@ -224,8 +224,13 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
         return fallbackRng.GetRndVector2();
     }
 
-    private Vector2 CalculateImpactVelocity(Node source)
+    private Vector2 CalculateImpactVelocity(IAttackPayload payload)
     {
+        var source = payload.Source;
+
+        // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
+        if (ReferenceEquals(source, payload.Attacker)) { return Vector2.Zero; }
+
         if (source is IVelocityProvider2D velocityProvider)
         {
             return velocityProvider.LinearVelocity;

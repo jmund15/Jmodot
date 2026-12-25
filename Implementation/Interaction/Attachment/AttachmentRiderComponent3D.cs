@@ -7,6 +7,10 @@ using Jmodot.Core.Actors;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.EffectDefinitions;
+using Jmodot.Core.Combat.Reactions;
+using Jmodot.Core.Combat.Status;
+using Jmodot.Implementation.Body.Segmented;
+using Jmodot.Implementation.Combat.Status;
 using Jmodot.Core.Components;
 using Jmodot.Core.Health;
 using Jmodot.Core.Movement;
@@ -58,6 +62,21 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <summary>Force required to shed this rider from a fresh attachment. Refills on each new attach; never regenerates mid-ride.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition MaxGripDefinition { get; private set; } = null!;
+
+    /// <summary>
+    /// A status the ridden body carries while this rider clings, one for each rider: put on as it arrives, kept up for
+    /// the ride and taken off as it leaves. A rider on one segment of a body puts it on the whole body. It must be a
+    /// revertible status with a short duration, which is how long it outlasts a rider that goes without letting go.
+    /// The status tag's stack policy decides how many riders add up. Empty: the ride only bites.
+    /// </summary>
+    [Export] public CombatEffectFactory? RideStatusFactory { get; private set; }
+
+    /// <summary>Seconds between tries to put the ride status on a body that refused it or lost it.</summary>
+    private const float RideStatusRetrySeconds = 0.5f;
+
+    private StatusRunner? _rideStatus;
+    private Node? _rideStatusBody;
+    private float _sinceRideStatusTry;
 
     /// <summary>Damage per second dealt to the host while attached.</summary>
     [Export, RequiredExport] public BaseFloatValueDefinition AttachDamagePerSecondDefinition { get; private set; } = null!;
@@ -139,6 +158,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <inheritdoc />
     public bool IsAttached { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsArtMirrored { get; internal set; }
 
     /// <inheritdoc />
     public float Footprint => this.FootprintDefinition?.ResolveFloatValue(this._stats) ?? 0f;
@@ -249,6 +271,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         }
 
         if (!this.IsAttached) { return; }
+        this.KeepRideStatus((float)delta);
         if (!this.TryGetRideWorldPosition(out var anchor)) { return; }
 
         this._controller.Teleport(anchor);
@@ -278,6 +301,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this.Host = host;
         this._hostNode = host.GetUnderlyingNode();
         this.IsAttached = true;
+        this.PutOnRideStatus();
         this.AttachmentStarted.Invoke(host);
     }
 
@@ -446,21 +470,56 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         var flatDirection = AttachmentShedResolver.ResolveFlingDirection(
             this.GlobalPosition, hostRoot.GlobalPosition, exitDirection);
 
-        var anchor = this.Host.TryGetAnchorWorldPosition(this, out var worldAnchor)
-            ? worldAnchor
-            : hostRoot.GlobalPosition;
+        var origin = hostRoot.GlobalPosition;
         var currentPosition = this._controller.GetUnderlyingNode() is Node3D bodyNode
             ? bodyNode.GlobalPosition
             : this.GlobalPosition;
         var requiredDistance = this.MeasureRequiredSeparation(hostRoot, currentPosition);
-        var currentDistance = JmoMath.HorizontalDistance(anchor, currentPosition);
-        var deficit = Mathf.Max(0f, requiredDistance - currentDistance);
         this._collisionExceptionRequiredDistance = requiredDistance;
         this.BeginCollisionException(hostRoot);
-        if (deficit <= 0f) { return; }
+        if (JmoMath.HorizontalDistance(origin, currentPosition) >= requiredDistance) { return; }
 
-        this._controller.Teleport(anchor + new Vector3(flatDirection.X, 0f, flatDirection.Z) * deficit);
+        // A rider leaves at the height it clung to. The floor under the host is the lowest it may start from.
+        var start = origin with { Y = Mathf.Max(origin.Y, currentPosition.Y) };
+        this._controller.Teleport(this.StopAtWall(start, flatDirection * requiredDistance));
     }
+
+    /// <summary>
+    /// <paramref name="start"/> moved by <paramref name="step"/>, or as far as the rider's body fits before the first fixed
+    /// thing it would collide with: a host pressed against a wall must not put its rider on the far side. A body that can
+    /// move does not count: stopping at one would set the rider down inside its host.
+    /// </summary>
+    private Vector3 StopAtWall(Vector3 start, Vector3 step)
+    {
+        if (this._body == null || !this._body.IsInsideTree() || step.IsZeroApprox()) { return start + step; }
+
+        var radius = this.MeasureBodyRadius(this._body, this._body.GlobalPosition);
+        var ahead = step.Normalized();
+        var probe = start + (Vector3.Up * ProbeHeight);
+        var mask = this._bodyCollisionSuspended ? this._savedCollisionMask : this._body.CollisionMask;
+        var query = PhysicsRayQueryParameters3D.Create(probe, probe + step + (ahead * radius), mask);
+        var ignored = new Godot.Collections.Array<Rid> { this._body.GetRid() };
+        if (this._collisionExceptionHost != null) { ignored.Add(this._collisionExceptionHost.GetRid()); }
+        var space = this._body.GetWorld3D().DirectSpaceState;
+        while (true)
+        {
+            query.Exclude = ignored;
+            var hit = space.IntersectRay(query);
+            if (hit.Count == 0) { return start + step; }
+
+            if (NeverMoves(hit["collider"].AsGodotObject()))
+            {
+                var room = start.DistanceTo(hit["position"].AsVector3() - (Vector3.Up * ProbeHeight)) - radius;
+                return start + (ahead * Mathf.Max(0f, room));
+            }
+
+            ignored.Add(hit["rid"].AsRid());
+        }
+    }
+
+    // A moving platform and a carried object are static bodies to the engine, and both move.
+    private static bool NeverMoves(GodotObject collider)
+        => collider is GridMap or CsgShape3D or (StaticBody3D and not AnimatableBody3D and not IGrabbable3D);
 
     private float MeasureRequiredSeparation(Node3D hostRoot, Vector3 currentPosition)
     {
@@ -558,6 +617,8 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
 
     /// <summary>Fallback radius when the host or rider has no owned collision shape.</summary>
     private const float DefaultClearRadius = 1f;
+    /// <summary>Metres above the body's origin a wall is looked for, so the floor it stands on is not taken for one.</summary>
+    private const float ProbeHeight = 0.3f;
     private const float CollisionExceptionBudgetSeconds = 0.5f;
 
     /// <summary>
@@ -616,6 +677,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         if (this.Host == null && !this.IsAttached) { return; }
 
         this.IsAttached = false;
+        this.TakeOffRideStatus();
         // Authority release BEFORE Host/_hostNode clear: PlaceClearOfHost reads the host to measure
         // its silhouette, so a detach that still holds the claim must place the body clear of the
         // host before those references go. The shed path releases earlier still, with a direction.
@@ -623,6 +685,60 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this.Host = null;
         this._hostNode = null;
         this.AttachmentEnded.Invoke(cause);
+    }
+
+    /// <summary>The body that moves when <paramref name="host"/> does: a segment is carried by the body it is part of.</summary>
+    private static Node MovingBodyOf(Node host)
+        => host.TryGetFirstChildOfType<BodySegment3D>(out var segment, includeSubChildren: false)
+            ? segment?.Host?.Owner ?? host
+            : host;
+
+    private bool HasRideStatus
+        => GodotObject.IsInstanceValid(this._rideStatus) && !this._rideStatus!.IsQueuedForDeletion();
+
+    private void PutOnRideStatus()
+    {
+        this._sinceRideStatusTry = 0f;
+        if (this.RideStatusFactory == null || this.Host == null) { return; }
+
+        var body = MovingBodyOf(this.Host.HostEntity);
+        if (!body.TryGetFirstChildOfType<CombatantComponent>(out var combatant, includeSubChildren: true) || combatant == null) { return; }
+
+        var source = (Node?)this._body ?? this;
+        var context = new HitContext { Attacker = source, Source = source, HitDirection = Vector3.Zero };
+        if (this.RideStatusFactory.Create(this._stats).Apply(combatant, context) is not StatusResult { Runner: { } runner })
+        {
+            return;
+        }
+
+        this._rideStatus = runner;
+        this._rideStatusBody = body;
+    }
+
+    // Each tick restarts the status's own clock. A segment can pass to another body mid-ride, and anything may strip
+    // a status, so a missing or misplaced one is put back.
+    private void KeepRideStatus(float delta)
+    {
+        if (this.RideStatusFactory == null || this.Host == null) { return; }
+
+        if (this.HasRideStatus && this._rideStatusBody == MovingBodyOf(this.Host.HostEntity))
+        {
+            (this._rideStatus as IDurationRefreshable)?.RefreshDuration(this._rideStatus!);
+            return;
+        }
+
+        this._sinceRideStatusTry += delta;
+        if (this._sinceRideStatusTry < RideStatusRetrySeconds) { return; }
+
+        this.TakeOffRideStatus();
+        this.PutOnRideStatus();
+    }
+
+    private void TakeOffRideStatus()
+    {
+        if (this.HasRideStatus) { this._rideStatus!.Cancel(); }
+        this._rideStatus = null;
+        this._rideStatusBody = null;
     }
 
     /// <inheritdoc />

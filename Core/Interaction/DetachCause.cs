@@ -19,7 +19,7 @@ public enum DetachCause
     /// <summary>The host died, left the tree, or was freed while carrying the rider.</summary>
     HostRemoved,
 
-    /// <summary>The host's capacity shrank below what it was already carrying.</summary>
+    /// <summary>The host's capacity shrank under a reservation; a rider already riding is thrown off as <see cref="Shed"/>.</summary>
     CapacityRevoked,
 
     /// <summary>The rider abandoned an attachment it had reserved or held.</summary>

@@ -8,6 +8,7 @@ using Jmodot.Core.Identification;
 using Jmodot.Implementation;
 using Jmodot.Implementation.Combat;
 using Jmodot.Implementation.Combat.Status;
+using Jmodot.Implementation.Health;
 using Jmodot.Implementation.Shared;
 using GCol = Godot.Collections;
 
@@ -43,7 +44,8 @@ public partial class StatusSpreadConfig : Resource
     public float EvaluationInterval { get; private set; } = 1.0f;
 
     /// <summary>
-    /// World-units radius the component queries for candidates around the host's target.
+    /// World-units radius the component queries for candidates around the host's target. A jump also needs a
+    /// clear line: walls that block sight block the status, though a wall can itself catch it.
     /// </summary>
     [ExportGroup("Range & Targets")]
     [Export(PropertyHint.Range, "0.5,50,0.1,suffix:m")]
@@ -90,11 +92,11 @@ public partial class StatusSpreadConfig : Resource
     public int MaxEvaluations { get; private set; } = -1;
 
     /// <summary>
-    /// Optional category filter on candidates — only candidates whose identity descends from
-    /// (or equals) this category qualify. Null = no category filter.
+    /// Who can catch it: a candidate qualifies when its identity is, or descends from, any one of these.
+    /// Empty = anything with a status component.
     /// </summary>
     [ExportGroup("Candidate Filters")]
-    [Export] public Category? TargetCategory { get; private set; }
+    [Export] public GCol.Array<Category> TargetCategories { get; private set; } = new();
 
     /// <summary>
     /// Tags that DISQUALIFY a candidate. If a candidate's StatusEffectComponent already has
@@ -171,12 +173,19 @@ public partial class StatusSpreadConfig : Resource
         foreach (var candidate in candidates)
         {
             if (candidate == null) { continue; }
-            if (TargetCategory != null && !MatchesCategory(candidate)) { continue; }
+            if (IsDead(candidate)) { continue; }
+            if (TargetCategories.Count > 0 && !MatchesCategory(candidate)) { continue; }
             if (ExcludeIfPresent.Count > 0 && HasAnyExcludedTag(candidate)) { continue; }
             result.Add(candidate);
         }
         return result;
     }
+
+    // A dead body left in the scene (a broken wall) takes no status, so picking it wastes the jump.
+    private static bool IsDead(ICombatant candidate)
+        => candidate.Blackboard != null
+           && candidate.Blackboard.TryGet<HealthComponent>(Implementation.AI.BB.BBDataSig.HealthComponent, out var health)
+           && GodotObject.IsInstanceValid(health) && health!.IsDead;
 
     private bool MatchesCategory(ICombatant candidate)
     {
@@ -185,7 +194,11 @@ public partial class StatusSpreadConfig : Resource
         if (identity?.Categories == null) { return false; }
         foreach (var cat in identity.Categories)
         {
-            if (cat?.IsOrDescendsFrom(TargetCategory!) == true) { return true; }
+            if (cat == null) { continue; }
+            foreach (var target in TargetCategories)
+            {
+                if (target != null && cat.IsOrDescendsFrom(target)) { return true; }
+            }
         }
         return false;
     }
@@ -227,7 +240,8 @@ public partial class StatusSpreadConfig : Resource
         MaxGenerations = maxGenerations;
         MaxTargetsPerEvaluation = maxTargetsPerEvaluation;
         ChanceFalloffByGeneration = falloff;
-        TargetCategory = targetCategory;
+        TargetCategories = new GCol.Array<Category>();
+        if (targetCategory != null) { TargetCategories.Add(targetCategory); }
         if (excludeIfPresent != null) { ExcludeIfPresent = excludeIfPresent; }
         Range = range;
         EvaluationInterval = evaluationInterval;

@@ -84,6 +84,12 @@ public interface IAttachmentHost : IGodotNodeInterface
     bool TryGetAnchorWorldPosition(IAttachmentRider rider, out Vector3 worldPosition);
 
     /// <summary>
+    /// The sorting offset a rider's <paramref name="art"/> needs this frame so this host's body is not drawn over it. 0 when
+    /// the art already sorts with this host.
+    /// </summary>
+    float SortingLeadFor(SpriteBase3D art) => 0f;
+
+    /// <summary>
     /// Route a rider's ride damage through this host's OWN hurtbox, so armour, reactions, interceptors
     /// and i-frames all run. The mirror of <see cref="IAttachmentRider.TryApplyShedDamage"/>: a hurtbox
     /// is resolved from its owning entity's blackboard, so each side applies inbound damage to itself

@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Core.AI;
 using Core.AI.BB;
-using Core.AI.BehaviorTree.Conditions;
 using Jmodot.Implementation.AI.Navigation.Goals;
 using Shared;
 using Shared.GodotExceptions;
@@ -31,9 +30,9 @@ public readonly record struct EngageSlots(
 /// <para>
 /// The cycle never succeeds. It fails only when Position fails (or a refusal chain exceeds
 /// <see cref="MaxTransitionsPerTick"/>), so place it before a pursuing sibling in a
-/// <see cref="Selector"/>/<see cref="ReactiveSelector"/>. Its own <see cref="BehaviorTask.Conditions"/> gate
-/// entry only: <see cref="BehaviorTask.MonitorConditions"/> is off, so a mid-phase condition never aborts a
-/// swing. Phases own their monitored guards. The one exception is distance: while Position runs, the cycle
+/// <see cref="Selector"/>/<see cref="ReactiveSelector"/>. Its checks go in <see cref="BehaviorTask.StartWhen"/>;
+/// <see cref="BehaviorTask.RunWhile"/> is hidden here, so no check on the cycle ends a swing half way. Each phase
+/// owns its Run While checks. The one exception is distance: while Position runs, the cycle
 /// fails Position once its distance condition's band, grown by <see cref="GateClearance"/>, no longer holds
 /// the target, so Position itself carries no copy of the engage gate.
 /// </para>
@@ -80,20 +79,15 @@ public partial class EngageCycle : CompositeTask
     private bool _entering;
     private TaskStatus? _statusDuringEnter;
 
-    public EngageCycle()
-    {
-        MonitorConditions = false;
-    }
-
     /// <summary>
     /// The cycle drops an engaged creature only from Position, and only once the target is past the hold:
-    /// the engage band grown by <see cref="GateClearance"/>. Other phases own their monitored guards. A
+    /// the engage band grown by <see cref="GateClearance"/>. Other phases own their Run While checks. A
     /// cycle with no distance condition never drops on distance.
     /// </summary>
     private bool PositionHeld()
     {
-        if (PickEngageGate(RuntimeConditions) is not { GateBand: { } band } gate) { return true; }
-        return gate.MeasureDistance() is { } distance
+        if (PickEngageGate(StartChecks) is not { GateBand: { } band } gate) { return true; }
+        return gate.MeasureDistance(Agent, BB) is { } distance
                && EngageCycleDistances.HoldsEngagement(distance, band, GateClearance);
     }
 
@@ -101,7 +95,7 @@ public partial class EngageCycle : CompositeTask
     /// The one rule that picks the cycle's engage gate, for the runtime hold and the warnings alike:
     /// the first distance condition, in authored order, that has a band.
     /// </summary>
-    private static IDistanceBandGate? PickEngageGate(IReadOnlyList<BTCondition> conditions)
+    private static IDistanceBandGate? PickEngageGate(IReadOnlyList<AICondition> conditions)
     {
         for (int i = 0; i < conditions.Count; i++)
         {
@@ -112,15 +106,15 @@ public partial class EngageCycle : CompositeTask
 
     private IEnumerable<string> EngageGateWarnings()
     {
-        var gates = Conditions.OfType<IDistanceBandGate>().Distinct().ToList();
+        var gates = StartWhen.OfType<IDistanceBandGate>().Distinct().ToList();
         if (gates.Count < 2) { return Enumerable.Empty<string>(); }
 
-        var picked = PickEngageGate(Conditions);
+        var picked = PickEngageGate(StartWhen);
         if (picked == null)
         {
             return new[]
             {
-                $"Conditions holds two distance gates, '{DescribeGate(gates[0])}' and '{DescribeGate(gates[1])}', and neither has a band. " +
+                $"Start When holds two distance gates, '{DescribeGate(gates[0])}' and '{DescribeGate(gates[1])}', and neither has a band. " +
                 "The cycle has no engage band, so no hold on Position; give one a band and remove the other.",
             };
         }
@@ -128,7 +122,7 @@ public partial class EngageCycle : CompositeTask
         var other = gates.First(g => g != picked);
         return new[]
         {
-            $"Conditions holds two distance gates, '{DescribeGate(picked)}' and '{DescribeGate(other)}'. " +
+            $"Start When holds two distance gates, '{DescribeGate(picked)}' and '{DescribeGate(other)}'. " +
             $"The cycle holds Position on '{DescribeGate(picked)}', the first with a band; remove the other.",
         };
     }
@@ -138,7 +132,7 @@ public partial class EngageCycle : CompositeTask
 
     public override void _ValidateProperty(Godot.Collections.Dictionary property)
     {
-        if (property["name"].AsString() == nameof(MonitorConditions))
+        if (property["name"].AsString() == nameof(RunWhile))
         {
             property["usage"] = (long)PropertyUsageFlags.NoEditor;
         }
@@ -237,7 +231,7 @@ public partial class EngageCycle : CompositeTask
         }
     }
 
-    public override string? DescribeStarvationBy(BehaviorTask? child)
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
         => "an EngageCycle, which would cycle on it forever";
 
     public override string[] _GetConfigurationWarnings()
@@ -265,19 +259,19 @@ public partial class EngageCycle : CompositeTask
 
     /// <summary>
     /// The number mismatches between slots that make the cycle's authored story impossible, each
-    /// naming both slots. Reads the authored Conditions, not the runtime clones, and compares only
+    /// naming both slots. Compares only
     /// member bands; a slot holding something other than a MoveAction is skipped.
     /// </summary>
     private IEnumerable<string> CrossSlotWarnings()
     {
-        var engage = PickEngageGate(Conditions)?.GateBand;
+        var engage = PickEngageGate(StartWhen)?.GateBand;
         var position = (Position as MoveAction)?.Goal?.DistanceBand;
         if (EngageCycleDistances.PositionVsEngage(position, engage, GateClearance) is { } positionWarning)
         {
             yield return positionWarning;
         }
 
-        foreach (var positionGate in Position?.Conditions.OfType<IDistanceBandGate>() ?? Enumerable.Empty<IDistanceBandGate>())
+        foreach (var positionGate in DistanceGates(Position))
         {
             if (EngageCycleDistances.PositionGateVsHold(positionGate.GateBand, engage, GateClearance) is { } gateWarning)
             {
@@ -286,7 +280,7 @@ public partial class EngageCycle : CompositeTask
         }
 
         var commit = (Commit as MoveAction)?.Goal?.DistanceBand;
-        var attack = Attack?.Conditions.OfType<IDistanceBandGate>().FirstOrDefault()?.GateBand;
+        var attack = DistanceGates(Attack).FirstOrDefault()?.GateBand;
         if (EngageCycleDistances.CommitVsAttack(commit, attack) is { } commitWarning)
         {
             yield return commitWarning;
@@ -297,6 +291,9 @@ public partial class EngageCycle : CompositeTask
             yield return backOutWarning;
         }
     }
+
+    private static IEnumerable<IDistanceBandGate> DistanceGates(BehaviorTask? phase)
+        => phase == null ? Enumerable.Empty<IDistanceBandGate>() : phase.AllChecks.OfType<IDistanceBandGate>();
 
     private GoalDistanceBand? BackOutBand()
     {

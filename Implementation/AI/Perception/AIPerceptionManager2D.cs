@@ -62,20 +62,13 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
         }
     }
 
+    /// <summary>Files the memory under each category it answers to, parents included, as a sensor's Category Filter matches.</summary>
     private void AddToCategoryCache(Perception2DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
+        if (info.Identity == null) { return; }
 
-        foreach (var category in info.Identity.Categories)
+        foreach (var category in info.Identity.CategoriesAndAncestors)
         {
-            if (category == null)
-            {
-                continue;
-            }
-
             if (!this._memoryByCategory.TryGetValue(category, out var set))
             {
                 set = new HashSet<Perception2DInfo>();
@@ -88,23 +81,7 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
 
     private void RemoveFromCategoryCache(Perception2DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
-
-        foreach (var category in info.Identity.Categories)
-        {
-            if (category == null)
-            {
-                continue;
-            }
-
-            if (this._memoryByCategory.TryGetValue(category, out var set))
-            {
-                set.Remove(info);
-            }
-        }
+        foreach (var set in this._memoryByCategory.Values) { set.Remove(info); }
     }
 
     /// <summary>

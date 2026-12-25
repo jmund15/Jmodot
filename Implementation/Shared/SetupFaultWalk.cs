@@ -42,6 +42,9 @@ internal sealed class SetupFaultWalk
     /// </summary>
     internal void VisitNode(Node node, Type scriptType)
     {
+#if TOOLS
+        NodeVisited(node);
+#endif
         foreach (var child in VisitMembers(node, scriptType, string.Empty, node.Name)) { VisitValue(child); }
     }
 
@@ -80,6 +83,8 @@ internal sealed class SetupFaultWalk
 
             if (member.Required != null && IsUnassigned(value))
             {
+                if (member.Required.FilledByHost) { continue; }
+
                 var fault = prefix + ConfigWarnings.EmptyRequired(member.Name);
                 _faults.Add(member.Required.Consequence == null ? fault : $"{fault} {member.Required.Consequence}");
                 continue;
@@ -231,4 +236,11 @@ internal sealed class SetupFaultWalk
         value = type.GetProperty("Value")!.GetValue(item);
         return true;
     }
+
+    #region Test Helpers
+#if TOOLS
+    /// <summary>Raised for each node a walk starts from.</summary>
+    internal static event Action<Node> NodeVisited = delegate { };
+#endif
+    #endregion
 }

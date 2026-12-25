@@ -34,9 +34,13 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class DistanceScalingModifier3D : SteeringConsiderationModifier3D
 {
+    /// <summary>The distance at the right end of the curve, in metres. Farther targets use that end.</summary>
     [Export(PropertyHint.Range, "1.0, 50.0, 0.5")]
     private float _maxDistance = 20.0f;
 
+    /// <summary>
+    /// Multiplies the steering (up) by the distance to the target (across, 0 is touching, 1 is Max Distance).
+    /// </summary>
     [Export, RequiredExport]
     private Curve _distanceCurve = null!;
 

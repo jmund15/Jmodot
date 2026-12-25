@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using Jmodot.Implementation.Shared;
 using Core.Visual.Sprite;
 using Godot;
 using Jmodot.Implementation.Visual.Animation.Sprite;
@@ -249,4 +250,6 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
         return true;
     }
 #endif
+
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
 }

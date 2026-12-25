@@ -46,6 +46,14 @@ public partial class AttachPose : Resource
     /// space.</summary>
     [Export] public Vector3 PoseOffset { get; private set; } = Vector3.Zero;
 
+    /// <summary>Where this pose's art shows the rider's body, in metres from the rider's origin: X right, Y up, as drawn
+    /// before any mirroring. A host that seats riders on its own body puts the picture there, not the origin.</summary>
+    [Export] public Vector2 DrawnAt { get; private set; } = Vector2.Zero;
+
+    /// <summary>The place on a host's body this pose clings to, for a right-facing host: (0, 0) is the middle of the
+    /// body, 1 is as far as the body reaches right or up. The rider takes the nearest drawn part of the host.</summary>
+    [Export] public Vector2 BodySpot { get; private set; } = Vector2.Zero;
+
     /// <summary>
     /// Shared per-pose contract, enforced on every surface a pose can reach (a roster via
     /// <see cref="AttachPoseSet.ValidatedPoses"/> and the rider's <c>DefaultPose</c>): a pose with no Id
@@ -87,6 +95,12 @@ public partial class AttachPose : Resource
     internal void SetAttackAnimationHoldSeconds(float seconds) => this.AttackAnimationHoldSeconds = seconds;
 
     internal void SetPoseOffset(Vector3 offset) => this.PoseOffset = offset;
+
+    internal void SetSeat(Vector2 drawnAt, Vector2 bodySpot)
+    {
+        this.DrawnAt = drawnAt;
+        this.BodySpot = bodySpot;
+    }
 
 #endif
     #endregion

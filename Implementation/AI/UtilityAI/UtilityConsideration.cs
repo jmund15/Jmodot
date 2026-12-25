@@ -11,12 +11,13 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public abstract partial class UtilityConsideration : Resource
 {
+    /// <summary>Adjustments applied to the score in order, such as for personality.</summary>
     [Export]
     private Godot.Collections.Array<ConsiderationModifier>? _modifiers;
 
     /// <summary>
     /// Evaluates the final score of this consideration after applying all modifiers.
-    /// This is the primary method called by the UtilitySelector.
+    /// The score a chooser reads.
     /// </summary>
     /// <param name="blackboard">The agent's blackboard.</param>
     /// <returns>The final, modified utility score, clamped between 0 and 1.</returns>

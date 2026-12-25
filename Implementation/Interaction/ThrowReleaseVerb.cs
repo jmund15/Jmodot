@@ -12,7 +12,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// aim direction scaled by <see cref="ThrowForce"/>. Requires the held grabbable to be
 /// <see cref="IThrowable3D"/>.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class ThrowReleaseVerb : ReleaseVerb
 {
     /// <summary>Launch speed applied along the holder's aim direction (units/sec), not a physics force.</summary>

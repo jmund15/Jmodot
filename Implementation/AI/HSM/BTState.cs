@@ -82,17 +82,18 @@ using Shared.GodotExceptions;
                 warnings.Add("BTState must contain a child of type BehaviorTree.");
             }
 
-            if (Engine.IsEditorHint() && OnSuccessGoTo != null && OnSuccessGoTo.GetParent() != GetParent())
-            {
-                warnings.Add("On Success Go To is not a sibling of this state. Make sure a state around this one holds it.");
-            }
-            if (Engine.IsEditorHint() && OnFailureGoTo != null && OnFailureGoTo.GetParent() != GetParent())
-            {
-                warnings.Add("On Failure Go To is not a sibling of this state. Make sure a state around this one holds it.");
-            }
+            WarnUnreachable(OnSuccessGoTo, nameof(OnSuccessGoTo));
+            WarnUnreachable(OnFailureGoTo, nameof(OnFailureGoTo));
 
             // Concatenate warnings from the base State class.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
+
+            void WarnUnreachable(State? target, string field)
+            {
+                if (target == null || IsCommittableTarget(target, canPropagateUp: true)) { return; }
+                warnings.Add($"{field.Capitalize()} names '{target.Name}', which no state around this one holds, so the move never "
+                    + "happens. Pick a state beside this one or beside a state around it.");
+            }
         }
 
         #region Test Helpers

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using Jmodot.Implementation.Shared;
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -15,8 +16,8 @@ using Shared;
 using GCol = Godot.Collections;
 
 /// <summary>
-/// Mirrors a rider's attach art to the facing of whatever host it is riding, for the whole ride and no
-/// longer. Authored under the RIDER's visuals: the art being mirrored is the rider's, and the host needs
+/// Fits a rider's attach art to whatever host it is riding, for the whole ride and no longer: mirrored to the host's
+/// facing, and drawn over the host's body. Authored under the RIDER's visuals: the art being mirrored is the rider's, and the host needs
 /// no knowledge that anything is watching it.
 /// </summary>
 /// <remarks>
@@ -60,10 +61,37 @@ public partial class HostFacingMirror3D : Node, IComponent
     private AttachmentRiderComponent3D? _rider;
     private IDirectionalResolutionSource? _hostSource;
     private bool _warnedNoHostSource;
+    private readonly List<float> _authoredSortingOffsets = new();
+
+    public override void _Ready() => this.SetProcess(false);
+
+    // Read every frame of the ride: the host's sprite box changes with each clip, squash and growth.
+    public override void _Process(double delta)
+    {
+        if (this._rider is not { IsAttached: true, Host: { } host }) { return; }
+
+        for (var i = 0; i < this._targets.Resolved.Count; i++)
+        {
+            var sprite = this._targets.Resolved[i];
+            if (!GodotObject.IsInstanceValid(sprite)) { continue; }
+
+            // Measured with the authored offset, never with the one written here last frame.
+            sprite.SortingOffset = this._authoredSortingOffsets[i] + host.SortingLeadFor(sprite);
+        }
+    }
+
+    private void RestoreSorting()
+    {
+        this.SetProcess(false);
+        for (var i = 0; i < this._targets.Resolved.Count; i++)
+        {
+            if (GodotObject.IsInstanceValid(this._targets.Resolved[i])) { this._targets.Resolved[i].SortingOffset = this._authoredSortingOffsets[i]; }
+        }
+    }
 
     public override string[] _GetConfigurationWarnings()
     {
-        var warnings = new List<string>();
+        var warnings = new List<string>(ConfigWarnings.SetupFaults(this));
 
         if (this.Sprites.Count == 0)
         {
@@ -119,6 +147,10 @@ public partial class HostFacingMirror3D : Node, IComponent
         this.FollowHost(null);
 
         if (!this.ValidateSprites()) { return false; }
+        if (this._authoredSortingOffsets.Count == 0)
+        {
+            foreach (var sprite in this._targets.Resolved) { this._authoredSortingOffsets.Add(sprite.SortingOffset); }
+        }
 
         if (!bb.TryGet<AttachmentRiderComponent3D>(BBDataSig.AttachmentRider, out var rider) || rider == null)
         {
@@ -176,6 +208,7 @@ public partial class HostFacingMirror3D : Node, IComponent
             return;
         }
 
+        this.RestoreSorting();
         if (this._hostSource == null) { return; }
 
         this.FollowHost(null);
@@ -184,6 +217,7 @@ public partial class HostFacingMirror3D : Node, IComponent
 
     private void OnAttachmentStarted(IAttachmentHost host)
     {
+        this.SetProcess(true);
         this.FollowHost(ResolveHostSource(host.HostEntity));
         if (this._hostSource == null)
         {
@@ -196,6 +230,7 @@ public partial class HostFacingMirror3D : Node, IComponent
 
     private void OnAttachmentEnded(DetachCause cause)
     {
+        this.RestoreSorting();
         this.FollowHost(null);
         this.ApplyFlip(false);
     }
@@ -218,6 +253,8 @@ public partial class HostFacingMirror3D : Node, IComponent
         foreach (var source in hostEntity.GetChildrenOfInterface<IDirectionalResolutionSource>(true))
         {
             if (source is AnimationOrchestrator { DirectionSet: null }) { continue; }
+            // An overlay keeps itself off the blackboard and turns only while it plays, so it cannot answer for the body.
+            if (source is AnimationOrchestrator { PublishToBlackboard: false }) { continue; }
 
             return source;
         }
@@ -248,6 +285,8 @@ public partial class HostFacingMirror3D : Node, IComponent
 
     private void ApplyFlip(bool flip)
     {
+        if (this._rider != null) { this._rider.IsArtMirrored = flip; }
+
         foreach (var sprite in this._targets.Resolved)
         {
             if (!GodotObject.IsInstanceValid(sprite)) { continue; }

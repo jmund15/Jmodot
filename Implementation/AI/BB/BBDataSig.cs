@@ -52,7 +52,6 @@ public static partial class BBDataSig
     public static readonly StringName EmotionalState = new("EmotionalState");
     public static readonly StringName MovementSM = new("MovementSM");
     public static readonly StringName AISM = new("AISM");
-    public static readonly StringName QueuedNextAttack = new("QueuedNextAttack");
 
     #endregion
 
@@ -230,6 +229,9 @@ public static partial class BBDataSig
     /// host it must shake riders off, and a caster component doing the same on every cast.
     /// </summary>
     public static readonly StringName AttachmentHost = new("AttachmentHost");
+
+    /// <summary>The entity's <see cref="Jmodot.Implementation.Interaction.Attachment.AttachmentShakerComponent"/> — present only on bodies that shake their own riders off, so an attack the body makes can throw one.</summary>
+    public static readonly StringName AttachmentShaker = new("AttachmentShaker");
 
     /// <summary>The entity's <see cref="Jmodot.Implementation.Interaction.Attachment.AttachmentRiderComponent3D"/> — present only on entities that can latch onto a host.</summary>
     public static readonly StringName AttachmentRider = new("AttachmentRider");

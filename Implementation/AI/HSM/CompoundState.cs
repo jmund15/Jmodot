@@ -44,6 +44,7 @@ using Shared.GodotExceptions;
         /// </summary>
         [ExportGroup("Debugging")]
         [Export] private bool _enableDebugView = false;
+        /// <summary>The screen corner the debug panel opens in.</summary>
         [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopRight;
 
         public State PrimarySubState { get; protected set; }
@@ -142,7 +143,7 @@ using Shared.GodotExceptions;
         {
             StartState = FindStartState();
 
-            bool dashboardPresent = GetParent()?.TryGetFirstChildOfType<AIDebugDashboard>(out _, true) == true;
+            bool dashboardPresent = Agent.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
             if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
             {
                 _debugComponent = new DebugSMComponent();
@@ -248,7 +249,7 @@ using Shared.GodotExceptions;
             if (canPropagateUp && !FiniteSubStates.ContainsKey(newSubState))
             {
                 // Forward the active transition up the hierarchy so the committing
-                // CompoundState can call OnTransitionCommitted on its conditions.
+                // CompoundState can call OnUsed on its conditions.
                 ActiveRule = oldSubState.ActiveRule;
                 MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
@@ -276,7 +277,7 @@ using Shared.GodotExceptions;
 
             // Below every guard: above them it announced transitions that were then rejected, so a
             // reader reconstructing an entity's state chain from the log saw motion that never happened.
-            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState?.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
+            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
 
             PrimarySubState.Exit();
             FiniteSubStates[PrimarySubState] = false;
@@ -295,7 +296,7 @@ using Shared.GodotExceptions;
                 {
                     if (condition.IsValid())
                     {
-                        condition.OnTransitionCommitted(Agent, BB);
+                        condition.OnUsed(Agent, BB);
                     }
                 }
             }
@@ -305,6 +306,23 @@ using Shared.GodotExceptions;
         }
 
 
+
+        // Siblings are asked from the top, so an Unstoppable rule listed below a weaker one loses a same-tick tie.
+        // A Final state may sit first: winning that tie for good is what its guard says.
+        private IEnumerable<string> RuleOrderWarnings()
+        {
+            var states = GetChildren().OfType<State>().Where(state => state.EntryRules.Any(CanFire)).ToList();
+            var first = states.Find(state => state.EntryRules.Any(rule => CanFire(rule) && rule.Strength == EntryStrength.Unstoppable));
+            if (first == null) { yield break; }
+
+            foreach (var above in states.TakeWhile(state => state != first).Where(state => state.Guard != StateGuard.Final))
+            {
+                yield return $"'{above.Name}' is listed above '{first.Name}', whose entry rule is Unstoppable, so '{above.Name}' " +
+                             $"wins when both pass on one tick. Move '{first.Name}' above it.";
+            }
+        }
+
+        private static bool CanFire(StateEntryRule? rule) => rule != null && rule.Conditions.Count > 0;
 
         private State? FindStartState()
             => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);
@@ -321,6 +339,8 @@ using Shared.GodotExceptions;
             {
                 warnings.Add("InitialSubState must be a direct child of this CompoundState.");
             }
+
+            warnings.AddRange(RuleOrderWarnings());
 
             // Important: Concatenate warnings from the base class to include its checks.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();

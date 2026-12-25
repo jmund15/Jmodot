@@ -29,6 +29,7 @@ public partial class WaypointSteeringAction : SteeringBehaviorAction
     [ExportGroup("Navigation")]
     [Export] private WaypointSelectionStrategy? _waypointStrategy;
 
+    /// <summary>How close counts as arrived, in metres.</summary>
     [Export(PropertyHint.Range, "0.5, 10.0, 0.1")]
     private float _targetReachDistance = 1.5f;
 
@@ -37,6 +38,8 @@ public partial class WaypointSteeringAction : SteeringBehaviorAction
     /// instead of picking a new one. Useful for wander-then-idle sequences.
     /// </summary>
     [Export] private bool _succeedOnReach = false;
+
+    public override bool EndsItself => _succeedOnReach;
 
     /// <summary>
     /// When <see cref="PickNewTarget"/> fails, wait this many seconds before retrying.

@@ -16,6 +16,7 @@ using Shared.GodotExceptions;
 [Tool]
 public partial class BlackboardGraph : Node, IBlackboardGraph
 {
+    /// <summary>A name for this blackboard, so a node below it can ask for it by name. Empty has no name.</summary>
     [Export] private StringName? _scopeTag;
 
     private Blackboard _local = null!;
