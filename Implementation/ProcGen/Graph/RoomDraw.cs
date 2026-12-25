@@ -22,17 +22,23 @@ internal readonly record struct RoomRules(
 /// </summary>
 internal readonly record struct JoinedRoom(GraphNode Room, PortSlot? From, IGraphPort? Entry);
 
-/// <summary>Joins that are not drawn again: a door, a room, and the door that room would be entered by.</summary>
+/// <summary>
+///     Joins that are not drawn again: a door, a room, and the door that room would be entered by; and rooms that are not
+///     drawn by any door.
+/// </summary>
 internal sealed class RefusedJoins
 {
     private readonly HashSet<(StringName Door, INodeTemplate Room, IGraphPort Entry)> _joins = new();
+    private readonly HashSet<INodeTemplate> _rooms;
+
+    internal RefusedJoins(IEnumerable<INodeTemplate>? rooms = null) => this._rooms = rooms?.ToHashSet() ?? new();
 
     internal int Count => this._joins.Count;
 
     internal void Add(in JoinedRoom joined) => this._joins.Add((joined.From!.Id, joined.Room.Template, joined.Entry!));
 
     internal bool Contains(PortSlot door, INodeTemplate room, IGraphPort entry)
-        => this._joins.Contains((door.Id, room, entry));
+        => this._rooms.Contains(room) || this._joins.Contains((door.Id, room, entry));
 }
 
 /// <summary>
@@ -77,8 +83,9 @@ internal sealed class RoomDraw
     ///     Draws a room for one of <paramref name="doors" />, adds it and joins it there; with no door on offer it adds the
     ///     floor's first room, and nothing once the floor has one. Null when no join is allowed; one in
     ///     <paramref name="refused" /> is not. <paramref name="forced" /> is a room chosen for this place: it skips the
-    ///     rules and the door minimum, and is entered by its first door that fits. <paramref name="farDoor" /> is a door the room closes on: the
-    ///     door it is entered by leaves one that fits it, and the rules judge the room beside it too.
+    ///     rules and the door minimum, and is entered by its first door that fits, or not at that place at all.
+    ///     <paramref name="farDoor" /> is a door the room closes on: the door it is entered by leaves one that fits it, and
+    ///     the rules judge the room beside it too.
     ///     <paramref name="nextRoom" /> is a room that comes right after this one: the room and the door it is entered by
     ///     leave it a door to join, unless no pair can, and then it is that next room which finds none.
     ///     <paramref name="locked" /> gates the new edge. <paramref name="attempt" /> gives a caller that draws the same
@@ -172,7 +179,8 @@ internal sealed class RoomDraw
             {
                 if (forced != null)
                 {
-                    if (FittingEntries(room, door, refused, farDoor, nextRoom).FirstOrDefault() is { } front)
+                    if (FittingEntries(room, door, farDoor, nextRoom).FirstOrDefault() is { } front
+                        && refused?.Contains(door, room, front) != true)
                     {
                         return new List<(Choice Item, long Weight)> { (new Choice(room, door, new[] { (front, 1L) }), 1L) };
                     }
@@ -227,8 +235,9 @@ internal sealed class RoomDraw
     private IEnumerable<IGraphPort> AllowedEntries(
         PortSlot door, INodeTemplate room, RoomRules rules, EdgeProvenanceKind part, RefusedJoins? refused, PortSlot? farDoor,
         INodeTemplate? nextRoom)
-        => FittingEntries(room, door, refused, farDoor, nextRoom).Where(entry =>
-            this.PassesConstraints(new Placement(door, entry, room, part) { OtherSlot = farDoor }, rules.Constraints)
+        => FittingEntries(room, door, farDoor, nextRoom).Where(entry =>
+            refused?.Contains(door, room, entry) != true
+            && this.PassesConstraints(new Placement(door, entry, room, part) { OtherSlot = farDoor }, rules.Constraints)
             && (farDoor == null || this.PassesAtFarDoor(farDoor, room, entry, door, rules, part)));
 
     // A room that closes on a far door neighbours that door's room too.
@@ -242,9 +251,8 @@ internal sealed class RoomDraw
 
     // The room's doors, in template order, that fit `from` and still leave a door for what is known to come next.
     private static IEnumerable<IGraphPort> FittingEntries(
-        INodeTemplate room, PortSlot from, RefusedJoins? refused, PortSlot? farDoor, INodeTemplate? nextRoom)
+        INodeTemplate room, PortSlot from, PortSlot? farDoor, INodeTemplate? nextRoom)
         => room.Ports.Where(entry => PortCompatibility.Matches(from.Port, entry)
-            && refused?.Contains(from, room, entry) != true
             && LeavesDoorFor(room, entry, nextRoom)
             && (farDoor == null || room.Ports.Any(
                 exit => !ReferenceEquals(exit, entry) && PortCompatibility.Matches(exit, farDoor.Port))));
