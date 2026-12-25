@@ -324,7 +324,7 @@ using Shared.GodotExceptions;
 
         private static bool CanFire(StateEntryRule? rule) => rule != null && rule.Conditions.Count > 0;
 
-        private State? FindStartState()
+        internal State? FindStartState()
             => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);
 
         public override string[] _GetConfigurationWarnings()
