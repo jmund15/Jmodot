@@ -187,17 +187,21 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         // Step 3: Add the runner
         AddChild(runner);
         _activeRunners.Add(runner);
-        RegisterTags(runner.Tags);
 
+        // Subscribed and counted before the tags are announced and before Start: a tag listener may end
+        // this runner, and a runner may end itself inside Start (self-terminating durations). Either
+        // fires HandleStatusFinished, which must find the runner fully booked.
         runner.OnStatusFinished += HandleStatusFinished;
-
-        // Bookkeeping BEFORE Start: a runner may finish inside Start (self-terminating durations),
-        // which fires HandleStatusFinished immediately. Incrementing after that would leave the
-        // decrement skipped by its > 0 guard and pin the count above zero forever.
         if (runner.SpreadConfig != null)
         {
             _spreadableRunnerCount++;
             SetPhysicsProcess(true);
+        }
+
+        RegisterTags(runner.Tags);
+        if (!_activeRunners.Contains(runner))
+        {
+            return false;
         }
 
         runner.Start(combatant, context);
@@ -555,6 +559,9 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
     }
     private void RegisterTags(IEnumerable<CombatTag> tags)
     {
+        // Every tag is counted before any is announced, so a listener that ends the status releases
+        // exactly what it holds.
+        var started = new List<CombatTag>();
         foreach (var tag in tags)
         {
             if (tag == null) { continue; }
@@ -567,6 +574,14 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             _activeTags[tag]++;
 
             if (_activeTags[tag] == 1)
+            {
+                started.Add(tag);
+            }
+        }
+
+        foreach (var tag in started)
+        {
+            if (_activeTags.ContainsKey(tag))
             {
                 TagStarted?.Invoke(tag);
             }
