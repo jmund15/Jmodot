@@ -18,6 +18,8 @@ using Shared;
 [GlobalClass, Tool]
 public partial class AffinitySteeringModifier3D : SteeringConsiderationModifier3D
 {
+    /// <summary>The personality trait read from the creature.</summary>
+    /// <summary>Multiplies the steering (up) by the trait's value (across, 0 to 1). 1 leaves it unchanged.</summary>
     [Export, RequiredExport] private Affinity _affinityToMeasure = null!;
     [Export, RequiredExport] private Curve _responseCurve = null!;
 

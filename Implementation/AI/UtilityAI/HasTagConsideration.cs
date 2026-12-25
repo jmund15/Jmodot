@@ -13,6 +13,7 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public partial class HasTagConsideration : UtilityConsideration
 {
+    /// <summary>Scores 1 while the current tag is this one, otherwise 0.</summary>
     [Export]
     public StringName RequiredTag { get; set; } = new("");
 

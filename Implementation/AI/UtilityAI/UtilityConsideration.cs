@@ -11,6 +11,7 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public abstract partial class UtilityConsideration : Resource
 {
+    /// <summary>Adjustments applied to the score in order, such as for personality.</summary>
     [Export]
     private Godot.Collections.Array<ConsiderationModifier>? _modifiers;
 

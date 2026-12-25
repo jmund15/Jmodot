@@ -16,9 +16,11 @@ using Shared;
 [GlobalClass, Tool]
 public partial class HistoryAwareWaypointSelection : WaypointSelectionStrategy
 {
+    /// <summary>A new place must be at least this far from recently visited ones, in metres.</summary>
     [Export(PropertyHint.Range, "2.0, 20.0, 0.5")]
     private float _minWaypointDistance = 5.0f;
 
+    /// <summary>How many visited places are remembered. Larger values make the creature roam more widely.</summary>
     [Export(PropertyHint.Range, "2, 10, 1")]
     private int _maxHistorySize = 4;
 

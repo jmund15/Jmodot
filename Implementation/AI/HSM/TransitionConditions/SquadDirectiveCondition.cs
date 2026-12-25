@@ -17,6 +17,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class SquadDirectiveCondition : AICondition
 {
+    /// <summary>Passes while the squad's current order is this one, or a kind of it.</summary>
     [Export, RequiredExport]
     private SquadDirectiveDefinition _directive = null!;
 
