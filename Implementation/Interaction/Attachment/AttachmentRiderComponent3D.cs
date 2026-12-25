@@ -223,6 +223,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     public override void _Ready()
     {
         this.ValidateRequiredExports();
+        // Both writes below are saved properties: in the editor they would be stored into every scene.
+        if (Engine.IsEditorHint()) { return; }
+
         PhysicsOrder.ApplyIfDefault(this, PhysicsOrder.AfterFollowers);
         ProcessMode = ProcessModeEnum.Disabled;
     }
