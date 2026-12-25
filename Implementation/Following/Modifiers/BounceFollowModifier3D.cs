@@ -11,9 +11,9 @@ using Godot;
 /// <para>
 /// <b>Math:</b> phase advances at <c>BaseFrequency * speedRatio</c> Hz;
 /// vertical velocity delta this frame is
-/// <c>sin(phase) * BaseAmplitude * speedRatio * delta</c>. Integrated by the
-/// consumer, this produces a wave-shaped vertical velocity, which in turn
-/// produces a cosine-shaped position offset — exactly the hop feel we want.
+/// <c>cos(mid-step phase) * BaseAmplitude * speedRatio * delta</c>. Integrated by the
+/// consumer, this produces a sine-shaped vertical velocity that averages zero, which in
+/// turn produces a cosine-shaped position offset: the follower hops without climbing.
 /// </para>
 ///
 /// <para>
@@ -71,7 +71,8 @@ public partial class BounceFollowModifier3D : FollowModifier3D
         var frequency = BaseFrequency * speedRatio;
         var amplitude = BaseAmplitude * speedRatio;
 
-        state.Phase += frequency * delta * Mathf.Tau;
+        var step = frequency * delta * Mathf.Tau;
+        state.Phase += step;
         // Wrap the phase to stay in a bounded range — prevents float precision
         // drift if a single follower is tracked for many minutes.
         if (state.Phase > Mathf.Tau * 1000f)
@@ -79,7 +80,9 @@ public partial class BounceFollowModifier3D : FollowModifier3D
             state.Phase -= Mathf.Tau * 1000f;
         }
 
-        var verticalDelta = Mathf.Sin(state.Phase) * amplitude * delta;
+        // The acceleration is the cosine so the speed it sums to is a sine: a sine here sums to a
+        // speed that is never negative, and the follower climbs for as long as it follows.
+        var verticalDelta = Mathf.Cos(state.Phase - step * 0.5f) * amplitude * delta;
         return baseImpulse + new Vector3(0f, verticalDelta, 0f);
     }
 
