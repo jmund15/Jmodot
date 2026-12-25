@@ -7,7 +7,6 @@ using Godot;
 using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
 using Jmodot.Core.Shared;
-using Jmodot.Implementation.Shared;
 
 /// <summary>What one pass asks of the rooms it draws.</summary>
 /// <param name="Stream">The seed stream of the pass, which also heads its node ids.</param>
@@ -40,15 +39,13 @@ internal sealed class RoomDraw
 {
     private readonly ISkeletonConfig _config;
     private readonly PartialGraph _graph;
-    private readonly int _floorSeed;
-    private readonly Func<int, IRng> _rngFactory;
+    private readonly FloorDice _dice;
 
-    internal RoomDraw(ISkeletonConfig config, PartialGraph graph, int floorSeed, Func<int, IRng> rngFactory)
+    internal RoomDraw(ISkeletonConfig config, PartialGraph graph, FloorDice dice)
     {
         this._config = config;
         this._graph = graph;
-        this._floorSeed = floorSeed;
-        this._rngFactory = rngFactory;
+        this._dice = dice;
     }
 
     /// <summary>
@@ -197,6 +194,13 @@ internal sealed class RoomDraw
         return this.Roll(choices, passKey, nodeId, ordinal);
     }
 
+    /// <summary>Whether any room of the pool may join at this door, by the pass's rules.</summary>
+    internal bool Offers(PortSlot door, RoomRules rules, EdgeProvenanceKind part, RefusedPairs refused)
+        => this._config.TemplatePool.Any(room => room.Ports.Count >= rules.MinDoors
+            && !refused.Contains(door, room)
+            && EntryDoor(room, door.Port, nextRoom: null) is { } entry
+            && this.PassesConstraints(new Placement(door, entry, room, part), rules.Constraints));
+
     internal bool PassesConstraints(in Placement placement, IReadOnlyList<SlotConstraint> constraints)
     {
         foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
@@ -267,8 +271,7 @@ internal sealed class RoomDraw
             return (null, null);
         }
 
-        var rng = this._rngFactory(SeedManager.DeriveChild(
-            this._floorSeed, passKey, "pick", nodeId.ToString(), ordinal.ToString()));
+        var rng = this._dice.Stream(passKey, "pick", nodeId.ToString(), ordinal.ToString());
         long total = WeightedPick.TotalWeight(choices);
         long roll = rng.GetRndLong(total);
         return WeightedPick.Pick(choices, roll);

@@ -270,8 +270,7 @@ internal static class GraphGenerator
     private sealed class GenState
     {
         private readonly ISkeletonConfig _config;
-        private readonly int _floorSeed;
-        private readonly Func<int, IRng> _rngFactory;
+        private readonly FloorDice _dice;
 
         // Where the rooms sit: every part is laid as it is drawn, so only parts with a place stay.
         private readonly ILayoutSession _layout;
@@ -304,11 +303,10 @@ internal static class GraphGenerator
             this._config = config;
             this._needs = needs;
             this._lengths = lengths;
-            this._floorSeed = floorSeed;
-            this._rngFactory = rngFactory;
+            this._dice = new FloorDice(floorSeed, rngFactory);
             this._layout = layout;
             this._g = new PartialGraph(layout);
-            this._draw = new RoomDraw(config, this._g, floorSeed, rngFactory);
+            this._draw = new RoomDraw(config, this._g, this._dice);
             this._mainPath = new SpinePass(config, needs, this._draw, this._g);
         }
 
@@ -320,7 +318,7 @@ internal static class GraphGenerator
 
         public bool BuildFloor(out Violation cause)
         {
-            int length = Math.Max(1, this.DrawAmong(this._lengths, passKey: "spine", tag: "length"));
+            int length = Math.Max(1, this._dice.Among(this._lengths, "spine", "length"));
             if (!this._mainPath.Lay(length, out cause))
             {
                 return false;
@@ -374,7 +372,7 @@ internal static class GraphGenerator
             List<int> counts = FloorNeeds.ValuesOf(spec.GuaranteedCount, whenUnset: 0)
                 .Where(count => this._needs.Missing(this.FloorNow(count)) == null)
                 .ToList();
-            int guaranteed = counts.Count > 0 ? this.DrawAmong(counts, "guaranteed", "count") : this._needs.LoopsAtLeast;
+            int guaranteed = counts.Count > 0 ? this._dice.Among(counts, "guaranteed", "count") : this._needs.LoopsAtLeast;
             if (guaranteed <= 0)
             {
                 return true;
@@ -589,7 +587,7 @@ internal static class GraphGenerator
         // Fisher-Yates over a stream derived from the floor seed, so equal seeds visit sequences in equal order.
         private void ShuffleSeeded(List<INodeTemplate> templates, string passKey, StringName anchorId)
         {
-            IRng rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, "compose", anchorId.ToString()));
+            IRng rng = this._dice.Stream(passKey, "compose", anchorId.ToString());
             for (int i = templates.Count - 1; i > 0; i--)
             {
                 int j = (int)rng.GetRndLong(i + 1);
@@ -725,7 +723,7 @@ internal static class GraphGenerator
                     choices.Add((p, this.EndpointWeightProduct(p, weights)));
                 }
 
-                var rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, "anchors", pick.ToString()));
+                var rng = this._dice.Stream(passKey, "anchors", pick.ToString());
                 long total = WeightedPick.TotalWeight(choices);
                 (GraphNode X, GraphNode Y) chosen = WeightedPick.Pick(choices, rng.GetRndLong(total));
 
@@ -833,12 +831,12 @@ internal static class GraphGenerator
                     return false;
                 }
 
-                routeLen = this.DrawAmong(kept, passKey, "len" + pair.X.Id);
+                routeLen = this._dice.Among(kept, passKey, "len" + pair.X.Id);
                 (shortest, longest) = (kept[0], kept[^1]);
             }
             else
             {
-                routeLen = Math.Max(1, this.DrawCount(spec.Length, fallback: 1, passKey, "len" + pair.X.Id));
+                routeLen = Math.Max(1, this._dice.Count(spec.Length, fallback: 1, passKey, "len" + pair.X.Id));
             }
 
             // Closure-parity: the loop cycle (route-side + spine-side edges) must be EVEN to close on the
@@ -975,7 +973,7 @@ internal static class GraphGenerator
                 return;
             }
 
-            int opportunistic = this.DrawCount(spec.OpportunisticCount, fallback: 0, "opportunistic", "count");
+            int opportunistic = this._dice.Count(spec.OpportunisticCount, fallback: 0, "opportunistic", "count");
             if (opportunistic <= 0)
             {
                 return;
@@ -1017,49 +1015,7 @@ internal static class GraphGenerator
                 return;
             }
 
-            int count = this.DrawCount(spec.Count, fallback: 0, "branch", "count");
-            if (count <= 0)
-            {
-                return;
-            }
-
-            // A branch with fanout 0 grows no children — a degenerate "branch" that silently breaks
-            // Count.Min's promise of at least one branch. FanOut.Min defaults to 0 (an unset IntRange),
-            // so this single per-floor draw can roll 0 and zero EVERY branch on the floor. Floor the
-            // branching factor at 1 whenever branching is requested (guard at the consumption site, per
-            // the inspector-driven-range rule), so no profile can void Count.Min via an orthogonal knob.
-            int fanout = Math.Max(1, this.DrawCount(spec.FanOut, fallback: 1, "branch", "fanout"));
-            var weights = spec.EffectiveWeights;
-            var constraints = spec.EffectiveConstraints;
-
-            // With positions: branches get the same anchor RETRY the geometry-aware loops have — a graph-order
-            // anchor the loops boxed in is excluded and the next distinct anchor is tried, instead of the
-            // stateless picker re-selecting the same doomed node every iteration.
-            if (this._layout is not OpenLayout)
-            {
-                this.LayBranchesValidated(spec, count, fanout, weights, constraints);
-                return;
-            }
-
-            int grown = 0;
-            for (int b = 0; b < count; b++)
-            {
-                // The joint (slot, template) draw now selects the branch anchor from every open
-                // (node, port) pair, so the anchor node is seed-varying instead of always spine⟨0⟩.
-                IReadOnlyList<PortSlot> anchors = this.PickBranchAnchors();
-                if (anchors.Count == 0)
-                {
-                    break; // no node has a spare port — stop branching
-                }
-
-                int before = this._g.NodeCount;
-                this.GrowBranch(anchors, this.DrawDepth(spec, b), fanout, weights, constraints, b);
-                if (this._g.NodeCount > before)
-                {
-                    grown++;
-                }
-            }
-
+            int grown = new BranchPass(this._draw, this._g, this._layout, this._dice, this.BudgetMax).Lay(spec);
             int branchMin = spec.Count?.Min ?? 0;
             if (grown < branchMin)
             {
@@ -1067,132 +1023,6 @@ internal static class GraphGenerator
                     ViolationKind.BranchesUnfilled, Severity.Warning,
                     $"Grew {grown} branches; BranchSpec.Count.Min is {branchMin}."));
             }
-        }
-
-        // Branch placement with positions: try candidate anchors until one grows >=1 child, EXCLUDING any
-        // anchor whose growth was rolled back (its spare port opens into loop-occupied grid). The
-        // authoritative free-space gate is GrowBranch's per-child Lay; this supplies only
-        // the retry-across-distinct-anchors the stateless PickBranchAnchor lacked. Candidate order is
-        // graph-insertion (deterministic); a good anchor with spare ports left can host later branches too.
-        private void LayBranchesValidated(
-            BranchSpec spec, int count, int fanout,
-            IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
-        {
-            var candidates = this._g.Nodes
-                .Where(n => this._draw.OpenDoor(n) != null)
-                .ToList();
-            var doomed = new HashSet<StringName>();
-
-            int grown = 0;
-            for (int b = 0; b < count; b++)
-            {
-                int depth = this.DrawDepth(spec, b);
-                if (depth <= 0)
-                {
-                    continue; // an empty branch says nothing about the anchors, so none may be written off for it
-                }
-
-                bool placed = false;
-                foreach (GraphNode anchor in candidates)
-                {
-                    if (doomed.Contains(anchor.Id) || this._draw.OpenDoor(anchor) == null)
-                    {
-                        continue;
-                    }
-
-                    int before = this._g.NodeCount;
-                    this.GrowBranch(this._draw.OpenDoors(anchor), depth, fanout, weights, constraints, b);
-                    if (this._g.NodeCount > before)
-                    {
-                        grown++;
-                        placed = true;
-                        break;
-                    }
-
-                    doomed.Add(anchor.Id); // grew nothing on the frozen grid — never useful again this floor
-                }
-
-                if (!placed)
-                {
-                    break; // no remaining candidate anchor can host a branch on this floor
-                }
-            }
-
-            int branchMin = spec.Count?.Min ?? 0;
-            if (grown < branchMin)
-            {
-                this.Warn(new Violation(
-                    ViolationKind.BranchesUnfilled, Severity.Warning,
-                    $"Grew {grown} branches; BranchSpec.Count.Min is {branchMin}."));
-            }
-        }
-
-        private int DrawDepth(BranchSpec spec, int branch)
-            => this.DrawCount(spec.Depth, fallback: 1, "branch", $"depth{Sep}{branch}");
-
-        // rootOrdinal = the b-th branch growth (the LayBranches loop index); the whole tree under this
-        // root shares it, even when a branch roots on a node an earlier branch created. anchors = the open
-        // (node, port) slots the first child may leave from; the other children leave the same node, and
-        // a node with no open slot ends the branch.
-        private void GrowBranch(
-            IReadOnlyList<PortSlot> anchors, int depth, int fanout,
-            IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints, int rootOrdinal)
-        {
-            if (depth <= 0)
-            {
-                return;
-            }
-
-            GraphNode? parent = null;
-            for (int f = 0; f < fanout; f++)
-            {
-                if (this._g.NodeCount >= this.BudgetMax)
-                {
-                    return; // live ceiling
-                }
-
-                // Re-read per child: a sibling has consumed one of the parent's ports.
-                IReadOnlyList<PortSlot> openSlots = parent == null ? anchors : this._draw.OpenDoors(parent);
-                if (openSlots.Count == 0)
-                {
-                    return; // no spare port to grow from — stop this branch
-                }
-
-                PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
-
-                // Free-growth passes (spine + branch) prefer Body — branches dead-end into pocket
-                // rooms; only routing passes prefer Connector (design-se §2). The joint draw selects
-                // the (anchor slot, template) pair, so the branch's attachment node+port is seed-varying.
-                var rules = new RoomRules("branch", constraints, weights, MinDoors: 1);
-                if (this._draw.Join(openSlots, rules, new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal)) is not
-                    { Room: var child, From: { } slot })
-                {
-                    return; // no admissible (slot, template) — soft-skip the rest of this branch
-                }
-
-                parent = (GraphNode)slot.Node;
-
-                // A child the layout has no place for is rolled back and the next fanout slot is tried, rather than
-                // shipping an unembeddable branch.
-                if (this._layout.Lay(this._g.ToFloorGraph()) != null)
-                {
-                    this._g.RollbackTo(cp);
-                    continue;
-                }
-
-                this.GrowBranch(this._draw.OpenDoors(child), depth - 1, fanout, weights, constraints, rootOrdinal);
-            }
-        }
-
-        private List<PortSlot> PickBranchAnchors()
-        {
-            var anchors = new List<PortSlot>();
-            foreach (GraphNode node in this._g.Nodes)
-            {
-                anchors.AddRange(this._draw.OpenDoors(node));
-            }
-
-            return anchors;
         }
 
         // Records a non-fatal advisory and mirrors it to the log, so silent soft-degradations
@@ -1203,37 +1033,6 @@ internal static class GraphGenerator
         {
             this._warnings.Add(v);
             JmoLogger.Warning(this, $"[ProcGen] {v.Reason}: {v.Detail}");
-        }
-
-        // ── Counts + seeds ──────────────────────────────────────────────────
-
-        private int DrawCount(IntRange? spec, int fallback, string passKey, string tag)
-        {
-            if (spec == null)
-            {
-                return fallback;
-            }
-
-            int span = spec.Max - spec.Min; // >= 0 by IntRange.Validate
-            if (span <= 0)
-            {
-                return spec.Min;
-            }
-
-            var rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, tag));
-            return RangeRoll.Within(spec, rng.GetRndLong(span + 1));
-        }
-
-        // One of the values a required pass kept, on the same seed stream and roll as a draw over the whole range.
-        private int DrawAmong(IReadOnlyList<int> values, string passKey, string tag)
-        {
-            if (values.Count == 1)
-            {
-                return values[0];
-            }
-
-            var rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, tag));
-            return values[(int)rng.GetRndLong(values.Count)];
         }
 
         // ── Result materialization ──────────────────────────────────────────
