@@ -114,10 +114,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
     private void StartCleanupTimer()
     {
-        var timer = new Timer { Name = CleanupTimerName, WaitTime = CleanupIntervalSeconds, Autostart = true };
-        this.AddChild(timer);
-        GameClock.AddPhysicsTimer(this, CleanupTimerName, false);
+        var timer = GameClock.AddPhysicsTimer(this, CleanupTimerName, oneShot: false, CleanupIntervalSeconds);
         timer.Timeout += this.OnCleanupTimerTimeout;
+        if (timer.IsInsideTree()) { timer.Start(); }
     }
 
     private void WatchForRemoval(IAISensor3D sensor, Node sensorNode)
@@ -304,20 +303,13 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         this.MemoryUpdatedEventHandler.Invoke(this, info);
     }
 
+    /// <summary>Files the memory under each category it answers to, parents included, as a sensor's Category Filter matches.</summary>
     private void AddToCategoryCache(Perception3DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
+        if (info.Identity == null) { return; }
 
-        foreach (var category in info.Identity.Categories)
+        foreach (var category in info.Identity.CategoriesAndAncestors)
         {
-            if (category == null)
-            {
-                continue;
-            }
-
             if (!this._memoryByCategory.TryGetValue(category, out var set))
             {
                 set = new HashSet<Perception3DInfo>();
@@ -330,23 +322,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private void RemoveFromCategoryCache(Perception3DInfo info)
     {
-        if (info.Identity?.Categories == null)
-        {
-            return;
-        }
-
-        foreach (var category in info.Identity.Categories)
-        {
-            if (category == null)
-            {
-                continue;
-            }
-
-            if (this._memoryByCategory.TryGetValue(category, out var set))
-            {
-                set.Remove(info);
-            }
-        }
+        foreach (var set in this._memoryByCategory.Values) { set.Remove(info); }
     }
 
     /// <summary>

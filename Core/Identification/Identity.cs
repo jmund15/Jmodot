@@ -35,14 +35,14 @@ public partial class Identity : Resource
             _categories = value;
             _resolvedDecay = null;
             _decayResolved = false;
-            _reachableNames = null;
+            _reachable = null;
         }
     }
 
     private Array<Category> _categories = new();
-    private HashSet<string>? _reachableNames;
-    private int _reachableNamesCount;
-    private int _reachableNamesVersion;
+    private HashSet<Category>? _reachable;
+    private int _reachableCount;
+    private int _reachableVersion;
 
     /// <summary>
     /// Builds a synthesized identity from an owner's own name and category fields. This is THE
@@ -86,19 +86,26 @@ public partial class Identity : Resource
     /// </remarks>
     public bool HasCategory(Category category)
     {
-        if (category == null || Categories == null) { return false; }
+        return category != null && CategoriesAndAncestors.Contains(category);
+    }
 
-        int count = Categories.Count;
-        int version = Category.HierarchyVersion;
-        if (_reachableNames == null || _reachableNamesCount != count || _reachableNamesVersion != version)
+    /// <summary>Every category <see cref="HasCategory"/> answers true for: the ones this identity carries and all their parents.</summary>
+    public IReadOnlySet<Category> CategoriesAndAncestors
+    {
+        get
         {
-            var reachable = new HashSet<Category>();
-            foreach (var own in Categories) { own?.CollectSelfAndAncestors(reachable); }
-            _reachableNames = reachable.Select(c => c.CategoryName).ToHashSet();
-            _reachableNamesCount = count;
-            _reachableNamesVersion = version;
+            int count = Categories?.Count ?? 0;
+            int version = Category.HierarchyVersion;
+            if (_reachable == null || _reachableCount != count || _reachableVersion != version)
+            {
+                var reachable = new HashSet<Category>();
+                foreach (var own in Categories ?? new Array<Category>()) { own?.CollectSelfAndAncestors(reachable); }
+                _reachable = reachable;
+                _reachableCount = count;
+                _reachableVersion = version;
+            }
+            return _reachable;
         }
-        return _reachableNames.Contains(category.CategoryName);
     }
 
     /// <summary>
