@@ -36,12 +36,34 @@ public sealed class FloorGraph : IFloorGraph
             }
         }
 
+        var rooms = new HashSet<StringName>();
+        foreach (var node in nodes)
+        {
+            rooms.Add(node.Id);
+        }
+
+        RequireRoom(rooms, source, "the source");
+        RequireRoom(rooms, sink, "the sink");
+        foreach (var edge in edges)
+        {
+            RequireRoom(rooms, edge.From, "an edge");
+            RequireRoom(rooms, edge.To, "an edge");
+        }
+
         this.Nodes = nodes;
         this.Edges = edges;
         this.Source = source;
         this.Sink = sink;
         this._forwardAdjacency = GraphAnalyzer.BuildForwardAdjacency(edges);
         this._metrics = new GraphAnalyzer(nodes, edges, source, sink).Compute();
+    }
+
+    private static void RequireRoom(HashSet<StringName> rooms, IGraphNode node, string namedBy)
+    {
+        if (!rooms.Contains(node.Id))
+        {
+            throw new ArgumentException($"Room '{node.Id}' is named by {namedBy} but is not one of the graph's rooms.");
+        }
     }
 
     public IReadOnlyList<IGraphNode> Nodes { get; }
