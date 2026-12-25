@@ -140,6 +140,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     private IStatProvider _statProvider = null!;
     private float _currentHealth;
     private float _lastResolvedMaxHealth;
+    private (bool DamageImmune, bool Indestructible)? _authoredGates;
 
     #endregion
 
@@ -159,8 +160,15 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         bb.TryGet(BBDataSig.Stats, out _statProvider);
 
         // Initialize health to its starting maximum value from the definition.
-        _currentHealth = MaxHealth;
+        float startingHealth = MaxHealth;
+        if (!(startingHealth > 0f))
+        {
+            JmoLogger.Error(this, $"{nameof(HealthComponent)} needs a maximum health above 0; it resolved to {startingHealth}.");
+            return false;
+        }
+        _currentHealth = startingHealth;
         _lastResolvedMaxHealth = _currentHealth;
+        _authoredGates ??= (IsDamageImmune, IsIndestructible);
         IsInitialized = true;
         Initialized();
         return true;
@@ -217,8 +225,11 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         _currentHealth = 0;
         _lastResolvedMaxHealth = 0;
         IsDead = false;
-        IsDamageImmune = false;
-        IsIndestructible = false;
+        if (_authoredGates is { } gates)
+        {
+            IsDamageImmune = gates.DamageImmune;
+            IsIndestructible = gates.Indestructible;
+        }
         IsInitialized = false;
     }
 
@@ -264,7 +275,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         // Indestructible: cap at 1HP minimum — takes damage but never dies
         if (IsIndestructible && newHealth <= 0)
         {
-            newHealth = 1f;
+            newHealth = Mathf.Min(1f, _currentHealth);
         }
 
         // Indestructible floor-cap: health unchanged but damage was dealt.
@@ -310,6 +321,12 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     {
         // SAFEGUARD: Standard healing is ignored if the entity is dead.
         // This prevents accidental resurrection from area-of-effect heals.
+        if (!float.IsFinite(amount))
+        {
+            JmoLogger.Warning(this, $"Heal ignored a non-finite amount ({amount}) from '{DescribeSource(source)}'.");
+            return;
+        }
+
         if (amount <= 0 || IsDead || !IsInitialized)
         {
             return;
@@ -330,6 +347,11 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         if (!IsDead || !IsInitialized)
         {
             JmoLogger.Warning(this, $"Can't resurrect an entity that isn't dead!");
+            return;
+        }
+        if (float.IsNaN(healthOnRevive))
+        {
+            JmoLogger.Warning(this, $"Resurrect ignored a NaN health from '{DescribeSource(source)}'.");
             return;
         }
 
@@ -369,13 +391,6 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         {
             return;
         }
-        if (_currentHealth <= 0f)
-        {
-            // SetHealth returns before its death transition when health does not change.
-            IsDead = true;
-            OnDied.InvokeIsolated(new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind), OnDiedSubscriberFault);
-            return;
-        }
         SetHealth(0, source, kind);
     }
 
@@ -399,6 +414,11 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     {
         if (!IsInitialized)
         {
+            return;
+        }
+        if (float.IsNaN(value))
+        {
+            JmoLogger.Warning(this, $"SetCurrentHealth ignored a NaN value from '{DescribeSource(source)}'.");
             return;
         }
 
@@ -458,9 +478,17 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         // Clamp the new health value within the valid range [0, MaxHealth].
         _currentHealth = Mathf.Clamp(newHealth, 0, maxHealth);
 
-        // If no actual change occurred after clamping, do nothing.
-        if (Mathf.IsEqualApprox(_currentHealth, previousHealth))
+        // Death is owed by the state, not by the size of the change: a residue above zero can clamp to a
+        // change too small to report, and a living body can already stand at zero.
+        bool deathOwed = _currentHealth <= 0f && !IsDead;
+        bool unchanged = Mathf.IsEqualApprox(_currentHealth, previousHealth);
+        if (unchanged && !(deathOwed && _currentHealth != previousHealth))
         {
+            if (deathOwed)
+            {
+                EnterDeath(new HealthChangeEventArgs(
+                    _currentHealth, previousHealth, maxHealth, source, kind, impactDirection, incomingMagnitudeScale));
+            }
             return;
         }
 
@@ -496,9 +524,14 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         // This method only handles the transition to death. Resurrection is handled explicitly.
         if (_currentHealth <= 0 && !IsDead)
         {
-            IsDead = true;
-            OnDied.InvokeIsolated(eventArgs, OnDiedSubscriberFault);
+            EnterDeath(eventArgs);
         }
+    }
+
+    private void EnterDeath(HealthChangeEventArgs args)
+    {
+        IsDead = true;
+        OnDied.InvokeIsolated(args, OnDiedSubscriberFault);
     }
 
     private void OnDiedSubscriberFault(Delegate sub, Exception ex) =>

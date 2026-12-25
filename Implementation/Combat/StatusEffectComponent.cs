@@ -6,6 +6,7 @@ using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Combat.Status;
 using Jmodot.Core.Components;
+using Jmodot.Core.Pooling;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Health;
 using Jmodot.Core.Identification;
@@ -23,7 +24,7 @@ using Shared;
 /// Acts as a container for StatusRunner nodes and a registry for active Tags.
 /// </summary>
 [GlobalClass] // TODO: ideally should be a 'Tool'
-public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvider
+public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvider, IPoolResetable
 {
     #region IBlackboardProvider Implementation
     /// <summary>
@@ -277,6 +278,8 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
 
         if (runners.Count > 0) { JmoLogger.Info(this, $"[Status] Cleared {runners.Count} effects."); }
     }
+
+    public void OnPoolReset() => ClearAll();
     #endregion
 
     #region Stack Policy Evaluation
