@@ -52,11 +52,15 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     public DirectionSet3D MovementDirections { get; private set; } = null!;
 
     /// <summary>
-    /// The collection of all environmental considerations the AI will use to make decisions.
-    /// Order is insertion order; the channel sum is order-independent so array order does not
-    /// change the outcome, only the debug/eval evaluation order.
+    /// The terms every entity of this kind steers by. A base scene fills this list, and an inherited scene that
+    /// edits it replaces the whole list, so add a creature's own terms to Extra Considerations.
     /// </summary>
     [Export] private GColl.Array<BaseAIConsideration3D> _considerations = new();
+
+    /// <summary>
+    /// This creature's own terms, added to the ones above. All terms are summed, so their order does not matter.
+    /// </summary>
+    [Export] private GColl.Array<BaseAIConsideration3D> _extraConsiderations = new();
 
     /// <summary>
     /// The processor-owned navigation path consideration. Evaluated separately from the
@@ -82,7 +86,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     [Export] private bool _snapToDirectionSet = false;
 
     /// <summary>
-    /// Static (Inspector-authored) considerations concatenated with runtime-registered ones in
+    /// Inspector-authored considerations (standing, then extra) concatenated with runtime-registered ones in
     /// insertion order. Order is deterministic for debug/eval; the channel sum is order-independent.
     /// </summary>
     public IReadOnlyList<BaseAIConsideration3D> ActiveConsiderations { get; private set; }
@@ -249,9 +253,11 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (_considerations.Count == 0) { warnings.Add("No considerations are assigned. The AI will have no environmental awareness."); }
+        if (_considerations.Count == 0 && _extraConsiderations.Count == 0) { warnings.Add("No considerations are assigned. The AI will have no environmental awareness."); }
         warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Considerations", _considerations));
         warnings.AddRange(ConfigWarnings.AgentSlotWarnings("Considerations", _considerations, this));
+        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Extra Considerations", _extraConsiderations));
+        warnings.AddRange(ConfigWarnings.AgentSlotWarnings("Extra Considerations", _extraConsiderations, this));
         if (MovementDirections == null || !MovementDirections.Directions.Any()) { warnings.Add("No movement directions are defined. The AI will not know how to score potential moves."); }
         if (_navPathConsideration == null && GetParent()?.FindChild("AINavigator3D") != null)
         {
@@ -287,7 +293,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
         _runtimes.Clear();
 
         // Initialize each consideration, allowing them to perform setup tasks (e.g., caching data).
-        foreach (var consideration in _considerations)
+        foreach (var consideration in AuthoredConsiderations)
         {
             if (consideration == null) { continue; }
             consideration.Initialize(MovementDirections);
@@ -344,7 +350,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// runtime, so the cache cannot answer who currently owns a term.
     /// </summary>
     public bool IsConsiderationRegistered(BaseAIConsideration3D consideration)
-        => _considerations.Contains(consideration) || _runtimeConsiderations.Contains(consideration);
+        => AuthoredConsiderations.Contains(consideration) || _runtimeConsiderations.Contains(consideration);
 
     /// <summary>
     /// Unregisters a previously registered runtime consideration.
@@ -374,10 +380,12 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
     private void RebuildActiveConsiderations()
     {
-        ActiveConsiderations = _considerations
+        ActiveConsiderations = AuthoredConsiderations
             .Concat(_runtimeConsiderations)
             .ToList();
     }
+
+    private IEnumerable<BaseAIConsideration3D> AuthoredConsiderations => _considerations.Concat(_extraConsiderations);
 
     /// <summary>
     /// Temporarily overrides the processor's nav path consideration. Used by BT actions
