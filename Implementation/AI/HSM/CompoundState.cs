@@ -74,6 +74,9 @@ using Shared.GodotExceptions;
 
         protected override bool OffersMovementOverride => false;
 
+        /// <summary>A compound is ready to be left when the state running inside it is.</summary>
+        public override bool CanExit(State newState) => PrimarySubState is not { IsActive: true } inner || inner.CanExit(newState);
+
         protected override StateGuard InnerGuard => PrimarySubState is { IsActive: true } inner ? inner.GuardInForce : StateGuard.Open;
 
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
@@ -235,6 +238,14 @@ using Shared.GodotExceptions;
                 return;
             }
 
+            // Only the running state moves the machine. A late signal can come from a state that was already left, or from
+            // inside a compound that was left and still remembers its last state.
+            if (PrimarySubState != oldSubState || !oldSubState.IsActive)
+            {
+                JmoLogger.Debug(this, $"[HSM] Received transition from '{oldSubState.Name}', but current state is '{PrimarySubState?.Name}'. Ignoring stale transition.");
+                return;
+            }
+
             // Transition Guard: If not urgent, check if the old state allows exiting.
             // Primarily used for exported StateTransitions in the inspector that don't have all the contextual informtion about the running state.
             if (!urgent && !PrimarySubState.CanExit(newSubState))
@@ -255,13 +266,6 @@ using Shared.GodotExceptions;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
                 ActiveRule = null;
                 oldSubState.MoveCommitted = MoveCommitted;
-                return;
-            }
-
-            if (PrimarySubState != oldSubState)
-            {
-                // This can happen if a transition signal arrives late, after another transition has already occurred.
-                JmoLogger.Debug(this, $"[HSM] Received transition from '{oldSubState.Name}', but current state is '{PrimarySubState.Name}'. Ignoring stale transition.");
                 return;
             }
 
