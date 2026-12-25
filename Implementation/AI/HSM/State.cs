@@ -120,7 +120,8 @@ public partial class State : Node, IState
 
     /// <summary>
     /// The strategy this state holds from enter to exit; null holds none. Asked once per entry, before
-    /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first.
+    /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first, and again by
+    /// <see cref="ReclaimMovement"/>.
     /// </summary>
     protected virtual BaseMovementStrategy3D? PickMovementStrategy()
         => OffersMovementOverride ? MovementStrategyOverride : null;
@@ -350,6 +351,16 @@ public partial class State : Node, IState
             return;
         }
         _claimedProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)strategy);
+    }
+
+    /// <summary>
+    /// Gives back the movement override and asks <see cref="PickMovementStrategy"/> again, for a state whose choice
+    /// changes while it runs.
+    /// </summary>
+    protected void ReclaimMovement()
+    {
+        ReleaseMovement();
+        ClaimMovement();
     }
 
     // Released on the processor that was claimed, because the blackboard may name another by now, or a freed one.

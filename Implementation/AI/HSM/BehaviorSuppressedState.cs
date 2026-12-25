@@ -34,6 +34,9 @@ using GColl = Godot.Collections;
 /// does this status uniquely behave?" in the polymorphic Profile family.
 /// </para>
 /// <para>
+/// The profile is picked again when the active statuses change while the state runs.
+/// </para>
+/// <para>
 /// The state ends itself once none of its statuses is active, and goes to the start state of its compound. It asks
 /// after every rule and transition, so a death on the thaw tick still wins.
 /// </para>
@@ -115,35 +118,20 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     {
         base.OnEnter();
         BB.Set(BBDataSig.BehaviorSuppressed, true);
-        if (_activeProfile == null) { return; }
-
-        ApplyDefaults(_activeProfile);
-        _activeProfile.OnSuppressionEnter(this);
+        BeginProfile();
     }
 
-    protected override void OnProcessFrame(float delta)
+    protected override void OnProcessPhysics(float delta)
     {
-        base.OnProcessFrame(delta);
+        base.OnProcessPhysics(delta);
+        PickProfileAgain();
         _activeProfile?.OnSuppressionProcess(this, delta);
     }
 
     protected override void OnExit()
     {
         BB.Set(BBDataSig.BehaviorSuppressed, false);
-        if (_activeProfile != null)
-        {
-            var profile = _activeProfile;
-            _activeProfile = null;
-            try
-            {
-                profile.OnSuppressionExit(this);
-            }
-            catch (System.Exception ex)
-            {
-                JmoLogger.Error(this, $"Profile OnSuppressionExit threw: {ex.Message}");
-            }
-            RestoreDefaults(profile);
-        }
+        EndProfile();
         base.OnExit();
     }
 
@@ -169,6 +157,41 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
                 .Select(tag => $"Profile Map lists the status '{tag.TagId}', which Shared Defaults lacks, so that status never starts this state. Add it to the shared set."));
         }
         return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
+    }
+
+    // Once nothing suppresses, the state is about to end, and it keeps its last profile until it does.
+    private void PickProfileAgain()
+    {
+        if (!IsSuppressed() || ResolveActiveProfile() == _activeProfile) { return; }
+
+        EndProfile();
+        ReclaimMovement();
+        BeginProfile();
+    }
+
+    private void BeginProfile()
+    {
+        if (_activeProfile == null) { return; }
+
+        ApplyDefaults(_activeProfile);
+        _activeProfile.OnSuppressionEnter(this);
+    }
+
+    private void EndProfile()
+    {
+        if (_activeProfile == null) { return; }
+
+        var profile = _activeProfile;
+        _activeProfile = null;
+        try
+        {
+            profile.OnSuppressionExit(this);
+        }
+        catch (System.Exception ex)
+        {
+            JmoLogger.Error(this, $"Profile OnSuppressionExit threw: {ex.Message}");
+        }
+        RestoreDefaults(profile);
     }
 
     private BehaviorAlterationProfile? ResolveActiveProfile()
