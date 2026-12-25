@@ -2,6 +2,7 @@ namespace Jmodot.Core.Dispositions;
 
 using Godot;
 using Godot.Collections;
+using Jmodot.Core.Shared.Attributes;
 
 /// <summary>
 ///     Designer-authored set of directional <see cref="DispositionEntry" /> rows, read by a
@@ -11,7 +12,7 @@ using Godot.Collections;
 public partial class DispositionTable : Resource
 {
     /// <summary>Who feels how about whom. The closest matching entry wins.</summary>
-    [Export] public Array<DispositionEntry> Entries { get; private set; } = new();
+    [Export, RequiredExport] public Array<DispositionEntry> Entries { get; private set; } = new();
 
     #region Test Helpers
 #if TOOLS

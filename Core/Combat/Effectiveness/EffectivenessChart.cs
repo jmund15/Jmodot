@@ -21,15 +21,20 @@ public partial class EffectivenessChart : Resource
     [Export] public Array<EffectivenessEntry> Entries { get; private set; } = new();
 
     /// <summary>
-    /// Explicit C# validation call (Godot 4.7.1 has no post-load Resource data-validation hook),
-    /// invoked from the wiring site and <c>EnsureInitializedForTests</c>. Rejects a null row, a duplicate
-    /// <c>(Attacker, Defender)</c> pair, a negative or non-finite <c>Multiplier</c>, an <c>Immunity</c>
-    /// row with a non-<c>1.0</c> <c>Multiplier</c>, and a missing required export — each throws
-    /// <see cref="ResourceConfigurationException"/> after logging via <see cref="JmoLogger.Error"/>.
+    /// Rejects a missing row list, a null row, a duplicate <c>(Attacker, Defender)</c> pair, a negative or
+    /// non-finite <c>Multiplier</c>, an <c>Immunity</c> row with a non-<c>1.0</c> <c>Multiplier</c>, and a
+    /// missing required export. <see cref="EffectivenessResolver"/> calls it at construction; call it earlier
+    /// to refuse a broken chart before anything else is set up.
     /// </summary>
+    /// <exception cref="ResourceConfigurationException">The chart breaks one of those rules.</exception>
     public void Validate()
     {
-        if (Entries == null) { return; }
+        if (Entries == null)
+        {
+            const string noListMsg = "EffectivenessChart.Entries is missing; a chart with no rows holds an empty array.";
+            JmoLogger.Error(this, noListMsg);
+            throw new ResourceConfigurationException(noListMsg, this);
+        }
 
         var seenPairs = new HashSet<(string, string)>();
         foreach (var entry in Entries)
@@ -42,8 +47,6 @@ public partial class EffectivenessChart : Resource
             }
             entry.ValidateRequiredExports();
 
-            // One predicate, shared with the seeder: a value this rejects must also be unwritable by the
-            // chart's only authoring route, or the loader rejects what the seeder just emitted.
             if (!EffectivenessEntry.IsValueLegal(entry.Multiplier, entry.Kind, out string illegalReason))
             {
                 var msg = $"EffectivenessEntry '{entry.ResourceName}' {illegalReason}: {entry.Multiplier}.";

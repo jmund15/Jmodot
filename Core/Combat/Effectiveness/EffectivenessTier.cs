@@ -2,8 +2,8 @@ namespace Jmodot.Core.Combat.Effectiveness;
 
 /// <summary>
 /// Player-facing label for a resolved effectiveness magnitude. Four tiers; the boundary
-/// thresholds (0.0, 1.0) are semantically anchored and are NOT tunable content — 0.0 is the
-/// absolute-immunity signal (Invariant 20) and 1.0 is the identity/unscaled neutral anchor.
+/// thresholds (0.0, 1.0) are semantically anchored and are NOT tunable content — 0.0 means
+/// immune and 1.0 is the identity/unscaled neutral anchor.
 /// </summary>
 public enum EffectivenessTier
 {
@@ -20,10 +20,9 @@ public enum EffectivenessTier
 public static class EffectivenessTierMapper
 {
     /// <summary>
-    /// Maps a resolved effectiveness scale to its tier: <c>0.0 → Immune</c> (the Invariant-20
-    /// immunity signal), then a symmetric 1e-4 band around the 1.0 identity anchor labels
-    /// <c>Neutral</c>, below it <c>Resisted</c> and above it <c>Effective</c>. Negative input is OUT of domain — <see cref="EffectivenessAlgorithm.Resolve"/>
-    /// never returns negative (Invariant 11) — so a negative scale is guarded as
+    /// Maps a resolved effectiveness scale to its tier: <c>0.0 → Immune</c>, then a symmetric 1e-4 band
+    /// around the 1.0 identity anchor labels <c>Neutral</c>, below it <c>Resisted</c> and above it
+    /// <c>Effective</c>. Negative input is out of domain, and is read as
     /// <see cref="EffectivenessTier.Immune"/> (the least-harmful label) rather than left unhandled.
     /// </summary>
     public static EffectivenessTier TierOf(float scale)

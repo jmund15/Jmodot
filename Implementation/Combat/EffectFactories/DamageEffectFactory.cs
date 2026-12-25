@@ -151,4 +151,11 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
             Visual = TargetVisualEffect,
         };
     }
+
+    #region Test Helpers
+#if TOOLS
+    internal void SetDamageDefinitionForTesting(BaseFloatValueDefinition definition) => _damageDefinition = definition;
+    internal void SetKnockbackDefinitionForTesting(BaseFloatValueDefinition? definition) => _knockbackDefinition = definition;
+#endif
+    #endregion
 }

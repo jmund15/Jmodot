@@ -1,38 +1,45 @@
 namespace Jmodot.Core.Dispositions;
 
+using System.Collections.Generic;
+using Godot;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
-///     The one slot holding the scope now in force. A scope enters before its descendants ready and exits
+///     The scopes now entered, and the one in force. A scope enters before its descendants ready and exits
 ///     when it leaves the tree. A reader takes it from here, which also serves a node spawned outside the
 ///     scope's subtree.
 /// </summary>
+/// <remarks>
+///     Scopes nest: the newest one still standing is in force, and when it leaves, the one entered before it
+///     applies again. A scope that is a node counts only while it is in the tree and nothing is tearing it down.
+/// </remarks>
 public static class DispositionScope
 {
-    public static IDispositionScope? Active { get; private set; }
+    private static readonly List<IDispositionScope> Entered = new();
 
-    /// <summary>Claims the slot for <paramref name="scope" />. A second claim while another scope holds it
-    /// warns and takes over — the newest scope owns the slot.</summary>
+    /// <summary>The scope in force, or null when none stands.</summary>
+    public static IDispositionScope? Active
+    {
+        get
+        {
+            for (int i = Entered.Count - 1; i >= 0; i--)
+            {
+                if (Entered[i] is not Node node || node.IsLiveInTree()) { return Entered[i]; }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Puts <paramref name="scope" /> in force, over every scope entered before it.</summary>
     public static void Enter(IDispositionScope scope)
     {
-        if (Active != null && !ReferenceEquals(Active, scope))
-        {
-            JmoLogger.Warning(typeof(DispositionScope),
-                $"[Dispositions] Disposition scope '{Active.GetType().Name}' was still active when '{scope.GetType().Name}' entered; the newest scope takes over.");
-        }
-        Active = scope;
+        // A node freed without leaving would otherwise be held for good.
+        Entered.RemoveAll(entered => ReferenceEquals(entered, scope)
+                                     || (entered is GodotObject held && !GodotObject.IsInstanceValid(held)));
+        Entered.Add(scope);
     }
 
-    /// <summary>Releases the slot, but only for its owner: an <c>Exit</c> from a scope that does not hold
-    /// the slot warns and changes nothing, so a stale teardown cannot clear a live scope.</summary>
-    public static void Exit(IDispositionScope scope)
-    {
-        if (ReferenceEquals(Active, scope))
-        {
-            Active = null;
-            return;
-        }
-        JmoLogger.Warning(typeof(DispositionScope),
-            $"[Dispositions] Disposition scope '{scope.GetType().Name}' tried to exit but '{Active?.GetType().Name ?? "none"}' holds the slot; ignored.");
-    }
+    /// <summary>Takes <paramref name="scope" /> out, wherever it stands. A scope that is not entered is ignored.</summary>
+    public static void Exit(IDispositionScope scope) => Entered.RemoveAll(entered => ReferenceEquals(entered, scope));
 }

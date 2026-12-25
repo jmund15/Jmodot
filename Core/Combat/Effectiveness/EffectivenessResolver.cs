@@ -11,38 +11,32 @@ using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// <see cref="IEffectivenessResolver"/> implementation backed by an <see cref="EffectivenessChart"/>.
-/// The chart is constructor-injected (no ambient registry lookup); the resolver snapshots the chart's
-/// rows once at construction, so the per-hit cost is the row scan alone and never a Resource read
-/// (Invariant 13, never cached on the shared <c>.tres</c>). Each hit resolves the attacker/defender
-/// nodes once to an optional <see cref="ICategoryWeightProvider"/> (cached per node, delegate included,
-/// so pooled/freed nodes never leak or go stale — a plain Dictionary would), then delegates to the pure
-/// <see cref="EffectivenessAlgorithm"/>, which builds one category-distance map per carried category
-/// rather than re-walking the hierarchy per candidate row.
+/// The resolver keeps its own list of the chart's rows, taken at construction. Each hit looks up the
+/// <see cref="ICategoryWeightProvider"/> above each node as the tree stands then, so a node that changes
+/// holder is weighed by the new one, and delegates to <see cref="EffectivenessAlgorithm"/>.
 /// </summary>
 public sealed class EffectivenessResolver : IEffectivenessResolver
 {
     private readonly List<EffectivenessEntry> _entries;
-    private readonly ConditionalWeakTable<Node, ProviderHandle> _providerCache = new();
+    // Keyed by the provider, never by the node asked about: a node changes holder, a provider's delegate does not.
+    private readonly ConditionalWeakTable<ICategoryWeightProvider, ProviderHandle> _providerHandles = new();
 
     // One reusable sink, cleared per resolution: hit resolution is main-thread and non-reentrant, and a
     // fresh instance per hit would allocate two lists on every collision in the game.
     private readonly EffectivenessDiagnostics _diagnostics = new();
 
-    /// <summary>Snapshots the chart's non-null rows, validating each one's required exports; throws
-    /// <see cref="System.ArgumentNullException"/> for a null chart.</summary>
+    /// <summary>Validates the chart and takes its rows.</summary>
+    /// <exception cref="System.ArgumentNullException"><paramref name="chart"/> is null.</exception>
+    /// <exception cref="Jmodot.Implementation.Shared.GodotExceptions.ResourceConfigurationException">The chart fails
+    /// <see cref="EffectivenessChart.Validate"/>.</exception>
     public EffectivenessResolver(EffectivenessChart chart)
     {
         if (chart == null)
         {
             throw new System.ArgumentNullException(nameof(chart), "EffectivenessResolver requires a non-null EffectivenessChart.");
         }
-        _entries = new List<EffectivenessEntry>();
-        foreach (var entry in chart.Entries)
-        {
-            if (entry == null) { continue; }
-            entry.ValidateRequiredExports();
-            _entries.Add(entry);
-        }
+        chart.Validate();
+        _entries = new List<EffectivenessEntry>(chart.Entries);
     }
 
     /// <inheritdoc />
@@ -79,7 +73,7 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
         // Only a non-neutral resolution is an event. Neutral is the overwhelming majority of hits, and
         // logging it would bury the matchups this chart exists to make legible. Naming the winning
         // entries is what makes the line answerable — a bare multiplier cannot say which cell produced it.
-        if (!Mathf.IsEqualApprox(scale, 1.0f))
+        if (!Mathf.IsEqualApprox(scale, 1.0f) && JmoLogger.IsEnabled(LogLevel.Info))
         {
             JmoLogger.Info(typeof(EffectivenessResolver),
                 $"[Effectiveness] {Describe(attacker)} → {Describe(defender)}: ×{scale:F2} via {DescribeWinners()}");
@@ -99,21 +93,15 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
             e => $"{e.Attacker?.CategoryName}×{e.Defender?.CategoryName}={e.Multiplier:F2}{(e.Kind == EffectivenessCellKind.Immunity ? " (Immunity)" : "")}"));
     }
 
-    /// <summary>Resolves <paramref name="node"/>'s owning <see cref="ICategoryWeightProvider"/> behind
-    /// its cached weight delegate, never null: absence (null node, or no implementer on the ancestor
-    /// chain) yields the intrinsic sentinel (weight 1.0). Only a FOUND provider is cached — absence is a
-    /// statement about the node's position in the tree at one instant, and pooled nodes are resolved
-    /// before they are parented, so caching it would pin the intrinsic answer onto a node that later
-    /// acquires a real provider.</summary>
+    /// <summary>The weight lookup of the <see cref="ICategoryWeightProvider"/> at or above
+    /// <paramref name="node"/> now, never null: a null node, or one with no provider above it, weighs every
+    /// category 1.0.</summary>
     private ProviderHandle ResolveProvider(Node? node)
     {
         if (node == null) { return s_intrinsic; }
-        if (_providerCache.TryGetValue(node, out var cached)) { return cached; }
         var provider = node.FindFirstAncestorOfType<ICategoryWeightProvider>(includeSelf: true);
         if (provider == null) { return s_intrinsic; }
-        var handle = new ProviderHandle(provider);
-        _providerCache.Add(node, handle);
-        return handle;
+        return _providerHandles.GetValue(provider, s_newHandle);
     }
 
     /// <summary>A resolved provider paired with its weight delegate, so the hot path allocates no
@@ -126,6 +114,9 @@ public sealed class EffectivenessResolver : IEffectivenessResolver
     }
 
     private static readonly ProviderHandle s_intrinsic = new(new IntrinsicWeightProvider());
+
+    private static readonly ConditionalWeakTable<ICategoryWeightProvider, ProviderHandle>.CreateValueCallback
+        s_newHandle = provider => new ProviderHandle(provider);
 
     private sealed class IntrinsicWeightProvider : ICategoryWeightProvider
     {

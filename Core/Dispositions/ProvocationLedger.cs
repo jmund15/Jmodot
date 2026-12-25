@@ -48,5 +48,6 @@ public sealed class ProvocationLedger
                                 && r.Aggressor.CategoryName == aggressor.CategoryName);
 
     private static bool SharesLineage(Category a, Category b)
-        => a.IsOrDescendsFrom(b) || b.IsOrDescendsFrom(a);
+        => CategoryPairMatcher.DistancesFrom(a).ContainsKey(b.CategoryName)
+           || CategoryPairMatcher.DistancesFrom(b).ContainsKey(a.CategoryName);
 }
