@@ -151,6 +151,10 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             this.HookSegment(segment);
             if (segment.Body.IsInsideTree()) { NormalizeWorldBasis(segment.Body); }
         }
+
+        // Back in the tree with no units (_history exists only after _Ready): the removal freed them, as a pool
+        // taking the head back does, so the body is grown again.
+        if (this._history != null && this.Segments.Count == 0) { this._spawnProbesLeft = SpawnGroundProbeFrames; }
     }
 
     public override void _ExitTree()
@@ -192,7 +196,8 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
         if (Engine.IsEditorHint()) { return; }
         if (this._promotionGroundRetryPending) { this.ResolveSplits(retryDue: true); }
         if (this._head == null || this._history == null) { return; }
-        if (this._spawnProbesLeft > 0) { this.TrySpawnInitialSegments(); }
+        // A dead head waits rather than giving up: a pool may revive it.
+        if (this._spawnProbesLeft > 0 && this._headHealth is not { IsDead: true }) { this.TrySpawnInitialSegments(); }
         if (this._segments.Count == 0) { return; }
 
         var headPosition = this._head.GlobalPosition;
