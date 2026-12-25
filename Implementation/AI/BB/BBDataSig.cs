@@ -40,6 +40,8 @@ public static partial class BBDataSig
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
     public static readonly StringName HitboxComponent = new("HitboxComponent");
     public static readonly StringName StatusEffects = new("StatusEffectComponent");
+    /// <summary>A bool: true while a <c>BehaviorSuppressedState</c> runs on this entity, false otherwise.</summary>
+    public static readonly StringName BehaviorSuppressed = new("BehaviorSuppressed");
     public static readonly StringName AINavComp = new("AINavComp");
     public static readonly StringName DetectComp = new("DetectComp");
     public static readonly StringName SquadComp = new("SquadComp");
