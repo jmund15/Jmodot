@@ -191,8 +191,10 @@ internal sealed class FloorNeeds
         };
     }
 
+    /// <summary>The most main-path lengths a fault or a line of advice goes through.</summary>
+    internal const int MostLengthsExplained = 12;
+
     private const int DefaultLength = 3;
-    private const int MostLengthsExplained = 12;
 
     // The entrance and exit slots, then the listed pins: the order the generator lets a later pin take an index.
     private IEnumerable<(int Index, PinnedPlacement Pin)> PinPlaces(int length)

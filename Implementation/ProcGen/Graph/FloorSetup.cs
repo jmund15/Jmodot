@@ -233,8 +233,10 @@ public static class FloorSetup
         IntRange? length = config.Spine?.Length;
         if (length != null)
         {
-            var dropped = FloorNeeds.ValuesOf(length, 0).Where(value => !kept.Contains(value)).ToList();
-            foreach (var group in dropped.Take(12).GroupBy(value => needs.WhyNot(Math.Max(1, value))))
+            // Stopped at what is shown: the range as written can be far longer than the lengths that fit.
+            var dropped = FloorNeeds.ValuesOf(length, 0).Where(value => !kept.Contains(value))
+                .Take(FloorNeeds.MostLengthsExplained);
+            foreach (var group in dropped.GroupBy(value => needs.WhyNot(Math.Max(1, value))))
             {
                 advice.Add($"A main path of {string.Join(" or ", group)} rooms is never drawn: {group.Key}.");
             }
