@@ -20,10 +20,9 @@ public partial class DistanceScaledDamageEffectFactory : CombatEffectFactory
     [Export, RequiredExport] private BaseFloatValueDefinition _damageDefinition = null!;
 
     /// <summary>
-    /// Base knockback force. Empty means none; impact speed still adds through Knockback Velocity Scaling.
+    /// Knockback force, which impact speed then multiplies. Empty means the hit does not push.
     /// </summary>
     [Export] private BaseFloatValueDefinition? _knockbackDefinition;
-
 
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
 

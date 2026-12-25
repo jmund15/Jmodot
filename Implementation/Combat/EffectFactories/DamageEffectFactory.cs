@@ -50,7 +50,7 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
     [Export(PropertyHint.Range, "1.0,10.0,0.01")] public float DefaultCritMultiplier { get; set; } = 1.5f;
 
     /// <summary>
-    /// Base knockback force. Empty means none; impact speed still adds through Knockback Velocity Scaling.
+    /// Knockback force, which impact speed then multiplies. Empty means the hit does not push.
     /// </summary>
     [ExportGroup("Knockback")]
     [Export] private BaseFloatValueDefinition? _knockbackDefinition;
