@@ -23,6 +23,7 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
     private readonly List<BlackboardGraph> _children = new();
     private bool _disposed;
     private bool _anyKeyHooked;
+    private bool _watchingRemoval;
     private readonly Dictionary<StringName, GraphKeyState> _keyStates = new();
 
     /// <summary>
@@ -205,6 +206,17 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
         {
             return;
         }
+        ReleaseSubgraph();
+
+        // Godot frees children when the parent node is freed — no need to QueueFree _local explicitly.
+        if (GodotObject.IsInstanceValid(this))
+        {
+            QueueFree();
+        }
+    }
+
+    private void ReleaseSubgraph()
+    {
         _disposed = true;
 
         // Snapshot — children mutate _children via DetachParent during their own dispose.
@@ -221,15 +233,21 @@ public partial class BlackboardGraph : Node, IBlackboardGraph
             _local.AnyKeyChanged -= OnLocalAnyKeyChanged;
             _anyKeyHooked = false;
         }
-
-        // Godot frees children when the parent node is freed — no need to QueueFree _local explicitly.
-        if (GodotObject.IsInstanceValid(this))
-        {
-            QueueFree();
-        }
     }
 
-    public override void _ExitTree() => DisposeSubgraph();
+    // A reparent leaves the tree too, so a graph kept alive is disposed only once it is seen not to come back.
+    public override void _EnterTree()
+    {
+        if (_watchingRemoval || Engine.IsEditorHint()) { return; }
+        _watchingRemoval = true;
+        this.OnRemovedFromTree(DisposeSubgraph);
+    }
+
+    public override void _Notification(int what)
+    {
+        // A freed graph cannot come back, so it releases at once.
+        if (what == NotificationPredelete && _watchingRemoval && !_disposed) { ReleaseSubgraph(); }
+    }
 
     public void Subscribe(StringName key, Action<object> callback, ScopeWatchMode mode)
     {
