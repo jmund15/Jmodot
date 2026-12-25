@@ -268,7 +268,8 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
     #endregion
     #region Core Logic
 
-    private void Activate()
+    /// <summary>Lets hits land again after <see cref="Deactivate"/>.</summary>
+    public void Activate()
     {
         if (IsActive) { return; }
         // Passive detection. We don't scan for others (Monitoring=False),
@@ -282,7 +283,8 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         IsActive = true;
     }
 
-    private void Deactivate()
+    /// <summary>No hit lands from this call on, for a body that stays in the tree while out of play, as in a pool.</summary>
+    public void Deactivate()
     {
         if (!IsActive) { return; }
         IsActive = false;
