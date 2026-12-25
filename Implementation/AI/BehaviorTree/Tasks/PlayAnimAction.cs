@@ -24,9 +24,8 @@ using Shared;
 /// </para>
 /// <para>
 /// An empty <see cref="Clip" /> claims nothing, so the enclosing state (or the entity's fallback
-/// tier) keeps the body — but nothing then raises the AnimFinished this action waits on either, so
-/// the action holds Running for as long as its parent lets it. It is a silent leaf, never a wait
-/// shape; the configuration warning says so.
+/// tier) keeps the body, and the action succeeds on entry because there is no clip to wait for. It is
+/// a no-op, never a wait shape; the configuration warning says so.
 /// </para>
 /// </remarks>
 [GlobalClass, Tool]
