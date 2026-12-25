@@ -360,7 +360,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     public bool TryAttachTo(IAttachmentHost host)
     {
         if (host == null) { return false; }
-        if (this.IsReattachOnCooldown) { return false; }
+        if (this.IsOwnerDead || this.IsReattachOnCooldown) { return false; }
         if (!host.TryReserve(this, out _)) { return false; }
         if (this.TryClaimPositionalAuthority()) { return true; }
 
@@ -368,6 +368,9 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
         this.ReleaseAttachment(DetachCause.RiderAborted);
         return false;
     }
+
+    // A killed body can linger in the tree; its death released the ride and it takes no new one.
+    private bool IsOwnerDead => this._health is { IsDead: true };
 
     private StringName? _claimKey;
     private StringName ClaimKey => this._claimKey ??= OwnedSlot.KeyFor(this);
@@ -380,7 +383,7 @@ public partial class AttachmentRiderComponent3D : Node3D, IComponent, IBlackboar
     {
         // Enforced here rather than at the caller: every route onto a host passes through this claim, so
         // a refusal reads to the BT as an ordinary failed attach and the task retries on its own cadence.
-        if (this.IsReattachOnCooldown) { return false; }
+        if (this.IsOwnerDead || this.IsReattachOnCooldown) { return false; }
 
         if (this._movement == null)
         {
