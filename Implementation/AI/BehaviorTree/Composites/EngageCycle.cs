@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Core.AI;
 using Core.AI.BB;
-using Core.AI.BehaviorTree.Conditions;
 using Jmodot.Implementation.AI.Navigation.Goals;
 using Shared;
 using Shared.GodotExceptions;
@@ -88,7 +87,7 @@ public partial class EngageCycle : CompositeTask
     private bool PositionHeld()
     {
         if (PickEngageGate(StartChecks) is not { GateBand: { } band } gate) { return true; }
-        return gate.MeasureDistance() is { } distance
+        return gate.MeasureDistance(Agent, BB) is { } distance
                && EngageCycleDistances.HoldsEngagement(distance, band, GateClearance);
     }
 
@@ -96,7 +95,7 @@ public partial class EngageCycle : CompositeTask
     /// The one rule that picks the cycle's engage gate, for the runtime hold and the warnings alike:
     /// the first distance condition, in authored order, that has a band.
     /// </summary>
-    private static IDistanceBandGate? PickEngageGate(IReadOnlyList<BTCondition> conditions)
+    private static IDistanceBandGate? PickEngageGate(IReadOnlyList<AICondition> conditions)
     {
         for (int i = 0; i < conditions.Count; i++)
         {

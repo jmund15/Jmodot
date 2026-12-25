@@ -2,7 +2,8 @@ namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
 using Jmodot.Core.Shared;
 using System;
-using Core.AI.BehaviorTree.Conditions;
+using Core.AI;
+using Core.AI.BB;
 using Core.Combat;
 using Core.Combat.Reactions;
 using Godot;
@@ -11,7 +12,7 @@ using Implementation.AI.BB;
 using Implementation.Shared;
 
 /// <summary>
-/// BTCondition that returns true when a CombatResult of the configured type and
+/// True when a CombatResult of the configured type and
 /// magnitude occurred within the configured time window. Reads from CombatLog on
 /// the BB; pairs with CombatLogger on the entity to populate the log.
 /// <para>
@@ -24,7 +25,7 @@ using Implementation.Shared;
 /// </para>
 /// </summary>
 [GlobalClass, Tool]
-public partial class RecentHitCondition : BTCondition
+public partial class RecentHitCondition : AICondition
 {
     [ExportGroup("Filters")]
     [Export] public CombatResultType ResultType { get; set; } = CombatResultType.Damage;
@@ -65,9 +66,9 @@ public partial class RecentHitCondition : BTCondition
         + (MinForce > 0f ? $", force {RowWords.Number(MinForce)} or more" : "")
         + (MinDamage > 0f ? $", damage {RowWords.Number(MinDamage)} or more" : "");
 
-    public override bool Check()
+    public override bool Check(Node agent, IBlackboard bb)
     {
-        if (!BB.TryGet(BBDataSig.CombatLog, out CombatLog? log) || log == null)
+        if (!bb.TryGet(BBDataSig.CombatLog, out CombatLog? log) || log == null)
         {
             // No log on BB → no hits could have been recorded.
             // Honour Inverted so a missing CombatLogger doesn't permanently lock down

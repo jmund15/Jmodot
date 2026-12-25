@@ -4,7 +4,7 @@ using System.Linq;
 using Jmodot.Core.Shared;
 using Godot;
 using Jmodot.Core.AI.BB;
-using Jmodot.Core.AI.HSM;
+using Jmodot.Core.AI;
 using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Health;
@@ -17,7 +17,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// The condition is stateless, so a passing check can re-fire while the same damage remains
 /// in the CombatLog; consumers must keep the hurt state's minimum duration longer than
 /// <see cref="WindowSeconds"/>. This is an HSM transition surface, distinct from the
-/// <c>HealthRatioCondition : BTCondition</c> surface rather than a parallel abstraction.
+/// <c>HealthRatioCondition : AICondition</c> surface rather than a parallel abstraction.
 /// A missing health component or CombatLog is a configuration error and throws — an omitted
 /// logger must never read as "no crossing".
 /// </summary>

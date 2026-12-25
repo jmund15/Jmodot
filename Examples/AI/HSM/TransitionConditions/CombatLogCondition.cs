@@ -5,7 +5,7 @@ using Godot;
 using Implementation.AI.BB;
 using Implementation.Combat;
 using Jmodot.Core.AI.BB;
-using Jmodot.Core.AI.HSM;
+using Jmodot.Core.AI;
 using Jmodot.Core.Shared;
 using Jmodot.Implementation.Shared;
 
@@ -14,7 +14,7 @@ using Jmodot.Implementation.Shared;
 /// Handles the safe retrieval of the log from the Blackboard.
 /// </summary>
 [Tool]
-public abstract partial class CombatLogCondition : TransitionCondition
+public abstract partial class CombatLogCondition : AICondition
 {
     public override bool Check(Node agent, IBlackboard bb)
     {

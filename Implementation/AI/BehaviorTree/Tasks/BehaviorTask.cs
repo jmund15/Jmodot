@@ -3,10 +3,10 @@ namespace Jmodot.Implementation.AI.BehaviorTree.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using Core.AI.BehaviorTree;
-using Core.AI.BehaviorTree.Conditions;
 using GColl = Godot.Collections;
 using Jmodot.Core.AI;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.Combat;
 using Jmodot.Core.Shared;
 using Shared;
 using Shared.GodotExceptions;
@@ -38,10 +38,10 @@ using Shared.GodotExceptions;
         }
 
         /// <summary>All must be true to start this step. Not looked at again.</summary>
-        [Export] public GColl.Array<BTCondition> StartWhen { get; private set; } = new();
+        [Export] public GColl.Array<AICondition> StartWhen { get; private set; } = new();
 
         /// <summary>All must be true to start. The step fails as soon as one turns false.</summary>
-        [Export] public GColl.Array<BTCondition> RunWhile { get; private set; } = new();
+        [Export] public GColl.Array<AICondition> RunWhile { get; private set; } = new();
 
         /// <summary>Seconds this step may run. 0 means no limit.</summary>
         [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float TimeLimit { get; private set; }
@@ -56,7 +56,7 @@ using Shared.GodotExceptions;
         [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float Cooldown { get; private set; }
 
         /// <summary>Every check authored on this step: Start When, then Run While.</summary>
-        public IEnumerable<BTCondition> AllChecks => StartWhen.Concat(RunWhile);
+        public IEnumerable<AICondition> AllChecks => StartWhen.Concat(RunWhile);
 
         /// <summary>Whether time alone ends this step, so it can never run forever.</summary>
         public bool HasTimeLimit => TimeLimit + RandomExtra > 0f;
@@ -65,8 +65,8 @@ using Shared.GodotExceptions;
         protected IBlackboard BB { get; private set; }  = null!;
         public string TaskName { get; private set; } = string.Empty;
 
-        private readonly List<BTCondition> _startChecks = new();
-        private readonly List<BTCondition> _runChecks = new();
+        private readonly List<AICondition> _startChecks = new();
+        private readonly List<AICondition> _runChecks = new();
 
         /// <summary>A check slot left empty: the check its author meant is unknown, so the step never starts.</summary>
         private bool _hasEmptyCheckSlot;
@@ -76,9 +76,11 @@ using Shared.GodotExceptions;
         private IRng? _timeLimitRng;
         private bool _warnedNoSeed;
         private SceneTreeTimer? _rest;
+        private BehaviorTree? _tree;
+        private CombatLogMark _startMark;
 
         /// <summary>The running Start When checks, for a step that reads one between ticks.</summary>
-        protected IReadOnlyList<BTCondition> StartChecks => _startChecks;
+        protected IReadOnlyList<AICondition> StartChecks => _startChecks;
 
         [Signal]
         public delegate void TaskStatusChangedEventHandler(TaskStatus newStatus);
@@ -94,13 +96,14 @@ using Shared.GodotExceptions;
             RequireSeconds(nameof(RandomExtra), RandomExtra);
             RequireSeconds(nameof(Cooldown), Cooldown);
             _rest = null;
+            _tree = FindTree();
             _timeLimitRng = RandomExtra > 0f
                 ? EntityRngResolver.Resolve(BB, SeedKinds.RandomTimeLimit, Agent, this, this, ref _warnedNoSeed)
                 : null;
 
             _hasEmptyCheckSlot = false;
-            CopyChecks(StartWhen, _startChecks, nameof(StartWhen));
-            CopyChecks(RunWhile, _runChecks, nameof(RunWhile));
+            TakeChecks(StartWhen, _startChecks, nameof(StartWhen));
+            TakeChecks(RunWhile, _runChecks, nameof(RunWhile));
         }
 
         private void RequireSeconds(string field, float seconds)
@@ -109,19 +112,25 @@ using Shared.GodotExceptions;
             throw new NodeConfigurationException($"Step '{Name}' has {field} {seconds}; it must be 0 or more seconds.", this);
         }
 
-        private void CopyChecks(GColl.Array<BTCondition> authored, List<BTCondition> running, string slot)
+        private void TakeChecks(GColl.Array<AICondition> authored, List<AICondition> running, string slot)
         {
             running.Clear();
-            foreach (var config in authored.Where(c => c.IsValid()))
+            running.AddRange(authored.Where(check => check.IsValid()));
+            for (var i = 0; i < authored.Count; i++)
             {
-                var instance = (BTCondition)config.Duplicate(true);
-                instance.Init(this, Agent, BB);
-                running.Add(instance);
+                ConfigWarnings.RequireValidSlot($"{slot.Capitalize()}[{i}]", authored[i], this, Agent);
             }
 
             if (running.Count == authored.Count) { return; }
             _hasEmptyCheckSlot = true;
             JmoLogger.Error(this, $"Step '{Name}' has an empty {slot} slot, so it never starts.");
+        }
+
+        private BehaviorTree? FindTree()
+        {
+            var parent = GetParent();
+            while (parent is BehaviorTask) { parent = parent.GetParent(); }
+            return parent as BehaviorTree;
         }
 
         /// <summary>The rest goes on while the state this step sits in is not active.</summary>
@@ -140,18 +149,10 @@ using Shared.GodotExceptions;
     #region Test Helpers
 #if TOOLS
         /// <summary>Adds a check to the running step. Call after <see cref="Init"/>.</summary>
-        internal void InjectStartCheck(BTCondition check)
-        {
-            check.Init(this, Agent, BB);
-            _startChecks.Add(check);
-        }
+        internal void InjectStartCheck(AICondition check) => _startChecks.Add(check);
 
         /// <summary>Adds a check to the running step. Call after <see cref="Init"/>.</summary>
-        internal void InjectRunCheck(BTCondition check)
-        {
-            check.Init(this, Agent, BB);
-            _runChecks.Add(check);
-        }
+        internal void InjectRunCheck(AICondition check) => _runChecks.Add(check);
 
         internal float CurrentTimeLimitForTest => _currentTimeLimit;
 
@@ -195,8 +196,9 @@ using Shared.GodotExceptions;
                 return;
             }
 
-            foreach (var check in _startChecks) { check.OnParentTaskEnter(); }
-            foreach (var check in _runChecks) { check.OnParentTaskEnter(); }
+            _startMark = CombatLog.MarkNow(BB);
+            foreach (var check in _startChecks) { check.OnUsed(Agent, BB); }
+            foreach (var check in _runChecks) { check.OnUsed(Agent, BB); }
             StartClock();
 
             OnEnter();
@@ -218,8 +220,6 @@ using Shared.GodotExceptions;
                 OnExit();
                 _exitCalled = true;
             }
-            foreach (var check in _startChecks) { check.OnParentTaskExit(); }
-            foreach (var check in _runChecks) { check.OnParentTaskExit(); }
             Status = TaskStatus.Fresh;
         }
 
@@ -243,7 +243,7 @@ using Shared.GodotExceptions;
         {
             if (Status != TaskStatus.Running) { return; }
 
-            if (FirstClosed(_runChecks) is { } closed)
+            if (FirstClosed(_runChecks, _startMark) is { } closed)
             {
                 JmoLogger.Debug(this, $"[BT] Step '{Name}' stopped: {closed.RowLabel()} turned false.");
                 End(TaskStatus.Failure);
@@ -299,11 +299,11 @@ using Shared.GodotExceptions;
                 : JmoMath.RollInRange(TimeLimit, TimeLimit + RandomExtra, _timeLimitRng.GetRndFloat());
         }
 
-        private static BTCondition? FirstClosed(List<BTCondition> checks)
+        private AICondition? FirstClosed(List<AICondition> checks, in CombatLogMark since)
         {
             foreach (var check in checks)
             {
-                if (!check.Check()) { return check; }
+                if (!check.Check(Agent, BB, since)) { return check; }
             }
             return null;
         }
@@ -316,7 +316,9 @@ using Shared.GodotExceptions;
         /// </para>
         /// </summary>
         public bool ConditionsMet()
-            => !_hasEmptyCheckSlot && _rest == null && FirstClosed(_startChecks) == null && FirstClosed(_runChecks) == null;
+            => !_hasEmptyCheckSlot && _rest == null
+               && FirstClosed(_startChecks, _tree?.StartedAt ?? CombatLogMark.Origin) == null
+               && FirstClosed(_runChecks, CombatLog.MarkNow(BB)) == null;
 
         public override string[] _GetConfigurationWarnings()
         {
@@ -327,6 +329,12 @@ using Shared.GodotExceptions;
                 {
                     warnings.Add($"Child '{child.Name}' is not a BehaviorTask. All children must derive from BehaviorTask.");
                 }
+            }
+            for (var i = 0; i < RunWhile.Count; i++)
+            {
+                if (RunWhile[i] is not { IsOneShot: true } used) { continue; }
+                warnings.Add($"{ConfigWarnings.SlotPath(this, nameof(RunWhile), i, used)}: it is used up when the step "
+                    + "starts, so here it stops the step at once. Move it to Start When.");
             }
             warnings.AddRange(ConfigWarnings.SetupFaults(this));
             return warnings.ToArray();

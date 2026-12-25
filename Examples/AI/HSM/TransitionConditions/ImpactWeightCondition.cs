@@ -51,7 +51,6 @@ public partial class ImpactWeightCondition : CombatLogCondition
 
     public override bool Check(Node agent, IBlackboard bb, in CombatLogMark entry)
     {
-        this.ValidateRequiredExports();
         var push = KnockbackComponent3D.GetPushEvidence(bb);
         if (DeferWhilePushPending && push.Pending) { return false; }
         if (!bb.TryGet<CombatLog>(BBDataSig.CombatLog, out var log) || log == null) { return false; }

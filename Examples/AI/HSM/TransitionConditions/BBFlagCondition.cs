@@ -2,17 +2,16 @@ namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Shared.Attributes;
 using Implementation.Shared;
 
 /// <summary>
-/// A transition condition that checks for a boolean "flag" on the blackboard.
-/// The flag is consumed (set to false) only when the transition commits via
-/// <see cref="OnTransitionCommitted"/>, ensuring the flag survives if CanExit() blocks.
+/// True while a flag on the blackboard is raised. <see cref="OnUsed"/> lowers it, so it stays up while the move or
+/// step it would allow is still refused.
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBFlagCondition : TransitionCondition
+public partial class BBFlagCondition : AICondition
 {
     /// <summary>
     /// The key/name of the boolean variable on the blackboard to check.
@@ -22,18 +21,8 @@ public partial class BBFlagCondition : TransitionCondition
 
     public override string RowText => $"{RowWords.Key(BBFlagSignature)} was raised";
 
-    /// <summary>
-    /// Pure read — returns true if the flag is set, false otherwise.
-    /// Does NOT consume the flag. Consumption is deferred to OnTransitionCommitted.
-    /// </summary>
     public override bool Check(Node agent, IBlackboard bb)
     {
-        if (string.IsNullOrEmpty(BBFlagSignature))
-        {
-            JmoLogger.Warning(this, $"Can't check for transition condition, BBSignature is null or empty!");
-            return false;
-        }
-
         if (!bb.TryGet<bool>(BBFlagSignature, out var flag))
         {
             return false;
@@ -41,13 +30,8 @@ public partial class BBFlagCondition : TransitionCondition
         return flag;
     }
 
-    /// <summary>
-    /// Consumes the flag after the transition has fully committed.
-    /// </summary>
-    public override void OnTransitionCommitted(Node agent, IBlackboard bb)
+    public override void OnUsed(Node agent, IBlackboard bb)
     {
-        if (string.IsNullOrEmpty(BBFlagSignature)) { return; }
-
         if (bb.TryGet<bool>(BBFlagSignature, out var flag) && flag)
         {
             bb.Set(BBFlagSignature, false);

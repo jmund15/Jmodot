@@ -4,7 +4,7 @@ using Jmodot.Core.Shared;
 using BB;
 using Core.AI.BB;
 using Core.AI.Emotions;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Shared.Attributes;
 using Emotions;
 using Examples.AI.HSM.TransitionConditions;
@@ -17,7 +17,7 @@ using Shared;
 ///     instead of <see cref="Affinities.AIAffinitiesComponent"/>.
 /// </summary>
 [GlobalClass, Tool]
-public partial class EmotionCondition : TransitionCondition
+public partial class EmotionCondition : AICondition
 {
     /// <summary>The emotion type to check intensity for.</summary>
     [Export, RequiredExport]

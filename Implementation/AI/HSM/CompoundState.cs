@@ -248,7 +248,7 @@ using Shared.GodotExceptions;
             if (canPropagateUp && !FiniteSubStates.ContainsKey(newSubState))
             {
                 // Forward the active transition up the hierarchy so the committing
-                // CompoundState can call OnTransitionCommitted on its conditions.
+                // CompoundState can call OnUsed on its conditions.
                 ActiveRule = oldSubState.ActiveRule;
                 MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
@@ -295,7 +295,7 @@ using Shared.GodotExceptions;
                 {
                     if (condition.IsValid())
                     {
-                        condition.OnTransitionCommitted(Agent, BB);
+                        condition.OnUsed(Agent, BB);
                     }
                 }
             }

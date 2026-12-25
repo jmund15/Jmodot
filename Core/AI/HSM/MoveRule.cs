@@ -3,6 +3,7 @@ namespace Jmodot.Core.AI.HSM;
 using BB;
 using Godot.Collections;
 using Jmodot.Core.Combat;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// The conditions under which a state machine moves from one state to another. <see cref="StateTransition"/> adds
@@ -13,7 +14,7 @@ public abstract partial class MoveRule : Resource
 {
     /// <summary>What must be true for this move to happen: all of them. A slot left empty counts as false.</summary>
     [Export]
-    public Array<TransitionCondition> Conditions { get; private set; } = new();
+    public Array<AICondition> Conditions { get; private set; } = new();
 
     /// <summary>Whether the move happens even when the running state asks to finish first (its <c>CanExit</c>).</summary>
     public abstract bool Urgent { get; protected set; }
@@ -32,10 +33,25 @@ public abstract partial class MoveRule : Resource
     /// The same answer with one condition left out, matched by instance. A list that holds only
     /// <paramref name="skip"/> is true, as an empty list is.
     /// </summary>
-    public bool AreConditionsMetExcept(Node agent, IBlackboard bb, TransitionCondition skip)
+    public bool AreConditionsMetExcept(Node agent, IBlackboard bb, AICondition skip)
         => AllPass(agent, bb, CombatLogMark.Origin, skip);
 
-    private bool AllPass(Node agent, IBlackboard bb, in CombatLogMark entry, TransitionCondition? skip)
+    /// <summary>
+    /// Throws the first setup fault of this move's conditions. Its state calls it once, when the state starts up. An
+    /// empty slot passes, because the move already counts it as false.
+    /// </summary>
+    /// <param name="path">Where this move sits on <paramref name="host"/>, for the message.</param>
+    /// <param name="host">The state that holds this move.</param>
+    /// <param name="agent">The entity the conditions run on.</param>
+    public void Validate(string path, Node host, Node agent)
+    {
+        for (var i = 0; i < Conditions.Count; i++)
+        {
+            ConfigWarnings.RequireValidSlot($"{path} › Conditions[{i}]", Conditions[i], host, agent);
+        }
+    }
+
+    private bool AllPass(Node agent, IBlackboard bb, in CombatLogMark entry, AICondition? skip)
     {
         foreach (var condition in Conditions)
         {
@@ -47,7 +63,7 @@ public abstract partial class MoveRule : Resource
 
     #region Test Helpers
 #if TOOLS
-    internal void SetConditions(Array<TransitionCondition> conditions) => Conditions = conditions;
+    internal void SetConditions(Array<AICondition> conditions) => Conditions = conditions;
     internal void SetUrgent(bool urgent) => Urgent = urgent;
 #endif
     #endregion

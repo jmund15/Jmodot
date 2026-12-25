@@ -4,7 +4,7 @@ using System.Linq;
 using Jmodot.Core.Shared;
 using Godot;
 using Jmodot.Core.AI.BB;
-using Jmodot.Core.AI.HSM;
+using Jmodot.Core.AI;
 using Jmodot.Core.Health;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Shared.GodotExceptions;
@@ -16,7 +16,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 /// Use <see cref="HealthFractionCrossedCondition"/> to react only to the hit that crosses a threshold.
 /// </summary>
 [GlobalClass, Tool]
-public partial class HealthFractionReachedCondition : TransitionCondition
+public partial class HealthFractionReachedCondition : AICondition
 {
     /// <summary>The complete set of health-fraction thresholds for this transition.</summary>
     [Export]
@@ -27,7 +27,7 @@ public partial class HealthFractionReachedCondition : TransitionCondition
 
     public override bool Check(Node agent, IBlackboard bb) => FindUnanswered(bb) != null;
 
-    public override void OnTransitionCommitted(Node agent, IBlackboard bb)
+    public override void OnUsed(Node agent, IBlackboard bb)
     {
         if (FindUnanswered(bb) is float threshold) { bb.Set(AnsweredKey(), threshold); }
     }

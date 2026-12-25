@@ -2,13 +2,13 @@ namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Jmodot.Core.AI.HSM;
+using Jmodot.Core.AI;
 using Jmodot.Core.Movement;
 using Jmodot.Implementation.AI.BB;
 
 
 [GlobalClass, Tool]
-public partial class VelocityMagnitudeCondition2D : TransitionCondition
+public partial class VelocityMagnitudeCondition2D : AICondition
 {
     public override string RowText
         => $"Speed {_numericalCondition.InWords()} {RowWords.Number(_velocityThreshold)}";
