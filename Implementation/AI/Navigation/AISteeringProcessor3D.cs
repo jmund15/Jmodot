@@ -331,7 +331,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     /// </summary>
     public void RegisterConsideration(BaseAIConsideration3D consideration)
     {
-        if (_runtimeConsiderations.Contains(consideration)) { return; }
+        if (consideration == null || _runtimeConsiderations.Contains(consideration)) { return; }
         _runtimeConsiderations.Add(consideration);
         consideration.Initialize(MovementDirections);
         // Kept across unregister/re-register: a consideration shared by two BT actions that hand off
@@ -381,6 +381,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
     {
         ActiveConsiderations = AuthoredConsiderations
             .Concat(_runtimeConsiderations)
+            .Where(consideration => consideration != null)
             .ToList();
     }
 
