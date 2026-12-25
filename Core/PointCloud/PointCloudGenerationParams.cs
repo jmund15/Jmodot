@@ -1,9 +1,8 @@
 namespace Jmodot.Core.PointCloud;
 
 /// <summary>
-/// Parameters for point cloud shape generation.
-/// Bundles distribution, spacing, jitter, count, Y-cutoff, and seed
-/// to avoid parameter explosion on shape strategy Generate() methods.
+/// What <see cref="PointCloudSampler"/> is asked for: distribution, spacing, jitter, count, Y-cutoff,
+/// plane and seed.
 /// </summary>
 public readonly struct PointCloudGenerationParams()
 {
@@ -18,7 +17,7 @@ public readonly struct PointCloudGenerationParams()
     public float MinSpacing { get; init; }
 
     /// <summary>
-    /// Random offset applied to each point (0 = none, 1 = full).
+    /// Random offset applied to each point, as a fraction of <see cref="MinSpacing"/> (0 = none, 1 = full).
     /// </summary>
     public float PositionJitter { get; init; }
 

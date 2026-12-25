@@ -1,23 +1,16 @@
 namespace Jmodot.Core.PointCloud.Shapes;
 
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Abstract base for point cloud shape strategies.
-/// Each concrete shape defines how points are generated within its volume
-/// and how to test containment. Exported as a Godot Resource for data-driven configuration.
+/// The shape of a point cloud. A shape says what box it sits in, what is inside it and how big it is;
+/// <see cref="PointCloudSampler"/> makes the points. Exported as a Godot Resource for data-driven configuration.
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class PointCloudShapeStrategy : Resource
 {
-    /// <summary>
-    /// Generates a list of points distributed within this shape's volume.
-    /// </summary>
-    /// <param name="scale">Scale/radii of the shape (interpretation varies by shape type).</param>
-    /// <param name="genParams">Generation parameters (distribution, spacing, count, etc.).</param>
-    /// <returns>List of 3D positions within the volume.</returns>
-    public abstract List<Vector3> Generate(Vector3 scale, PointCloudGenerationParams genParams);
+    /// <summary>Half-size of the box around the shape at <paramref name="scale"/>, centred on the origin.</summary>
+    public abstract Vector3 GetHalfExtents(Vector3 scale);
 
     /// <summary>
     /// Tests whether a point lies inside or on the surface of this shape.
@@ -37,4 +30,14 @@ public abstract partial class PointCloudShapeStrategy : Resource
     /// Used by density-based point count resolution when FlattenToPlane is true.
     /// </summary>
     public abstract float ComputeArea(Vector3 scale);
+
+    /// <summary><see cref="GetHalfExtents"/> of the shape flattened onto the XY plane.</summary>
+    public virtual Vector3 GetPlaneHalfExtents(Vector3 scale)
+    {
+        var half = GetHalfExtents(scale);
+        return new Vector3(half.X, half.Y, 0f);
+    }
+
+    /// <summary><see cref="IsInside"/> for the flattened shape; by default its cross-section at Z = 0.</summary>
+    public virtual bool IsInsidePlane(Vector3 point, Vector3 scale) => IsInside(new Vector3(point.X, point.Y, 0f), scale);
 }
