@@ -102,7 +102,8 @@ internal sealed class LoopPass
         List<LoopEnds> eligible = this.EligibleEnds(spec, loopsAfter);
         int pairsTried = 0;
         int trials = 0;
-        foreach (LoopEnds ends in this.InOrder(eligible, spec.EffectiveAttachmentWeights, pass))
+        foreach (LoopEnds ends in this.InOrder(
+            eligible, spec.EffectiveAttachmentWeights, pass, this.ReachCells(spec, required, loopsAfter)))
         {
             if (pairsTried >= PairsPerLoop)
             {
@@ -185,10 +186,22 @@ internal sealed class LoopPass
         return eligible;
     }
 
-    // Shortest corridor first. Where the layout knows no distance, the pairs are drawn, by weight if there is one.
-    private IEnumerable<LoopEnds> InOrder(List<LoopEnds> eligible, IReadOnlyList<EndpointWeight> weights, string pass)
+    // The order the pairs are tried in. With weights, the pairs a loop can reach are drawn by weight first, so no try is
+    // spent on a pair no loop can span; then the shortest corridor first. Where the layout knows no distance, the pairs
+    // are drawn, by weight if there is one.
+    private IEnumerable<LoopEnds> InOrder(
+        List<LoopEnds> eligible, IReadOnlyList<EndpointWeight> weights, string pass, int reachCells)
     {
-        foreach (LoopEnds ends in eligible.Where(ends => ends.Cells != null).OrderBy(ends => ends.Cells))
+        List<LoopEnds> known = eligible.Where(ends => ends.Cells != null).OrderBy(ends => ends.Cells).ToList();
+        List<LoopEnds> weighed = weights.Count == 0
+            ? new List<LoopEnds>()
+            : known.Where(ends => ends.Cells <= reachCells).ToList();
+        foreach (LoopEnds ends in this.Drawn(weighed, weights, pass))
+        {
+            yield return ends;
+        }
+
+        foreach (LoopEnds ends in known.Except(weighed))
         {
             yield return ends;
         }
@@ -198,6 +211,19 @@ internal sealed class LoopPass
             yield return ends;
         }
     }
+
+    // The corridor the longest loop that fits spans with its rooms alone.
+    private int ReachCells(AlternateRouteSpec spec, bool required, int loopsAfter)
+        => this.FittingLengths(spec, required, this.FloorNow(loopsAfter)).DefaultIfEmpty(0).Max() * this.RouteStrideCells();
+
+    // The lengths a loop may take: a loop the floor must have leaves what is still to come its place, an extra one stays
+    // in the room budget. A length that does not fit is skipped, never shortened.
+    private List<int> FittingLengths(AlternateRouteSpec spec, bool required, FloorSoFar now)
+        => FloorNeeds.ValuesOf(spec.Length, whenUnset: 1)
+            .Where(length => length >= 1 && (required
+                ? this._needs.Missing(now with { SideRooms = now.SideRooms + length }) == null
+                : this._graph.NodeCount + length <= this._budgetMax))
+            .ToList();
 
     private IEnumerable<LoopEnds> Drawn(List<LoopEnds> pairs, IReadOnlyList<EndpointWeight> weights, string pass)
     {
@@ -230,17 +256,12 @@ internal sealed class LoopPass
         return Math.Max(1L, product);
     }
 
-    // The lengths this loop may take, in the order the tries take them: a loop the floor must have leaves what is still to
-    // come its place, an extra one stays in the room budget. A length that does not fit is skipped, never shortened. The
-    // length whose rooms best span the gap comes first; with no distance known the seed draws the order.
+    // The lengths this loop may take, in the order the tries take them: the one whose rooms best span the gap first; with
+    // no distance known the seed draws the order.
     private IReadOnlyList<int> Lengths(AlternateRouteSpec spec, LoopEnds ends, string pass, bool required, int loopsAfter)
     {
-        FloorSoFar now = this.FloorNow(loopsAfter, ends.From.AnchorNode, ends.To.AnchorNode);
-        List<int> fitting = FloorNeeds.ValuesOf(spec.Length, whenUnset: 1)
-            .Where(length => length >= 1 && (required
-                ? this._needs.Missing(now with { SideRooms = now.SideRooms + length }) == null
-                : this._graph.NodeCount + length <= this._budgetMax))
-            .ToList();
+        List<int> fitting = this.FittingLengths(
+            spec, required, this.FloorNow(loopsAfter, ends.From.AnchorNode, ends.To.AnchorNode));
         if (ends.Cells is { } gap)
         {
             return RouteLengthsByGap(fitting, gap, this.RouteStrideCells());
