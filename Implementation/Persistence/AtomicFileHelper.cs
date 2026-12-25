@@ -174,7 +174,11 @@ public static class AtomicFileHelper
     private static Error OpenError(string path)
     {
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-        return file == null ? FileAccess.GetOpenError() : Error.Ok;
+        if (file != null) { return Error.Ok; }
+
+        // Linux says "cannot open", not "not found", for a path whose folder is a plain file.
+        var error = FileAccess.GetOpenError();
+        return DirAccess.DirExistsAbsolute(path.GetBaseDir()) ? error : Error.FileNotFound;
     }
 
     private static Error Retry(Func<Error> attempt, int attempts = RenameRetryCount)
