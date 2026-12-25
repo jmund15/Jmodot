@@ -13,3 +13,6 @@ What a game must change when it updates the library. One line for each public ty
 - `IMemoryDecayStrategy` is removed: use `MemoryDecayStrategy`.
 - `AnimDirectionStrategy` is removed: nothing replaces it.
 - `BBDataSig` loses 22 keys nothing read or wrote (MoveComp, VelComp, DetectComp, SquadComp, MovementSM, AISM, RobberBag, RobberEffects, ClimberComp, CurrentAttackType, GroundNormalAttack, GroundSpecialAttack, WallNormalAttack, WallSpecialAttack, EaterComp, EatableComp, OccupantComp, JumpsLeft, OwnedVehicle, TargetOrOccupiedVehicleSeat, TargetOrOccupiedVehicle, VelocityGatedPayload): a game declares the keys it uses in its own class marked `[BBKeyClass]`.
+- `IVariantModifier`, `VariantModifierStageRule`, `VariantOverrideStageRule`, `VariantCalculationStrategy`, `VariantModifiableProperty` and `VariantOverrideModifier` are removed: nothing replaces them; a stat is decimal, whole or yes/no.
+- `StatContextReceiver2D` and `IStatContextProvider` are removed: a zone acts on the body that enters it, through its `IStatProvider`.
+- `IComponentLifecycle` is removed: use `IComponent`, which has both members.
