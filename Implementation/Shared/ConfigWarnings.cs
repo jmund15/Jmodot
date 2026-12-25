@@ -4,13 +4,13 @@ using System.Collections.Generic;
 using Core.AI.BB;
 using Core.Movement.Quirks;
 using Core.Shared;
+using Core.Shared.Attributes;
 using GodotExceptions;
 using GColl = Godot.Collections;
 
 /// <summary>
-/// Editor-time dependency checks shared by every component that hard-fails on a missing
-/// entity-scoped sibling. Centralised so the search topology matches what the entity
-/// initializer actually does.
+/// Editor-time configuration checks for the dock (<c>_GetConfigurationWarnings</c>), each sharing
+/// its topology with the runtime check it previews, so the dock and the runtime failure agree.
 /// </summary>
 public static class ConfigWarnings
 {

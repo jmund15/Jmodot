@@ -12,7 +12,6 @@ using System.Runtime.CompilerServices;
 using Godot.Collections;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Identification;
-using Jmodot.Core.Shared.Attributes;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Shared;
 using Jmodot.Implementation.Shared.GodotExceptions;
@@ -87,11 +86,12 @@ public static class NodeExts
     }
 
     /// <summary>
-    /// Validates that all properties and fields marked with [RequiredExport] are not null.
+    /// Validates that all properties and fields marked with [RequiredExport] are not null, including
+    /// members declared on base classes (private ones too).
     /// Call this in _Ready() to fail-fast with a clear error if any required exports are missing.
     /// </summary>
     /// <exception cref="NodeConfigurationException">
-    /// Thrown when a [RequiredExport] property or field is null.
+    /// Thrown for the first [RequiredExport] property or field that is null.
     /// </exception>
     /// <example>
     /// <code>

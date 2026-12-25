@@ -13,11 +13,12 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 public static class ResourceExts
 {
     /// <summary>
-    /// Validates that all properties and fields marked with [RequiredExport] are not null.
+    /// Validates that all properties and fields marked with [RequiredExport] are not null, including
+    /// members declared on base classes (private ones too).
     /// Call this during Resource initialization to fail-fast with a clear error if any required exports are missing.
     /// </summary>
     /// <exception cref="ResourceConfigurationException">
-    /// Thrown when a [RequiredExport] property or field is null.
+    /// Thrown for the first [RequiredExport] property or field that is null.
     /// </exception>
     /// <example>
     /// <code>
@@ -93,8 +94,8 @@ public static class ResourceExts
 
     /// <summary>
     /// Names of every [RequiredExport] property and field on <paramref name="resource"/> whose value is
-    /// null, in declaration-reflection order (properties, then fields). Never throws; empty means every
-    /// required export is assigned. Unlike <see cref="ValidateRequiredExports(Resource)"/>, it lists only this resource's
+    /// null, base-declared members (private ones too) included, properties before fields. Never throws; empty
+    /// means every required export is assigned. Unlike <see cref="ValidateRequiredExports(Resource)"/>, it lists only this resource's
     /// own members and does not walk nested Resources or collection elements; for Resources that report their
     /// own defects as messages.
     /// </summary>

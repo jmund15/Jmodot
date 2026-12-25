@@ -40,10 +40,14 @@ public static class VisualNodeAggregator
     /// <summary>
     /// Appends every sprite node under <paramref name="root"/> (inclusive) to
     /// <paramref name="results"/>. Matches <see cref="SpriteBase3D"/>
-    /// (Sprite3D, AnimatedSprite3D) and <see cref="Sprite2D"/>.
+    /// (Sprite3D, AnimatedSprite3D) and <see cref="Sprite2D"/>. Stops at an
+    /// <see cref="IVisualEffectExempt"/> node: its subtree owns its own colour and material, so nothing that
+    /// walks an actor's sprites (effects, material binders, tints) collects it.
     /// </summary>
     public static void CollectSprites(Node root, List<Node> results)
     {
+        if (root is IVisualEffectExempt) { return; }
+
         if (root is SpriteBase3D or Sprite2D)
         {
             results.Add(root);
@@ -51,6 +55,37 @@ public static class VisualNodeAggregator
         foreach (var child in root.GetChildren())
         {
             CollectSprites(child, results);
+        }
+    }
+
+    /// <summary>True when <paramref name="node"/> is, or sits under, an <see cref="IVisualEffectExempt"/> node.</summary>
+    public static bool IsExempt(Node node)
+    {
+        for (var current = node; current != null; current = current.GetParent())
+        {
+            if (current is IVisualEffectExempt) { return true; }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the outermost <see cref="IVisualEffectExempt"/> nodes under <paramref name="root"/> (inclusive): the
+    /// owners of the subtrees <see cref="CollectSprites(Node)"/> leaves out.
+    /// </summary>
+    public static List<Node> CollectExemptRoots(Node root)
+    {
+        var results = new List<Node>();
+        Collect(root, results);
+        return results;
+
+        static void Collect(Node node, List<Node> found)
+        {
+            if (node is IVisualEffectExempt)
+            {
+                found.Add(node);
+                return;
+            }
+            foreach (var child in node.GetChildren()) { Collect(child, found); }
         }
     }
 
