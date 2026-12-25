@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Shared;
 
+using Core.AI.Perception;
 using System.Collections.Generic;
 using Core.AI.BB;
 using Core.Movement.Quirks;
@@ -14,6 +15,16 @@ using GColl = Godot.Collections;
 /// </summary>
 public static class ConfigWarnings
 {
+    // Set while a run-time check reads a slot's faults. An advisory is for the Inspector and never stops a run.
+    [System.ThreadStatic] private static bool s_runTimeCheck;
+
+    /// <summary>
+    /// <see cref="RequireEntitySibling{T}"/> for a lack the run survives: the Inspector reports it, and
+    /// <see cref="RequireSlot{T}"/> does not throw for it.
+    /// </summary>
+    public static string? AdviseEntitySibling<T>(Node self, string warning) where T : Node
+        => s_runTimeCheck ? null : RequireEntitySibling<T>(self, warning);
+
     /// <summary>
     /// One dock warning per unassigned <see cref="Core.Shared.Attributes.RequiredExportAttribute"/>
     /// member of <paramref name="obj"/>, naming its Inspector name and, when authored, the attribute's
@@ -48,6 +59,29 @@ public static class ConfigWarnings
     public static string? RequireEntitySibling<T>(Node self, string warning) where T : Node
     {
         return TryFindEntitySibling<T>(self, out _) ? null : warning;
+    }
+
+    /// <summary>
+    /// The warning for a goal, check or attack that reads the main target while nothing on the entity of
+    /// <paramref name="self"/> publishes one. Empty when an <see cref="IPrimaryTargetPublisher"/> is there.
+    /// An advisory: <see cref="RequireSlot{T}"/> does not throw for it, because the reader runs and finds no
+    /// target, and a host may write the memory by other means.
+    /// </summary>
+    public static string[] PrimaryTargetPublisher(Node self)
+    {
+        if (s_runTimeCheck) { return System.Array.Empty<string>(); }
+
+        for (var ancestor = self.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
+        {
+            if (ancestor.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true))
+            {
+                return System.Array.Empty<string>();
+            }
+
+            if (ancestor.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false)) { break; }
+        }
+
+        return new[] { "Reads the main target, but nothing on this entity publishes one. Add a target tracker." };
     }
 
     /// <summary>
@@ -156,7 +190,10 @@ public static class ConfigWarnings
     /// <exception cref="NodeConfigurationException">The slot is empty, or faults on its own or against <paramref name="agent"/>.</exception>
     public static void RequireSlot<T>(string slotLabel, T? slot, Node agent, Node host) where T : Resource
     {
-        var faults = SlotWarnings(slotLabel, slot, agent, required: true);
+        string[] faults;
+        s_runTimeCheck = true;
+        try { faults = SlotWarnings(slotLabel, slot, agent, required: true); }
+        finally { s_runTimeCheck = false; }
         if (faults.Length > 0) { throw new NodeConfigurationException(faults[0], host); }
     }
 

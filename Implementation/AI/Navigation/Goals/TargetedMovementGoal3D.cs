@@ -56,7 +56,7 @@ public abstract partial class TargetedMovementGoal3D : MovementGoal3D
     }
 
     public override string[] GetAgentWarnings(Node agent)
-        => Target?.GetAgentWarnings(agent) ?? Array.Empty<string>();
+        => Target?.GetAgentWarnings(agent) ?? ConfigWarnings.PrimaryTargetPublisher(agent);
 
     public override string[] GetResourceConfigurationWarnings()
     {

@@ -143,6 +143,15 @@ public partial class WaypointGoal3D : MovementGoal3D
         rt.PendingFirstTarget = false;
     }
 
+    public override string[] GetAgentWarnings(Node agent)
+    {
+        var warnings = new List<string>(base.GetAgentWarnings(agent));
+        var missing = ConfigWarnings.AdviseEntitySibling<AINavigator3D>(agent,
+            "Walking to waypoints needs an AINavigator3D on this entity. Without one the step picks no point.");
+        if (missing != null) { warnings.Add(missing); }
+        return warnings.ToArray();
+    }
+
     public override string[] GetResourceConfigurationWarnings()
     {
         var warnings = new List<string>(base.GetResourceConfigurationWarnings());
