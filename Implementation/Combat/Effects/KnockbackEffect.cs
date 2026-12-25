@@ -7,7 +7,6 @@ using Jmodot.Core.Combat;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Visual.Effects;
-using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Combat effect that produces a <see cref="KnockbackResult"/> implementing
@@ -21,7 +20,7 @@ using Jmodot.Implementation.Shared;
 [GlobalClass, Tool]
 public partial class KnockbackEffect : Resource, ICombatEffect
 {
-    /// <summary>Strength of the push before falloff. Must be a fixed number here; any other kind gives no push. Empty gives no push.</summary>
+    /// <summary>Strength of the push before falloff. It can read a stat of whoever deals the hit. Empty gives no push.</summary>
     [ExportGroup("Force")]
     [Export] public BaseFloatValueDefinition? BaseForce { get; set; }
     /// <summary>How much a fast impact adds: the push grows by this value times 10% for each m/s of impact speed. 0 ignores speed.</summary>
@@ -113,15 +112,6 @@ public partial class KnockbackEffect : Resource, ICombatEffect
     {
         if (BaseForce is null)
         {
-            return 0f;
-        }
-
-        // Q2 deferred — IStatProvider not wired; only ConstantFloatDefinition is null-safe.
-        if (BaseForce is not ConstantFloatDefinition)
-        {
-            JmoLogger.Error(this,
-                $"{nameof(KnockbackEffect)}: BaseForce must be ConstantFloatDefinition until Q2 " +
-                "IStatProvider plumbing is wired — ignoring.");
             return 0f;
         }
 
