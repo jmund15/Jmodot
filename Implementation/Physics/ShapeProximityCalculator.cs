@@ -125,19 +125,33 @@ public static class ShapeProximityCalculator
     /// </summary>
     public static bool HasOnlyDisabledShapes(Node3D body)
     {
-        foreach (var _ in EnumerateEnabledShapes(body)) { return false; }
-
+        bool anyShape = false;
         for (int i = 0; i < body.GetChildCount(); i++)
         {
             var child = body.GetChild(i);
-            if (child is CollisionShape3D) { return true; }
+            if (IsEnabledShapeNode(child, ref anyShape)) { return false; }
             if (child is not Node3D) { continue; }
             for (int j = 0; j < child.GetChildCount(); j++)
             {
-                if (child.GetChild(j) is CollisionShape3D) { return true; }
+                if (IsEnabledShapeNode(child.GetChild(j), ref anyShape)) { return false; }
             }
         }
-        return false;
+        return anyShape;
+    }
+
+    private static bool IsEnabledShapeNode(Node node, ref bool anyShape)
+    {
+        switch (node)
+        {
+            case CollisionShape3D shape:
+                anyShape = true;
+                return !shape.Disabled && shape.Shape != null;
+            case CollisionPolygon3D polygon:
+                anyShape = true;
+                return !polygon.Disabled;
+            default:
+                return false;
+        }
     }
 
     private static void TryUpdateClosest(

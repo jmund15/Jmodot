@@ -13,11 +13,11 @@ public static class StabilityScaling
 {
     /// <summary>
     /// Calculates the resistance factor from a stability value.
-    /// Negative stability is clamped to 0 (no force amplification).
+    /// Negative or non-numeric stability counts as 0 (no force amplification).
     /// </summary>
     public static float CalculateResistanceFactor(float stability)
     {
-        if (stability <= 0f)
+        if (!(stability > 0f))
         {
             return 1.0f;
         }

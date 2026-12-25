@@ -137,9 +137,8 @@ using AI.BB;
         /// cleared on pool reset, so a game-layer owner must re-install it on pool acquire.
         /// <para>
         /// <b>Ordering contract.</b> An <see cref="AutoStartWithDefault"/> hitbox assembles its
-        /// swing inside <c>_Ready</c>, so the source must be installed BEFORE the hitbox enters the
-        /// tree on that path; installing it afterwards yields the already-assembled, un-augmented
-        /// swing.
+        /// swing as soon as it is both ready and initialized, so the source must be installed
+        /// BEFORE then; installing it afterwards yields the already-assembled, un-augmented swing.
         /// </para>
         /// </summary>
         public IEffectFactorySource? FactorySource { get; set; }
@@ -211,6 +210,10 @@ using AI.BB;
         {
             // Signal connection lives in _Ready() — it must happen once per node lifetime,
             // whereas this runs on every re-initialization (pool reuse).
+            if (AutoStartWithDefault && IsNodeReady() && CurrentPayload == null)
+            {
+                StartDefaultAttack();
+            }
         }
 
         public event Action Initialized = delegate { };
@@ -230,7 +233,7 @@ using AI.BB;
             // Safe: IsActive=false is synchronous and guards TryHitHurtbox from phantom hits.
             Deactivate();
 
-            if (AutoStartWithDefault)
+            if (AutoStartWithDefault && IsInitialized)
             {
                 StartDefaultAttack();
             }
@@ -866,12 +869,14 @@ using AI.BB;
             // the target (already in _hitHurtboxes) — both are diagnosis-hostile. Log
             // contract violations via JmoLogger.Error (which fails tests) and fall back
             // to the original payload so combat keeps making forward progress.
-            IAttackPayload payloadForProcessHit = CurrentPayload;
+            // Held in a local: a hit can end its own attack, which clears CurrentPayload before observers run.
+            var payload = CurrentPayload;
+            IAttackPayload payloadForProcessHit = payload;
             if (PayloadInterceptor != null)
             {
                 try
                 {
-                    var interceptResult = PayloadInterceptor.InterceptPayload(hurtbox, CurrentPayload);
+                    var interceptResult = PayloadInterceptor.InterceptPayload(hurtbox, payload);
                     if (interceptResult == null)
                     {
                         Shared.JmoLogger.Error(this, $"PayloadInterceptor returned null (contract violation) — falling back to original payload");
@@ -894,7 +899,7 @@ using AI.BB;
             {
                 Shared.JmoLogger.Debug(this, $"[HIT] HIT ACCEPTED by {ResolveHitTarget(hurtbox).Name}");
                 // Always notify with the ORIGINAL payload — interceptor must not affect observers.
-                OnHitRegistered?.Invoke(hurtbox, CurrentPayload);
+                OnHitRegistered?.Invoke(hurtbox, payload);
 
                 // Capacity Cap Check (post-accept)
                 // Re-evaluate after the accept so cap-of-1 hitboxes deactivate synchronously.

@@ -11,6 +11,7 @@ public static class AISteeringProcessor2D
     /// Limits the rotation from previous to desired direction by a maximum angular speed.
     /// Returns the desired direction directly when: rate is 0 (unlimited), previous is zero
     /// (first frame), desired is zero (idle), or the angle is within the allowed rotation.
+    /// A turned result keeps <paramref name="desired"/>'s length, so a partial input stays partial.
     /// Exposed as static for testability. Mirrors the 3D version minus the XZ-plane flattening
     /// (2D top-down doesn't need it — Vector2 is already in the gameplay plane).
     /// </summary>
@@ -42,13 +43,14 @@ public static class AISteeringProcessor2D
 
         var prevNorm = previous.Normalized();
         var desiredNorm = desired.Normalized();
+        float strength = desired.Length();
 
         float angleRad = prevNorm.AngleTo(desiredNorm);
 
         // Already aligned (the AngleTo signed result has magnitude ~0)
         if (Mathf.Abs(angleRad) < 0.001f)
         {
-            return desiredNorm;
+            return desiredNorm * strength;
         }
 
         float maxRadians = Mathf.DegToRad(maxTurnRateDegrees) * delta;
@@ -56,11 +58,11 @@ public static class AISteeringProcessor2D
         // Can reach desired this frame
         if (Mathf.Abs(angleRad) <= maxRadians)
         {
-            return desiredNorm;
+            return desiredNorm * strength;
         }
 
         // Rotate prevNorm toward desired by clamped angle (signed — preserves turning direction)
         float clamped = Mathf.Sign(angleRad) * maxRadians;
-        return prevNorm.Rotated(clamped);
+        return prevNorm.Rotated(clamped) * strength;
     }
 }

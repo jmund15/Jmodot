@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Combat.EffectDefinitions;
+using Jmodot.Implementation.Shared;
 using Core.Shared.Attributes;
 using Core.Stats;
 
@@ -50,8 +51,18 @@ public partial class MomentumProjectileMovementStrategy3D : BaseMovementStrategy
         var horizontalDir = new Vector3(desiredDirection.X, 0f, desiredDirection.Z);
         var horizontalTarget = horizontalDir * maxSpeed;
 
-        var horizontalNew = horizontalCurrent.MoveToward(horizontalTarget, accel * delta);
+        var horizontalNew = horizontalCurrent.MoveToward(horizontalTarget, JmoMath.RateStep(accel, delta));
 
         return new Vector3(horizontalNew.X, currentVelocity.Y, horizontalNew.Z);
     }
+
+    #region Test Helpers
+#if TOOLS
+    internal void SetValuesForTest(BaseFloatValueDefinition maxSpeed, BaseFloatValueDefinition acceleration)
+    {
+        _maxSpeed = maxSpeed;
+        _acceleration = acceleration;
+    }
+#endif
+    #endregion
 }

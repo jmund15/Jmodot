@@ -186,7 +186,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     {
         foreach (var p in _activeAreaProviders)
         {
-            if (p.IsCaptureForce && GodotObject.IsInstanceValid((GodotObject)p))
+            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureForce)
             {
                 yield return p;
             }
@@ -194,7 +194,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var p in _internalProviders)
         {
-            if (p.IsCaptureForce && GodotObject.IsInstanceValid((GodotObject)p))
+            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureForce)
             {
                 yield return p;
             }
@@ -209,7 +209,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     {
         foreach (var p in _activeOffsetProviders)
         {
-            if (p.IsCaptureOffset && GodotObject.IsInstanceValid((GodotObject)p))
+            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureOffset)
             {
                 yield return p;
             }

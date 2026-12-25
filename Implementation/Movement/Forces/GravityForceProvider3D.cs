@@ -56,12 +56,10 @@ public partial class GravityForceProvider3D : Node, IForceProvider3D
     private CharacterBody3D _body = null!;
     private IBlackboard? _bb;
     // Lazily-cached IStatProvider — avoids the per-physics-tick BB.TryGet dictionary
-    // lookup on N grounded entities × 60Hz. Resolved on first ResolveGravityScale call
-    // (after _Ready has populated _bb). Provider identity is stable through the entity's
-    // lifetime; modifier composition still happens inside the IStatProvider itself,
-    // not via re-resolution. See BB_Apply_Cache_Restore_Pattern.
+    // lookup. A failed lookup is not remembered: stats may reach the blackboard after the first
+    // fall. A found provider is stable through the entity's lifetime; modifier composition still
+    // happens inside the IStatProvider itself, not via re-resolution.
     private IStatProvider? _cachedStats;
-    private bool _statsResolved;
 
     public override void _Ready()
     {
@@ -117,13 +115,9 @@ public partial class GravityForceProvider3D : Node, IForceProvider3D
     protected virtual float ResolveGravityScale()
     {
         if (GravityScaleAttribute == null || _bb == null) { return 1.0f; }
-        if (!_statsResolved)
+        if (_cachedStats == null && _bb.TryGet<IStatProvider>(BBDataSig.Stats, out var stats))
         {
-            if (_bb.TryGet<IStatProvider>(BBDataSig.Stats, out var stats) && stats != null)
-            {
-                _cachedStats = stats;
-            }
-            _statsResolved = true;
+            _cachedStats = stats;
         }
         if (_cachedStats == null) { return 1.0f; }
         return _cachedStats.GetStatValue<float>(GravityScaleAttribute, 1.0f);
@@ -138,7 +132,6 @@ public partial class GravityForceProvider3D : Node, IForceProvider3D
         // Invalidate the lazy IStatProvider cache so the next ResolveGravityScale
         // call re-resolves against the new BB (matches test-fixture re-wiring patterns).
         _cachedStats = null;
-        _statsResolved = false;
     }
     internal void SetGravityScaleAttributeForTesting(Core.Stats.Attribute attr)
         => this.GravityScaleAttribute = attr;

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Shared.Attributes;
 using Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// 2D movement strategy using proportional (damped-harmonic) friction combined with unbounded
@@ -11,7 +12,7 @@ using Core.Stats;
 /// hand-tuned against the equation <c>v -= v*friction*delta; v += input*accel*delta</c>.
 ///
 /// Semantics per frame:
-///   newVelocity = currentVelocity - (currentVelocity * friction * FrictionMultiplier * delta)
+///   newVelocity = currentVelocity * JmoMath.DragFactor(friction * FrictionMultiplier, delta)
 ///   if input present: newVelocity += desiredDirection * acceleration * delta
 ///
 /// The <see cref="FrictionMultiplier"/> knob lets derivative states (e.g. a turn/braking state)
@@ -49,7 +50,7 @@ public partial class ProportionalMovementStrategy2D : BaseMovementStrategy2D
         // Proportional damping — always applied. At high speed the damping force is large;
         // at low speed it is small. This produces the organic settle behavior characteristic
         // of hand-rolled top-down movement.
-        var newVelocity = currentVelocity - (currentVelocity * friction * delta);
+        var newVelocity = currentVelocity * JmoMath.DragFactor(friction, delta);
 
         // Unbounded acceleration — input adds a constant per-frame impulse. Equilibrium speed
         // emerges where friction*v_eq == accel, i.e. v_eq = accel / friction.

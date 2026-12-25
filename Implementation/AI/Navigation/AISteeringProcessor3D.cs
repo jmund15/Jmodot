@@ -539,7 +539,8 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
     /// <summary>
     /// Limits the rotation from previous to desired direction by a maximum angular speed.
-    /// Operates on the XZ plane — Y components are flattened to zero.
+    /// Operates on the XZ plane — Y components are flattened to zero. A turned result keeps
+    /// <paramref name="desired"/>'s length, so a partial input stays partial.
     /// Returns the desired direction directly when: rate is 0 (unlimited), previous is zero
     /// (first frame), desired is zero (idle), or the angle is within the allowed rotation.
     /// Exposed as static for testability.
@@ -576,13 +577,14 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
         flatPrev = flatPrev.Normalized();
         flatDesired = flatDesired.Normalized();
+        float strength = desired.Length();
 
         float angleRad = flatPrev.AngleTo(flatDesired);
 
         // Already aligned
         if (angleRad < 0.001f)
         {
-            return flatDesired;
+            return flatDesired * strength;
         }
 
         float maxRadians = Mathf.DegToRad(maxTurnRateDegrees) * delta;
@@ -590,7 +592,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
         // Can reach desired this frame
         if (angleRad <= maxRadians)
         {
-            return flatDesired;
+            return flatDesired * strength;
         }
 
         // Near-antiparallel: Slerp is degenerate when vectors are ~180° apart.
@@ -604,14 +606,14 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
             if (cross < 0) { perp = -perp; }
             // Rotate from previous toward perp by maxRadians
             float t = maxRadians / (Mathf.Pi / 2f); // fraction of 90° toward perp
-            if (t >= 1f) { return perp; }
-            return flatPrev.Slerp(perp, t).Normalized();
+            if (t >= 1f) { return perp * strength; }
+            return flatPrev.Slerp(perp, t).Normalized() * strength;
         }
 
         // Slerp by the clamped fraction
         float sT = maxRadians / angleRad;
         Vector3 result = flatPrev.Slerp(flatDesired, sT);
 
-        return result.Normalized();
+        return result.Normalized() * strength;
     }
 }
