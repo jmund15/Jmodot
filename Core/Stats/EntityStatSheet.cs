@@ -1,14 +1,11 @@
 namespace Jmodot.Core.Stats;
 
-using Mechanics;
 using Core.Modifiers.CalculationStrategies;
 using GColl = Godot.Collections;
 using Jmodot.Implementation.Modifiers.CalculationStrategies;
 
 /// <summary>
-///     A comprehensive, data-driven "character sheet" that acts as a library of all available
-///     movement capabilities for an actor. It allows a State Machine/Behavior Tree to dynamically select the
-///     correct physics data for its current state and actions.
+///     The stats a creature or spell starts with.
 /// </summary>
 [GlobalClass, Tool]
 public partial class EntityStatSheet : Resource
@@ -30,12 +27,4 @@ public partial class EntityStatSheet : Resource
     /// <summary>A special way of adding up one stat's modifiers. A stat left out uses the normal way for its kind of value.</summary>
     [Export]
     public GColl.Dictionary<Attribute, Resource> UniversalAttributeStrategies { get; private set; } = new();
-
-    /// <summary>
-    ///     A list of all mechanics (like jumps or dashes) this character is capable of performing.
-    ///     A State Machine will query this list to find the data for a specific mechanic.
-    /// </summary>
-    [ExportGroup("Mechanic Library")]
-    [Export]
-    public GColl.Dictionary<MechanicType, MechanicData> MechanicLibrary { get; private set; } = new();
 }

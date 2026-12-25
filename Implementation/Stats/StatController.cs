@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Text;
 using Implementation.Modifiers.CalculationStrategies;
 using Implementation.Shared;
-using Mechanics;
 using Microsoft.CSharp.RuntimeBinder;
 using Modifiers;
 using Modifiers.CalculationStrategies;
@@ -29,7 +28,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     private readonly Dictionary<Attribute, IModifiableProperty> _stats = new();
     // A dedicated library for mechanics.
     // Buffs/debuffs can change a mechanic's data at runtime (e.g., a "Jump Power" Attribute).
-    private readonly Dictionary<MechanicType, MechanicData> _mechanicLibrary = new();
 
     // Default strategies (can make static if we make the get calc strat static)
     private readonly FloatCalculationStrategy _defaultFloatCalcStrat = new();
@@ -102,14 +100,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         }
 
 
-        // --- 2. Initialize Mechanic Library ---
-        // Same pattern: child mechanics override base mechanics
-        foreach (var (mechanicType, mechanicData) in archetype.MechanicLibrary)
-        {
-            _mechanicLibrary[mechanicType] = mechanicData;
-        }
-
-        // --- 3. Post-Initialization Notification ---
+        // --- 2. Post-Initialization Notification ---
         // Only emit notifications at the top level (when recursion is complete)
         // We check if this is the "leaf" archetype (the one originally passed in)
         // by checking if _archetype matches. Since we set _archetype at the start,
@@ -241,21 +232,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             sb.AppendLine($"\tattr: {attr.AttributeName}, value: {value.GetValueAsVariant()}");
         }
         JmoLogger.Info(this, sb.ToString());
-    }
-
-    public T GetMechanicData<T>(MechanicType mechanicType) where T : MechanicData
-    {
-        if (!_mechanicLibrary.TryGetValue(mechanicType, out var data))
-        {
-            throw new KeyNotFoundException(
-                $"MechanicType '{mechanicType.ResourceName}' not found in StatController.");
-        }
-        if (data is not T typedData)
-        {
-            throw new InvalidCastException(
-                $"MechanicData for '{mechanicType.ResourceName}' is {data.GetType().Name}, not {typeof(T).Name}.");
-        }
-        return typedData;
     }
 
     /// <summary>
@@ -509,7 +485,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     }
 
     /// <summary>
-    /// Creates a new StatController with duplicated values (Stats, Mechanics) but preservation of
+    /// Creates a new StatController with duplicated stats but preservation of
     /// reference identities for Attributes (Keys). This avoids the "Duplicate(true)" bug where keys get new IDs.
     /// </summary>
     public StatController SafeClone()
@@ -525,7 +501,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
     /// <summary>
     /// Performs a deep copy of the runtime state from the original controller.
-    /// This includes current stat values, active modifiers, mechanic data, and active contexts.
+    /// This includes current stat values, active modifiers, and active contexts.
     /// External subscriptions (Listeners) are NOT copied.
     /// </summary>
     public void CopyStateFrom(StatController original)
@@ -535,7 +511,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
         // 2. Clear current state to ensure a clean slate
         _stats.Clear();
-        _mechanicLibrary.Clear();
         _activeContexts.Clear();
         // Note: We do NOT clear _subscriptions here, as this instance might be new
         // and already have its own listeners attached via _Ready().
@@ -556,21 +531,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             _stats[attribute] = newProp;
         }
 
-        // 4. Deep Copy Mechanics
-        foreach (var kvp in original._mechanicLibrary)
-        {
-            MechanicType type = kvp.Key;
-            MechanicData originalData = kvp.Value;
-
-            // Duplicate the Resource with sub-resources (true) to ensure
-            // runtime changes to the mechanic (e.g., Cooldowns, Ammo) are unique to this clone.
-            if (originalData.Duplicate(true) is MechanicData newData)
-            {
-                _mechanicLibrary[type] = newData;
-            }
-        }
-
-        // 5. Copy Active Contexts
+        // 4. Copy Active Contexts
         // Contexts are shared Resources, so the hold counts copy with their keys; the cloned
         // properties already carry the modifiers each context installed.
         foreach (var (context, holds) in original._activeContexts)
