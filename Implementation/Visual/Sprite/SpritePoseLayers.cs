@@ -115,8 +115,8 @@ public partial class SpritePoseLayers : Node, IComponent
     /// Submits or replaces the layer owned by <paramref name="owner"/>, held until <see cref="Clear"/> or until
     /// the owner leaves play. A no-op when no sprite resolved.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The owner is outside the tree, or inside a body that is
-    /// leaving play.</exception>
+    /// <exception cref="InvalidOperationException">The owner or this writer is outside the tree, or inside a
+    /// body that is leaving play.</exception>
     public void Set(Node owner, SpritePoseLayer layer)
     {
         EnsureResolved();
