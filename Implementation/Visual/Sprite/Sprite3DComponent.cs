@@ -21,9 +21,8 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
 
     // --- Editor Generation Logic ---
 #if TOOLS
-    [ExportGroup("Animation Generator")]
-
     /// <summary>The AnimationPlayer that receives the generated clips.</summary>
+    [ExportGroup("Animation Generator")]
     [Export(PropertyHint.NodePathToEditedNode)]
     public AnimationPlayer TargetPlayer { get; set; }
 

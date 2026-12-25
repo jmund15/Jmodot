@@ -23,7 +23,7 @@ public static class NodeExts
 {
     #region VALIDATION_EXTENSIONS
 
-    public static bool IsValid<T>(this T node) where T : GodotObject
+    public static bool IsValid<T>([NotNullWhen(true)] this T? node) where T : GodotObject
     {
         return node is not null
                && GodotObject.IsInstanceValid(node)

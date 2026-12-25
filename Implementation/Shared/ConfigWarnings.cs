@@ -151,7 +151,7 @@ public static class ConfigWarnings
     /// <exception cref="NodeConfigurationException">The slot is empty or holds a Resource with a setup fault.</exception>
     public static void RequireSlot(string slotLabel, Resource? slot, Node agent, Node host)
     {
-        if (slot == null) { throw new NodeConfigurationException(SetupFaultWalk.EmptySlot(slotLabel), host); }
+        if (slot == null) { throw new NodeConfigurationException(EmptyRequired(slotLabel), host); }
         ThrowFirstFault(slotLabel, slot, agent, host);
     }
 

@@ -57,7 +57,7 @@ internal sealed class SetupFaultWalk
         foreach (var child in children) { VisitValue(child); }
     }
 
-    internal static string EmptySlot(string path) => $"{path}: empty slot — nothing is assigned here.";
+    private static string EmptySlot(string path) => $"{path}: empty slot — nothing is assigned here.";
 
     internal static string Join(string path, string member) => path.Length == 0 ? member : $"{path} › {member}";
 

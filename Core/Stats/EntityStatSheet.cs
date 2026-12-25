@@ -20,9 +20,8 @@ public partial class EntityStatSheet : Resource
     [Export]
     public EntityStatSheet BaseStatSheet { get; private set; }
 
-    [ExportGroup("Universal Attributes")]
-    // The dictionary holds the raw base value.
     /// <summary>The stats a creature or spell starts with, each with its base value. A value here replaces the base sheet's value for the same stat.</summary>
+    [ExportGroup("Universal Attributes")]
     [Export]
     public GColl.Dictionary<Attribute, Variant> UniversalAttributes { get; private set; } = new();
 
