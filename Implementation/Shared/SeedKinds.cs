@@ -53,4 +53,6 @@ public static class SeedKinds
 
     // A segmented body's units derive from their head's entity seed plus their place in the chain.
     [SeedStreamKey("segment")] public const string Segment = "segment";
+
+    [SeedStreamKey("anim_variant")] public const string AnimVariant = "anim_variant";
 }

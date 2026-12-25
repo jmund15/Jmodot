@@ -20,6 +20,9 @@ public static partial class BBDataSig
     public static readonly StringName VisualComposer = new("VisualComposer");
     public static readonly StringName VisualEffectController = new("VisualEffectController");
     public static readonly StringName VisualEffectService = new("VisualEffectService");
+
+    /// <summary>The entity's <see cref="Jmodot.Implementation.Visual.Sprite.SpritePosePlayer"/>, which provides itself.</summary>
+    public static readonly StringName SpritePosePlayer = new("SpritePosePlayer");
     public static readonly StringName IntentSource = new("IntentSource");
 
     /// <summary>
