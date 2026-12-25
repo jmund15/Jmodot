@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Shared;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -9,7 +10,7 @@ using Core.Shared;
 using Godot;
 
 /// <summary>
-/// What a launched game needs from the .NET runtime, each with a switch: a log line for every exception the engine would
+/// What a launched game needs from the .NET runtime, each with a switch: a log line for exceptions the engine would
 /// swallow, methods compiled before their first use (<see cref="StartWarmup"/>), and a clean exit. Put one in an
 /// autoload scene, ahead of the nodes whose startup it should hear.
 /// </summary>
@@ -21,6 +22,8 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
     private static readonly SceneSingletonSlot<RuntimeHooks> Slot = new();
     // Per thread: it only has to stop a thread from hearing itself.
     [ThreadStatic] private static bool _isLoggingException;
+    // What has been warned about, by exception type and caller. Per process, as the log file is.
+    private static readonly ConcurrentDictionary<(Type, string), bool> Warned = new();
 
     /// <summary>The namespaces of the game's own code, by prefix. The library's are always included.</summary>
     [Export] public string[] GameNamespaces { get; set; } = [];
@@ -28,7 +31,11 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
     /// <summary>Namespaces under those that warm-up leaves alone, by prefix, such as the game's tests.</summary>
     [Export] public string[] WarmupSkipNamespaces { get; set; } = [];
 
-    /// <summary>Write every exception from the game's code to the log, also one the engine swallows.</summary>
+    /// <summary>
+    /// Write the game's exceptions to the log as they are thrown, also ones the engine swallows: an error for a throw
+    /// in the game's code, and one warning for each kind of throw .NET or another library makes under it. A line does
+    /// not say whether anything caught the exception.
+    /// </summary>
     [Export] public bool LogExceptions { get; set; } = true;
 
     /// <summary>Compile the game's code in the background when the game asks, so that no first use freezes a frame.</summary>
@@ -91,8 +98,8 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
 
     private static bool IsTestFramework(string text) => text.Contains("gdUnit4", StringComparison.OrdinalIgnoreCase);
 
-    // The engine's C# bridge sends an unhandled exception to the editor's debugger panel only, so it is caught here,
-    // where it is thrown, to reach the log file too.
+    // With the editor's debugger attached, the engine's C# bridge sends an exception nothing caught to the debugger
+    // panel only, so throws are written from here to reach the log file too. Nothing here can know if one gets caught.
     private void OnFirstChanceException(object? sender, FirstChanceExceptionEventArgs args)
     {
         if (_isLoggingException) { return; }
@@ -105,11 +112,12 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
 
             if (IsGameCode(thrownAt))
             {
-                JmoLogger.LogUnhandledException(exception);
+                JmoLogger.LogThrownException(exception, LogLevel.Error);
             }
-            else if (FindGameCaller(new StackTrace()) is { } caller)
+            // Often a failure the caller expects and catches, such as a parse or a file in use.
+            else if (FindGameCaller(new StackTrace()) is { } caller && Warned.TryAdd((exception.GetType(), caller), true))
             {
-                JmoLogger.LogUnhandledException(exception, caller);
+                JmoLogger.LogThrownException(exception, LogLevel.Warning, caller);
             }
         }
         finally

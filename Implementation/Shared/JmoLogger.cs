@@ -433,17 +433,28 @@ public static class JmoLogger
         Emit(LogLevel.Warning, "HANDLED EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
-    /// <summary>
-    /// Logs an unhandled exception caught by the global FirstChanceException handler.
-    /// Writes directly to godot.log via System.IO because GD.PushError is unreliable
-    /// inside FirstChanceException handlers (Godot's bridge may be mid-exception-handling
-    /// and silently drops re-entrant error calls).
-    /// </summary>
+    /// <summary>Logs an exception the caller knows nothing caught, straight to godot.log.</summary>
     /// <param name="ex">The unhandled exception.</param>
-    public static void LogUnhandledException(Exception ex, string? calledFrom = null)
+    public static void LogUnhandledException(Exception ex)
+        => AppendToEngineLog($"ERROR: [UNHANDLED EXCEPTION] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}");
+
+    /// <summary>
+    /// Logs an exception as it is thrown, before anything can know whether it will be caught, straight to godot.log.
+    /// </summary>
+    /// <param name="ex">The thrown exception.</param>
+    /// <param name="level">How loud the line is.</param>
+    /// <param name="calledFrom">The method that led to the throw, when the exception's own trace does not name it.</param>
+    internal static void LogThrownException(Exception ex, LogLevel level, string? calledFrom = null)
     {
-        var message = $"ERROR: [UNHANDLED EXCEPTION] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}";
+        var message = $"{level.ToString().ToUpperInvariant()}: [EXCEPTION THROWN] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}";
         if (calledFrom != null) { message += $"\n   called from {calledFrom}"; }
+        AppendToEngineLog(message);
+    }
+
+    // System.IO, because GD.PushError is unreliable inside a FirstChanceException handler: the engine's bridge may be
+    // mid-exception and silently drops a re-entrant error call.
+    private static void AppendToEngineLog(string message)
+    {
         try
         {
             var logPath = System.IO.Path.Combine(
