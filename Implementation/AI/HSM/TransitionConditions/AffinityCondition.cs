@@ -42,13 +42,19 @@ public partial class AffinityCondition : AICondition
     {
         if (this.TargetAffinity == null)
         {
-            JmoLogger.Warning(this, "AffinityCondition: TargetAffinity is not set.", agent);
+            if (IsFirstReport(agent, "AffinityCondition: TargetAffinity is not set."))
+            {
+                JmoLogger.Warning(this, "AffinityCondition: TargetAffinity is not set.", agent);
+            }
             return false;
         }
 
         if (!bb.TryGet<AIAffinitiesComponent>(BBDataSig.Affinities, out var affinities) || affinities == null)
         {
-            JmoLogger.Warning(this, "AffinityCondition: No AIAffinitiesComponent found in blackboard.", agent);
+            if (IsFirstReport(agent, "AffinityCondition: No AIAffinitiesComponent found in blackboard."))
+            {
+                JmoLogger.Warning(this, "AffinityCondition: No AIAffinitiesComponent found in blackboard.", agent);
+            }
             return false;
         }
 

@@ -38,13 +38,19 @@ public partial class EmotionCondition : AICondition
     {
         if (TargetEmotion == null)
         {
-            JmoLogger.Warning(this, "EmotionCondition: TargetEmotion is not set.", agent);
+            if (IsFirstReport(agent, "EmotionCondition: TargetEmotion is not set."))
+            {
+                JmoLogger.Warning(this, "EmotionCondition: TargetEmotion is not set.", agent);
+            }
             return false;
         }
 
         if (!bb.TryGet<AIEmotionalStateComponent>(BBDataSig.EmotionalState, out var emotions) || emotions == null)
         {
-            JmoLogger.Warning(this, "EmotionCondition: No AIEmotionalStateComponent found in blackboard.", agent);
+            if (IsFirstReport(agent, "EmotionCondition: No AIEmotionalStateComponent found in blackboard."))
+            {
+                JmoLogger.Warning(this, "EmotionCondition: No AIEmotionalStateComponent found in blackboard.", agent);
+            }
             return false;
         }
 

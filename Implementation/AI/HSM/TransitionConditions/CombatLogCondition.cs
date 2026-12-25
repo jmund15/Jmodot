@@ -22,7 +22,10 @@ public abstract partial class CombatLogCondition : AICondition
         // We use the constant key from the Integrator to ensure type safety.
         if (!bb.TryGet(BBDataSig.CombatLog, out CombatLog? log))
         {
-            JmoLogger.Warning(this, "Couldn't find combat log!");
+            if (IsFirstReport(agent, "log"))
+            {
+                JmoLogger.Warning(this, "Couldn't find combat log!", agent);
+            }
             // If there is no log, no combat events could have possibly happened.
             return false;
         }
