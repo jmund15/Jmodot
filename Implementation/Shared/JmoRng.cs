@@ -37,10 +37,29 @@ public sealed class JmoRng : IRng
     }
 
     /// <summary>Returns a random float in [0, 1).</summary>
-    public float GetRndFloat() => _rng.Randf();
+    public float GetRndFloat() => ToUnit(_rng.Randf());
+
+    /// <summary>The engine's float draw includes 1; this keeps [0, 1) without a second draw.</summary>
+    internal static float ToUnit(float raw) => raw < 1f ? raw : MathF.BitDecrement(1f);
+
+    internal static float ToRange(float unit, float min, float max)
+    {
+        var value = unit * (max - min) + min;
+        // Rounding can land a wide range on its maximum even though the draw is below 1.
+        return value >= max && max > min ? MathF.BitDecrement(max) : value;
+    }
 
     /// <summary>Returns a random int in [0, max). For array indexing.</summary>
-    public int GetRndInt(int max) => _rng.RandiRange(0, max - 1);
+    /// <exception cref="ArgumentOutOfRangeException">If <paramref name="max"/> &lt;= 0.</exception>
+    public int GetRndInt(int max)
+    {
+        if (max <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(max), max, "max must be positive.");
+        }
+
+        return _rng.RandiRange(0, max - 1);
+    }
 
     /// <summary>Returns a random int in [min, max] (inclusive both ends).</summary>
     public int GetRndInRange(int min, int max) => _rng.RandiRange(min, max);
@@ -78,8 +97,8 @@ public sealed class JmoRng : IRng
     }
 
     /// <summary>
-    /// Returns a random float in [min, max). Max is exclusive (System.Random.NextSingle
-    /// scaling), unlike <see cref="RandomNumberGenerator.RandfRange"/> which is inclusive.
+    /// Returns a random float in [min, max), unlike <see cref="RandomNumberGenerator.RandfRange"/> which is
+    /// inclusive. Equal bounds return that bound.
     /// </summary>
     public float GetRndInRange(float min, float max)
     {
@@ -87,7 +106,7 @@ public sealed class JmoRng : IRng
         {
             throw new ArgumentException($"min ({min}) must not be greater than max ({max}).");
         }
-        return _rng.Randf() * (max - min) + min;
+        return ToRange(GetRndFloat(), min, max);
     }
 
     /// <summary>Returns +1f or -1f randomly.</summary>
