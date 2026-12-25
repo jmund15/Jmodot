@@ -30,7 +30,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     /// On: reaching the point succeeds the step. Off: pick another point and keep walking; a
     /// condition or the state ends the step.
     /// </summary>
-    [Export] public bool SucceedOnReach { get; private set; }
+    [Export] public bool SucceedOnReach { get; private set; } = true;
 
     /// <summary>
     /// Seconds to wait after a pick fails before trying again, so a bad zone does not spam a pick
