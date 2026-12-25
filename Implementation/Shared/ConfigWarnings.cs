@@ -3,7 +3,6 @@ namespace Jmodot.Implementation.Shared;
 using System.Collections.Generic;
 using System.Linq;
 using Core.AI.Perception;
-using Core.AI.BB;
 using Core.Shared;
 using GodotExceptions;
 
@@ -84,7 +83,7 @@ public static class ConfigWarnings
     public static bool IsPartOpenedAlone(Node self)
         => self.IsInsideTree() && self.GetTree().EditedSceneRoot is { } edited
            && (edited == self || edited.IsAncestorOf(self))
-           && !EntityScopes(self).Any(IsEntityRoot);
+           && EntityLookup.FindRoot(self) == null;
 
     /// <summary>
     /// The warning for a goal, check or attack that reads the main target while nothing on the entity of
@@ -95,7 +94,7 @@ public static class ConfigWarnings
     public static string[] PrimaryTargetPublisher(Node self)
     {
         if (IsPartOpenedAlone(self)
-            || EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
+            || EntityLookup.EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
         {
             return System.Array.Empty<string>();
         }
@@ -112,7 +111,7 @@ public static class ConfigWarnings
     /// </summary>
     public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : class
     {
-        foreach (var scope in EntityScopes(self))
+        foreach (var scope in EntityLookup.EntityScopes(self))
         {
             if (scope.TryGetFirstChildOfInterface<T>(out found, includeSubChildren: true)) { return true; }
         }
@@ -120,31 +119,6 @@ public static class ConfigWarnings
         found = null;
         return false;
     }
-
-    /// <summary>
-    /// The root of the entity <paramref name="self"/> belongs to: the nearest node, itself included, that owns
-    /// a blackboard. Without one it is the root of the scene <paramref name="self"/> was authored in.
-    /// </summary>
-    public static Node EntityOf(Node self)
-    {
-        var top = EntityScopes(self).Last();
-        return IsEntityRoot(top) ? top : self.Owner ?? self;
-    }
-
-    /// <summary><paramref name="self"/> and its ancestors, up to and including the root of its entity.</summary>
-    public static IEnumerable<Node> EntityScopes(Node self)
-    {
-        for (var scope = self; scope != null; scope = scope.GetParent())
-        {
-            yield return scope;
-            if (IsEntityRoot(scope)) { yield break; }
-        }
-    }
-
-    /// <summary>Whether <paramref name="node"/> is the root of an entity: it owns a blackboard, or the graph that holds its blackboards.</summary>
-    public static bool IsEntityRoot(Node node)
-        => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
-           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>
     /// Throws the first fault <see cref="SetupFaults(Resource)"/> finds in an optional slot, so the throw and

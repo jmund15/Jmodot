@@ -254,7 +254,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
         var climbsLeft = TargetStatProviderMaxClimb;
         for (var n = collider; n != null && climbsLeft-- > 0; n = n.GetParent())
         {
-            if (ConfigWarnings.IsEntityRoot(n)
+            if (EntityLookup.IsEntityRoot(n)
                 && n.TryGetFirstChildOfInterface<IBlackboard>(out var bb) && bb != null
                 && bb.TryGet(BBDataSig.Stats, out IStatProvider? stats) && stats != null)
             {

@@ -51,7 +51,7 @@ public partial class EntitySoundEntry : Resource, IResourceConfigurationWarnings
     public string[] GetAgentWarnings(Node agent)
     {
         if (HasNoName) { return System.Array.Empty<string>(); }
-        var clips = ConfigWarnings.EntityOf(agent).GetChildrenOfType<AnimationPlayer>()
+        var clips = EntityLookup.EntityOf(agent).GetChildrenOfType<AnimationPlayer>()
             .SelectMany(player => player.GetAnimationList())
             .ToArray();
         string name = Animation;

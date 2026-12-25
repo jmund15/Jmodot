@@ -98,7 +98,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         {
             foreach (var child in node.GetChildren())
             {
-                if (ConfigWarnings.IsEntityRoot(child)) { continue; }
+                if (EntityLookup.IsEntityRoot(child)) { continue; }
                 if (child is IAISensor3D sensor) { found.Add(sensor); }
                 Collect(child, found);
             }
@@ -106,15 +106,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     }
 
     // The nearest ancestor that holds a blackboard. Without one, the scene this manager was saved in.
-    private Node FindEntity()
-    {
-        for (var scope = this.GetParent(); scope != null; scope = scope.GetParent())
-        {
-            if (ConfigWarnings.IsEntityRoot(scope)) { return scope; }
-        }
-
-        return this.Owner ?? this.GetParent() ?? this;
-    }
+    private Node FindEntity() => EntityLookup.FindRoot(this) ?? this.Owner ?? this.GetParent() ?? this;
 
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
     private void StartCleanupTimer()
