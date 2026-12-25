@@ -79,6 +79,7 @@ public partial class DebugSteeringComponent : Node
 
     private void DrawOverlay()
     {
+#if JMODOT_DEBUG_DRAW
         var bins = _processor!.MovementDirections.OrderedDirections;
         var contributions = _recorder!.Contributions;
         Vector3 origin = _agent!.GlobalPosition + Vector3.Up * _heightOffset;
@@ -114,6 +115,7 @@ public partial class DebugSteeringComponent : Node
         {
             DebugDraw3D.DrawSphere(origin + bins[committed] * _arrowScale, 0.25f, _committedColor);
         }
+#endif
     }
 
     // Golden-ratio hue spacing gives visually distinct colors for any consideration count.
