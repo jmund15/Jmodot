@@ -72,12 +72,16 @@ public partial class DebugBTComponent : DebugAIPanel
         foreach (var (task, item) in _taskToItem)
         {
             if (!task.IsValid()) { continue; }
-            var reason = task.WhyNotStarted ?? string.Empty;
-            if (item.GetText(2) == reason) { continue; }
-
-            item.SetText(2, reason);
-            item.SetTooltipText(2, reason);
+            SetReason(item, task.WhyNotStarted ?? string.Empty);
         }
+    }
+
+    private static void SetReason(TreeItem item, string reason)
+    {
+        if (item.GetText(2) == reason) { return; }
+
+        item.SetText(2, reason);
+        item.SetTooltipText(2, reason);
     }
 
     #region Public API
@@ -136,18 +140,9 @@ public partial class DebugBTComponent : DebugAIPanel
         return _runningTasks.Contains(task);
     }
 
-    /// <summary>
-    /// Sets the embedded height on both this component and its internal Tree control.
-    /// Must be called after BuildTreeView() so the Tree's min size prevents internal scrolling.
-    /// </summary>
-    public void SetEmbeddedHeight(float height)
-    {
-        CustomMinimumSize = new Vector2(0, height);
-        if (_treeUI != null)
-        {
-            _treeUI.CustomMinimumSize = new Vector2(0, height);
-        }
-    }
+    /// <summary>In a dashboard this view is as tall as its rows, so nothing in it scrolls or covers what is below.</summary>
+    public override Vector2 _GetMinimumSize()
+        => EmbeddedMode && _treeUI != null ? new Vector2(0, _treeUI.GetCombinedMinimumSize().Y) : Vector2.Zero;
 
     /// <summary>
     /// Called when the owning BehaviorTree is enabled.
@@ -231,6 +226,7 @@ public partial class DebugBTComponent : DebugAIPanel
             _treeUI.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             _treeUI.ScrollHorizontalEnabled = false;
             _treeUI.ScrollVerticalEnabled = false;
+            _treeUI.MinimumSizeChanged += UpdateMinimumSize;
         }
     }
 
@@ -259,6 +255,7 @@ public partial class DebugBTComponent : DebugAIPanel
         _itemToTask[item] = task;
         _taskRunTime[task] = 0.0f;
         item.SetText(1, "0.00");
+        item.SetAutowrapMode(2, TextServer.AutowrapMode.WordSmart);
         SetItemColor(item, _baseBgColor);
 
         // Store the Callable so we can properly disconnect later
@@ -355,6 +352,10 @@ public partial class DebugBTComponent : DebugAIPanel
         if (!_taskToItem.TryGetValue(task, out var item)) { return default; }
         return item.GetCustomBgColor(0);
     }
+
+    internal void SetReasonForTest(BehaviorTask task, string reason) => SetReason(_taskToItem[task], reason);
+
+    internal TextServer.AutowrapMode GetReasonWrapForTest(BehaviorTask task) => _taskToItem[task].GetAutowrapMode(2);
 
     internal string GetTaskTimerText(BehaviorTask task)
     {

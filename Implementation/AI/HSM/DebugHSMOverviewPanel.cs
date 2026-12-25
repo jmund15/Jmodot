@@ -14,8 +14,6 @@ using Shared;
 public partial class DebugHSMOverviewPanel : Control
 {
     private const int MaxLogEntries = 50;
-    private const float RowHeightPx = 26f;
-    private const float BTPaddingPx = 12f;
 
     private CompoundState? _compoundState;
     private VBoxContainer _layout = null!;
@@ -230,7 +228,6 @@ public partial class DebugHSMOverviewPanel : Control
             debugBT.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             debugBT.Init(bt.RootTask, bt.Name);
             debugBT.BuildTreeView();
-            debugBT.SetEmbeddedHeight(CalculateBTHeight(debugBT.MappedTaskCount));
             btContainer.AddChild(debugBT);
             rowData.BTComponent = debugBT;
 
@@ -254,11 +251,6 @@ public partial class DebugHSMOverviewPanel : Control
 
         _stateRows[state] = rowData;
         _stateSection.AddChild(rowContainer);
-    }
-
-    private static float CalculateBTHeight(int taskCount)
-    {
-        return taskCount * RowHeightPx + BTPaddingPx;
     }
 
     #endregion
@@ -505,7 +497,7 @@ public partial class DebugHSMOverviewPanel : Control
     internal float GetBTMinHeight(string stateName)
     {
         var row = FindRow(stateName);
-        return row?.BTComponent?.CustomMinimumSize.Y ?? -1f;
+        return row?.BTComponent?.GetCombinedMinimumSize().Y ?? -1f;
     }
 
     private StateRowData? FindRow(string stateName)
