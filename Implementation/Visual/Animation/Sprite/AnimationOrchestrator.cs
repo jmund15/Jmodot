@@ -26,14 +26,19 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         ? (AI.BB.BBDataSig.AnimationOrchestrator, this)
         : null;
 
+    /// <summary>On: this is the entity's main animator, found by other components. Turn it off on any extra animator.</summary>
     [Export] public bool PublishToBlackboard { get; set; } = true;
+    /// <summary>The animator node that plays the clips.</summary>
     [Export, RequiredExport] private Node _targetAnimatorNode = null!;
+    /// <summary>The text between a clip name and its direction, as in run_down.</summary>
     [Export] public string DirectionSuffixSeparator { get; set; } = "_";
 
     // Helper resource to map Vector3 -> "left", "down_right", etc.
     // If null, direction logic is skipped.
+    /// <summary>The directions the entity can face. Empty never changes which way it faces.</summary>
     [Export] public DirectionSet3D? DirectionSet { get; set; }
 
+    /// <summary>The word added to a clip name for each direction, such as down.</summary>
     [Export]
     public Dictionary<Vector3, string> DirectionLabels { get; set; } = new()
     {

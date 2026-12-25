@@ -15,6 +15,7 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class IdleFrictionStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets how fast it stops with no input, per second. Bigger stops sooner.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _frictionAttr = null!;
 

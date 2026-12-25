@@ -25,6 +25,7 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class InstantMovementStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets movement speed, reached at once.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _maxSpeedAttr = null!;
 

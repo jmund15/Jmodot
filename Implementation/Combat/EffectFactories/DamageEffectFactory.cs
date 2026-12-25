@@ -27,8 +27,10 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class DamageEffectFactory : CombatEffectFactory, IDamageContributingFactory
 {
+    /// <summary>How much damage a hit does: a fixed number or one worked out from stats.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _damageDefinition = null!;
 
+    /// <summary>What kind of damage this is, such as fire. Reactions, resistances and immunities read them.</summary>
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
 
     /// <summary>

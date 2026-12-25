@@ -9,8 +9,10 @@ using Jmodot.Core.Stats;
 [GlobalClass, Tool]
 public partial class RandomAttributeModifierGroup : Resource
 {
+    /// <summary>One of these stats is picked at random for the modifier. An empty list does nothing.</summary>
     [Export] public Array<Attribute> PossibleAttributes { get; private set; } = new();
 
+    /// <summary>The change made to the picked stat.</summary>
     [Export, RequiredExport]
     public AttributeModifier ModifierToApply { get; private set; } = null!;
 

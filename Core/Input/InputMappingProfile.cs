@@ -13,9 +13,11 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class InputMappingProfile : Resource
 {
+    /// <summary>The buttons of this control scheme, one entry per action.</summary>
     [Export]
     public GCol.Array<ActionBinding> ActionBindings { get; private set; } = new();
 
+    /// <summary>The sticks and direction keys of this control scheme, such as movement and aim.</summary>
     [Export]
     public GCol.Array<VectorBindingBase> VectorBindings { get; private set; } = new();
 }

@@ -28,6 +28,7 @@ public partial class RigidBodyMassController3D : Node, IComponent, IPoolResetabl
 {
     private const float EngineDefaultMass = 1f;
 
+    /// <summary>The stat that sets the body's mass. Heavier is harder to push.</summary>
     [Export, RequiredExport]
     public StatAttribute MassAttribute { get; set; } = null!;
 

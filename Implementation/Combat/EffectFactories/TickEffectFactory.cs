@@ -17,14 +17,22 @@ using Shared;
 [GlobalClass, Tool]
 public partial class TickEffectFactory : CombatEffectFactory
 {
+    /// <summary>The status scene that sits on the target and fires the effect again and again.</summary>
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
+    /// <summary>Seconds the status lasts. 0 or less lasts until something removes it.</summary>
     [Export] public BaseFloatValueDefinition Duration { get; set; } = new ConstantFloatDefinition(1.0f);
+    /// <summary>Seconds between ticks. Smaller ticks more often. 0 or less never ticks.</summary>
     [Export] public BaseFloatValueDefinition Interval { get; set; } = new ConstantFloatDefinition(1.0f);
+    /// <summary>Applied to the target on every tick, such as a little damage.</summary>
     [Export, RequiredExport] public CombatEffectFactory PerTickEffect { get; set; } = null!;
+    /// <summary>What kind of status this is. Immunities and stacking rules read them.</summary>
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
+    /// <summary>A scene shown on the target while the status lasts. Empty shows none.</summary>
     [Export] public PackedScene? PersistentVisuals { get; set; }
     // TODO: should this be a property of the 'PerTickEffect'?
+    /// <summary>A scene played once as the status lands and again on each tick. Empty shows none.</summary>
     [Export] public PackedScene? TickVisuals { get; set; }
+    /// <summary>Lets this status jump to others nearby. Empty never spreads.</summary>
     [Export] public StatusSpreadConfig? Spread { get; set; }
 
     public override ICombatEffect Create(IStatProvider? stats = null, EffectCreationSeed? seed = null)

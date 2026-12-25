@@ -23,9 +23,11 @@ using Attr = Jmodot.Core.Stats.Attribute;
 [GlobalClass, Tool]
 public partial class SpeedScaledTurnRateProfile3D : TurnRateProfile3D
 {
+    /// <summary>How fast it can turn, in degrees per second, before speed slows the turning. Bigger turns more sharply.</summary>
     [Export(PropertyHint.Range, "0, 720, 1")]
     private float _baseTurnRateDegrees = 180f;
 
+    /// <summary>The top speed stat. The turn rate is judged against how close the current speed is to it.</summary>
     [Export, RequiredExport]
     private Attr _maxSpeedAttr = null!;
 

@@ -16,5 +16,6 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class VisualRig : Resource
 {
+    /// <summary>Which parts of the item's scene are its visible pieces and how each one animates.</summary>
     [Export] public GCol.Array<VisualPartBinding> Bindings { get; set; } = new();
 }

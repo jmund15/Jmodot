@@ -48,6 +48,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     /// </summary>
     public (StringName Key, object Value)? Provision => (BBDataSig.VisualComposer, this);
 
+    /// <summary>The animator that plays all slots' clips together.</summary>
     [Export, RequiredExport] public CompositeAnimatorComponent CompositeAnimator { get; set; } = null!;
 
     /// <summary>

@@ -9,6 +9,7 @@ using Jmodot.Implementation.Custom.AnimationAutomation;
 [Tool]
 public partial class AAAParameters : Resource
 {
+    /// <summary>Height in pixels of one frame row, for each sprite type.</summary>
     [Export]
     public Dictionary<SpriteType, int> SpriteTypePixelMap { get; private set; }
         = new()
@@ -17,6 +18,7 @@ public partial class AAAParameters : Resource
             { SpriteType.Critter, 10 }
         };
 
+    /// <summary>Has no effect: the animation builder does not read it.</summary>
     [Export]
     public Dictionary<string, Animation.LoopModeEnum> AnimLoopMap { get; private set; }
         = new()
@@ -41,11 +43,14 @@ public partial class AAAParameters : Resource
             { "wallSpecial", Animation.LoopModeEnum.None }
         };
 
+    /// <summary>The scene file the animation builder writes its result to.</summary>
     [Export(PropertyHint.SaveFile, "*.tscn")]
     public string SavePath { get; private set; }
 
+    /// <summary>Which kind of sprite this is; picks the frame height from the list above.</summary>
     [Export] public SpriteType SpriteType { get; private set; }
 
+    /// <summary>Has no effect: the animation builder does not read it.</summary>
     [Export]
     public Dictionary<string, int> BodyParts { get; private set; } = new()
     {
@@ -55,6 +60,7 @@ public partial class AAAParameters : Resource
         { "hat", 2 }
     };
 
+    /// <summary>Has no effect: the animation builder does not read it.</summary>
     [Export]
     public Dictionary<string, Array<string>>
         PartConfigLabels
@@ -64,6 +70,7 @@ public partial class AAAParameters : Resource
     //[Export]
     //public DirectionType DirType { get; private set } = DirectionType.UpDown;
 
+    /// <summary>Has no effect: the animation builder does not read it.</summary>
     [Export]
     public Array<AAADirection> AnimDirections { get; private set; } = new()
     {

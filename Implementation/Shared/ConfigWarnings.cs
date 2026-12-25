@@ -46,6 +46,12 @@ public static class ConfigWarnings
     }
 
     /// <summary>
+    /// The sentence for a slot or field that must be filled and is not, worded by its Inspector label. Every
+    /// warning and every throw about one uses it.
+    /// </summary>
+    public static string EmptyRequired(string memberName) => $"'{memberName.Capitalize()}' is empty. It must be filled.";
+
+    /// <summary>
     /// The path a designer follows to one entry of a list export, as <see cref="SetupFaults(Node)"/> words
     /// it, for a node that adds a check of its own about that entry.
     /// </summary>
@@ -145,7 +151,7 @@ public static class ConfigWarnings
     /// <exception cref="NodeConfigurationException">The slot is empty or holds a Resource with a setup fault.</exception>
     public static void RequireSlot(string slotLabel, Resource? slot, Node agent, Node host)
     {
-        if (slot == null) { throw new NodeConfigurationException(SetupFaultWalk.EmptySlot(slotLabel), host); }
+        if (slot == null) { throw new NodeConfigurationException(EmptyRequired(slotLabel), host); }
         ThrowFirstFault(slotLabel, slot, agent, host);
     }
 

@@ -13,6 +13,7 @@ using Godot;
 /// </summary>
 public partial class SeedManager : Node
 {
+    /// <summary>The seed for every random roll of a run; the same seed replays the same rolls. 0 picks a new one each launch.</summary>
     [Export] public int MasterSeed { get; set; } = 0;
 
     public static SeedManager? Instance { get; private set; }

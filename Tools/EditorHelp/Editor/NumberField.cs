@@ -30,7 +30,7 @@ public partial class NumberField : HBoxContainer
         {
             Step = wholeNumber ? 1.0 : 0.001,
             EditingInteger = wholeNumber,
-            HideSlider = true,
+            ControlState = EditorSpinSlider.ControlStateEnum.Hide,
             AllowGreater = true,
             AllowLesser = true,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,

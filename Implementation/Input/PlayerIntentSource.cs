@@ -24,12 +24,16 @@ public partial class PlayerIntentSource : IntentSourceNode
     private readonly List<InputAction> _actionsToClear = new();
 
     // This is now a unified, data-driven system. No more special-casing movement.
+    /// <summary>Buttons read when no input profile is set. A profile replaces this list.</summary>
     [ExportGroup("Action Bindings")]
     [Export]
     private GCol.Array<ActionBinding> _actionBindings = new();
 
+    /// <summary>Sticks and direction keys read when no input profile is set. A profile replaces this list.</summary>
     [Export] private GCol.Array<VectorBindingBase> _vectorBindings = new();
+    /// <summary>The control scheme applied at start. Empty waits for the game to hand one over.</summary>
     [Export] private InputMappingProfile? _inputProfile;
+    /// <summary>Off: the player's input is ignored.</summary>
     [Export] public bool IsActive { get; set; } = true;
 
     private Node3D? _owner;

@@ -21,6 +21,7 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class RecoilAirborneStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets how fast recoil speed bleeds off, per second. Bigger ends the recoil sooner.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _frictionAttr = null!;
 

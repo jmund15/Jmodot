@@ -15,12 +15,17 @@ using StatAttribute = Jmodot.Core.Stats.Attribute;
 [GlobalClass, Tool]
 public abstract partial class AttributeModifier : Resource, ITaggableModifier
 {
+    /// <summary>Which modifier goes first: higher before lower. Among overrides of one stat, the highest wins.</summary>
     [Export] public int Priority { get; protected set; }
 
+    /// <summary>Names for this modifier, so that another modifier can cancel it.</summary>
     [ExportGroup("EffectTags & Cancellation")]
     [Export] public Array<string> EffectTags { get; protected set; } = new();
+    /// <summary>Switches off every modifier on the same stat that carries one of these effect tags.</summary>
     [Export] public Array<string> CancelsEffectTags { get; protected set; } = new();
+    /// <summary>Names this modifier puts on the stat while it is active, for other modifiers to require.</summary>
     [Export] public Array<string> ContextTags { get; protected set; } = new();
+    /// <summary>This modifier only counts while a modifier on the same stat gives at least one of these context tags. Empty always counts.</summary>
     [Export] public Array<string> RequiredContextTags { get; protected set; } = new();
 
     /// <summary>

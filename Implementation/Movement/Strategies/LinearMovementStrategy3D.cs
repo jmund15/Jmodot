@@ -16,9 +16,12 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class LinearMovementStrategy3D : BaseMovementStrategy3D
 {
+    /// <summary>Top speed along the ground, in m/s.</summary>
     [ExportGroup("Value Definitions")]
     [Export, RequiredExport] private BaseFloatValueDefinition _maxSpeed = null!;
+    /// <summary>How fast it speeds up, in m/s per second.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _acceleration = null!;
+    /// <summary>How fast it stops with no input, in m/s per second. Bigger stops sooner.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _friction = null!;
 
     public override Vector3 CalculateVelocity(Vector3 currentVelocity, Vector3 desiredDirection, Vector3 previousDirection, IStatProvider stats, float delta)

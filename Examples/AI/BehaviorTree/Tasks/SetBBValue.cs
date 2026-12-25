@@ -16,7 +16,7 @@ public partial class SetBBValue : BehaviorAction
     /// <summary>
     /// The blackboard key this step writes. Required: an empty key writes nothing and warns in the Inspector.
     /// </summary>
-    [Export, BBKey] public StringName Key { get; private set; }
+    [Export, BBKey] public StringName Key { get; private set; } = new();
 
     /// <summary>The value stored under <see cref="Key"/> when the step runs.</summary>
     [Export] public Variant Value { get; private set; }

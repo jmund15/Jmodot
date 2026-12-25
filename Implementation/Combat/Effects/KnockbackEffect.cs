@@ -21,15 +21,22 @@ using Jmodot.Implementation.Shared;
 [GlobalClass, Tool]
 public partial class KnockbackEffect : Resource, ICombatEffect
 {
+    /// <summary>Strength of the push before falloff. Must be a fixed number here; any other kind gives no push. Empty gives no push.</summary>
     [ExportGroup("Force")]
     [Export] public BaseFloatValueDefinition? BaseForce { get; set; }
+    /// <summary>How much a fast impact adds: the push grows by this value times 10% for each m/s of impact speed. 0 ignores speed.</summary>
     [Export] public float VelocityScaling { get; set; } = 0f;
+    /// <summary>On: pushes along the ground only. Off: a target above or below the blast is also pushed up or down.</summary>
     [Export] public bool FlattenToHorizontal { get; set; } = true;
 
+    /// <summary>Push multiplier by distance: the left end is the center of the blast, the right end is Max Range. Empty is full strength everywhere.</summary>
     [ExportGroup("Spatial Falloff")]
     [Export] public Curve? DistanceFalloff { get; set; }
+    /// <summary>Push multiplier by angle from the way the attack faces: the left end is dead ahead, the right end is Max Angle Degrees. Empty ignores angle.</summary>
     [Export] public Curve? ConeAngleFalloff { get; set; }
+    /// <summary>The distance, in meters, at the right end of Distance Falloff.</summary>
     [Export] public float MaxRange { get; set; } = 5.0f;
+    /// <summary>The angle, in degrees, at the right end of Cone Angle Falloff.</summary>
     [Export] public float MaxAngleDegrees { get; set; } = 45.0f;
 
     /// <summary>
@@ -46,10 +53,12 @@ public partial class KnockbackEffect : Resource, ICombatEffect
     [Export(PropertyHint.Range, "0,90,1")]
     public float UpwardAngleDegrees { get; set; }
 
+    /// <summary>What kind of push this is. Reactions and immunities read them.</summary>
     [ExportGroup("Tags")]
     [Export] public Array<CombatTag> Tags { get; private set; } = new();
     IEnumerable<CombatTag> ICombatEffect.Tags => Tags;
 
+    /// <summary>A visual effect played on the target that is pushed. Empty plays none.</summary>
     [ExportGroup("Visual")]
     [Export] public VisualEffect? Visual { get; private set; }
 
