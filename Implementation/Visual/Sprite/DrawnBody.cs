@@ -21,16 +21,12 @@ public sealed class DrawnBody
     private static readonly ConditionalWeakTable<Node3D, DrawnBody> Bodies = new();
 
     private readonly List<SpriteBase3D> _sprites = new();
+    // Read once, and past any pose the body holds then: a pose writes the sprite's own scale, growth scales a parent.
+    private readonly Dictionary<SpriteBase3D, Vector3> _restScales = new();
     private readonly List<(SpriteBase3D Sprite, DrawnShape Shape)> _looks = new();
     private SpriteBase3D? _current;
 
-    private readonly Node3D _entity;
-
-    private DrawnBody(Node3D entity)
-    {
-        this._entity = entity;
-        this.CollectSprites(entity);
-    }
+    private DrawnBody(Node3D entity) => this.CollectSprites(entity);
 
     /// <summary>The drawn body of <paramref name="entity"/>, remembered for as long as its sprites live.</summary>
     public static DrawnBody Of(Node3D entity)
@@ -60,8 +56,8 @@ public sealed class DrawnBody
     }
 
     /// <summary>
-    /// Square metres the body usually takes: the middle size of all the pictures and clips it can show, each at its
-    /// sprite's rest scale, grown or shrunk as the nodes above it are. No pose of a <see cref="SpritePoseLayers"/> changes it.
+    /// Square metres the body usually takes: the middle size of all the pictures and clips it can show, each at the
+    /// scale its sprite rested at when this body was first read, grown or shrunk as the nodes above it are. No pose changes it.
     /// 0 when the entity has no readable art.
     /// </summary>
     public float UsualArea
@@ -78,30 +74,17 @@ public sealed class DrawnBody
 
             if (this._looks.Count == 0) { return 0f; }
 
-            var writers = new List<SpritePoseLayers>(this._entity.GetChildrenOfType<SpritePoseLayers>(includeSubChildren: true));
-            var areas = this._looks.ConvertAll(look => RestAreaOf(look.Sprite, look.Shape, RestScaleOf(writers, look.Sprite)));
+            var areas = this._looks.ConvertAll(look => this.RestAreaOf(look.Sprite, look.Shape));
             areas.Sort();
             return areas[areas.Count / 2];
         }
     }
 
-    private static Vector3 RestScaleOf(List<SpritePoseLayers> writers, SpriteBase3D sprite)
-    {
-        foreach (var writer in writers)
-        {
-            foreach (var posed in writer.ResolvedSprites)
-            {
-                if (posed == sprite) { return writer.RestScaleOf(sprite); }
-            }
-        }
-
-        return sprite.Scale;
-    }
-
-    private static float RestAreaOf(SpriteBase3D sprite, DrawnShape shape, Vector3 rest)
+    private float RestAreaOf(SpriteBase3D sprite, DrawnShape shape)
     {
         var above = sprite.GetParent() is Node3D parent ? parent.GlobalBasis : Basis.Identity;
         var turned = above * new Basis(sprite.Quaternion);
+        var rest = this._restScales[sprite];
         var (up, restUp) = sprite.Axis == Vector3.Axis.Y ? (turned.Z, rest.Z) : (turned.Y, rest.Y);
         return shape.PixelsPerFrame * sprite.PixelSize * sprite.PixelSize
             * turned.X.Length() * Mathf.Abs(rest.X) * up.Length() * Mathf.Abs(restUp);
@@ -220,5 +203,18 @@ public sealed class DrawnBody
         if (this._sprites.Count == 0) { this._sprites.AddRange(all); }
 
         this._looks.Clear();
+        var poses = new List<SpritePoseLayers>(entity.GetChildrenOfType<SpritePoseLayers>(includeSubChildren: true));
+        foreach (var sprite in this._sprites) { this._restScales.TryAdd(sprite, RestScaleOf(sprite, poses)); }
+    }
+
+    private static Vector3 RestScaleOf(SpriteBase3D sprite, List<SpritePoseLayers> poses)
+    {
+        foreach (var writer in poses)
+        {
+            var rest = writer.RestScaleOf(sprite);
+            if (rest != sprite.Scale) { return rest; }
+        }
+
+        return sprite.Scale;
     }
 }
