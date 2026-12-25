@@ -563,6 +563,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return standing;
         }
 
+        // The bare name played for a variant with no art is not cut either.
+        if (finalName == BaseAnimName) { return finalName; }
+
         var varied = DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
         if (_requestedNameByVaried.TryGetValue(varied, out var requested)
             || _requestedNameByVaried.TryGetValue(finalName, out requested))

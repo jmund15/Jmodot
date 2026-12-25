@@ -15,16 +15,14 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 [GlobalClass, Tool]
 public partial class EffectivenessChart : Resource
 {
-    /// <summary>The chart's rows. Each (Attacker, Defender) name pair appears once; a null row, a
-    /// negative or non-finite Multiplier, or an Immunity row with a non-neutral Multiplier fails
-    /// <see cref="Validate"/>.</summary>
+    /// <summary>The chart's rows. Each (Attacker, Defender) name pair appears once; a null row or a
+    /// negative or non-finite Multiplier fails <see cref="Validate"/>.</summary>
     [Export] public Array<EffectivenessEntry> Entries { get; private set; } = new();
 
     /// <summary>
     /// Rejects a missing row list, a null row, a duplicate <c>(Attacker, Defender)</c> pair, a negative or
-    /// non-finite <c>Multiplier</c>, an <c>Immunity</c> row with a non-<c>1.0</c> <c>Multiplier</c>, and a
-    /// missing required export. <see cref="EffectivenessResolver"/> calls it at construction; call it earlier
-    /// to refuse a broken chart before anything else is set up.
+    /// non-finite <c>Multiplier</c>, and a missing required export. <see cref="EffectivenessResolver"/> calls it at
+    /// construction; call it earlier to refuse a broken chart before anything else is set up.
     /// </summary>
     /// <exception cref="ResourceConfigurationException">The chart breaks one of those rules.</exception>
     public void Validate()
