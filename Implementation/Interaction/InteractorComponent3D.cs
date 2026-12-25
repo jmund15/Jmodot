@@ -17,7 +17,8 @@ using Implementation.Shared;
 ///
 /// <para>
 /// Maintains an in-range set via Area signals, recomputes the nearest target that passes
-/// <see cref="IInteractable3D.CanInteract"/> each frame, and drives the optional
+/// <see cref="IInteractable3D.CanInteract"/> each frame, one that would act before any that
+/// <see cref="IInteractable3D.RefusesPress"/>, and drives the optional
 /// <see cref="IInteractionFeedbackProvider3D"/> feedback lifecycle on target changes.
 /// On a just-pressed <see cref="InteractAction"/> it invokes <see cref="IInteractable3D.Interact"/>
 /// on the current target.
@@ -34,8 +35,13 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
 
     [Export, RequiredExport] public InputAction InteractAction { get; private set; } = null!;
 
-    /// <summary>The nearest in-range interactable that currently passes CanInteract, or null.</summary>
+    /// <summary>The nearest in-range interactable that currently passes CanInteract, or null. One that refuses the press
+    /// is the target only while no eligible one would act.</summary>
     public IInteractable3D? CurrentTarget { get; private set; }
+
+    /// <summary>Whether a press this physics frame belongs to <see cref="CurrentTarget"/>. False with no target, and with
+    /// one that refuses the press, so another reader of the same button may use it.</summary>
+    public bool ClaimsPress { get; private set; }
 
     /// <summary>Fired whenever <see cref="CurrentTarget"/> changes (including to null).</summary>
     public event Action<IInteractable3D?> TargetChanged = delegate { };
@@ -73,7 +79,7 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
         bool justPressed = isPressed && !_wasPressedLastFrame;
         _wasPressedLastFrame = isPressed;
 
-        if (!justPressed || CurrentTarget == null) { return; }
+        if (!justPressed || !ClaimsPress || CurrentTarget == null) { return; }
 
         var target = CurrentTarget;
         target.Interact(_agent);
@@ -87,13 +93,25 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
 
         _eligibleScratch.Clear();
         _positionScratch.Clear();
+        bool anyActs = false;
         foreach (var interactable in _interactablesInRange)
         {
             if (!interactable.CanInteract(_agent)) { continue; }
+
+            bool acts = !interactable.RefusesPress(_agent);
+            if (acts && !anyActs)
+            {
+                anyActs = true;
+                _eligibleScratch.Clear();
+                _positionScratch.Clear();
+            }
+            if (acts != anyActs) { continue; }
+
             _eligibleScratch.Add(interactable);
             _positionScratch.Add(((Node3D)interactable).GlobalPosition);
         }
 
+        ClaimsPress = anyActs;
         int idx = JmoMath.SelectNearest(_positionScratch, GlobalPosition);
         SetCurrentTarget(idx < 0 ? null : _eligibleScratch[idx]);
     }

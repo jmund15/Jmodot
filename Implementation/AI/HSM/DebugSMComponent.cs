@@ -172,6 +172,7 @@ public partial class DebugSMComponent : DebugAIPanel
         while (_historyLabels.Count > MAX_HISTORY)
         {
             var prunedLabel = _historyLabels.Dequeue();
+            if (!prunedLabel.IsValid()) { continue; } // its fade already freed it
             KillManagedTween(prunedLabel);
             prunedLabel.QueueFree();
         }

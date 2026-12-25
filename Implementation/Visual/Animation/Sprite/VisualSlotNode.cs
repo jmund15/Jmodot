@@ -337,6 +337,8 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
                     JmoLogger.Warning(this, $"VisualSlotNode '{Key?.Id}': rig binding path '{binding.TargetNode}' not found in prefab '{item.Id}'.");
                     continue;
                 }
+                // Its owner writes its colour, so no consumer of handles may track it.
+                if (VisualNodeAggregator.IsExempt(node)) { continue; }
                 var tags = MergeTags(SlotTags, binding.Tags);
                 _handles.Add(new VisualNodeHandle(
                     Key, binding.PartId, tags, node, this, IsNodeVisible(node)));

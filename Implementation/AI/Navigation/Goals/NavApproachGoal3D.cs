@@ -14,8 +14,9 @@ using Jmodot.Implementation.AI.Navigation.Targets;
 /// <summary>
 /// Walks a navmesh route to the target's last known position and succeeds inside the arrive band.
 /// Hosted by a MoveAction, which claims navigation-only control for the step so the route is
-/// followed through doors and around walls; fails when the target is gone. For a straight line
-/// with no navmesh, use <see cref="ApproachGoal3D"/>.
+/// followed through doors and around walls; fails when the target is gone, or when the navmesh keeps
+/// refusing it (<see cref="UnreachableRequestLimit"/>). For a straight line with no navmesh, use
+/// <see cref="ApproachGoal3D"/>.
 /// </summary>
 [GlobalClass, Tool]
 public partial class NavApproachGoal3D : TargetedMovementGoal3D
@@ -25,6 +26,13 @@ public partial class NavApproachGoal3D : TargetedMovementGoal3D
     /// until the memory fades. Walks a navmesh route; use ApproachGoal3D for a straight line.
     /// </summary>
     [Export] public RangeBandResource? Band { get; private set; }
+
+    /// <summary>
+    /// Path requests in a row the navmesh may refuse as unreachable before the goal fails, for a target that
+    /// can rest off the navmesh. 0 never gives up: a chase whose target can step back onto the mesh keeps trying.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,120,1")]
+    public int UnreachableRequestLimit { get; private set; }
 
     public override SteeringControlMode ControlMode => SteeringControlMode.NavigationOnly;
 
@@ -43,6 +51,7 @@ public partial class NavApproachGoal3D : TargetedMovementGoal3D
         ctx.BB.TryGet<AINavigator3D>(BBDataSig.AINavComp, out var nav);
         rt.Navigator = nav;
         rt.PendingFirstRequest = true;
+        rt.Unreachable = UnreachableRequestLimit > 0 ? new NavUnreachableStreak(UnreachableRequestLimit) : null;
     }
 
     public override GoalStatus Advance(in MovementGoalContext ctx, AIConsiderationRuntime? runtime)
@@ -69,8 +78,13 @@ public partial class NavApproachGoal3D : TargetedMovementGoal3D
             rt.PendingFirstRequest = false;
         }
 
-        nav.RequestNewNavPath(sample.Members[0].Position);
-        return GoalStatus.Running;
+        Vector3 destination = sample.Members[0].Position;
+        NavReqPathResponse response = nav.RequestNewNavPath(destination);
+        if (rt.Unreachable?.Record(response) != true) { return GoalStatus.Running; }
+
+        JmoLogger.Warning(this, $"Goal '{ResourceName}': the target at {destination} was unreachable for "
+            + $"{UnreachableRequestLimit} path requests in a row, so the goal gives up.");
+        return GoalStatus.Failed;
     }
 
     public override void OnExit(in MovementGoalContext ctx, AIConsiderationRuntime? runtime)
@@ -97,17 +111,22 @@ public partial class NavApproachGoal3D : TargetedMovementGoal3D
         return warnings.ToArray();
     }
 
-    /// <summary>Per-agent pursuit state: the navigator, the first-request wait and the no-navigator log latch.</summary>
+    /// <summary>
+    /// Per-agent pursuit state: the navigator, the first-request wait, the no-navigator log latch and the
+    /// refused-request count, which is null when the goal never gives up.
+    /// </summary>
     public sealed class NavApproachRuntime : TargetRuntime
     {
         public AINavigator3D? Navigator;
         public bool PendingFirstRequest;
         public bool WarnedNoNavigator;
+        public NavUnreachableStreak? Unreachable;
     }
 
     #region Test Helpers
 #if TOOLS
     internal void SetBandForTest(RangeBandResource? band) => Band = band;
+    internal void SetUnreachableRequestLimitForTest(int limit) => UnreachableRequestLimit = limit;
 #endif
     #endregion
 }

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Effects;
 
+using System.Linq;
 using Godot;
 using Jmodot.Core.Visual.Effects;
 using Jmodot.Implementation.Shared;
@@ -18,18 +19,27 @@ public static class VisualFader3D
 {
     /// <summary>
     /// Appends a modulate-alpha tweener for every SpriteBase3D under root, except a sprite nested under a faded sprite,
-    /// which the engine fades with its parent. Returns the number of tweeners added.
+    /// which the engine fades with its parent, and a sprite under an IVisualEffectExempt subtree, which owns its alpha:
+    /// an exempt owner that implements IHostFadeParticipant adds its own tweener, with the same params.
+    /// Returns the number of tweeners added.
     /// </summary>
     public static int AddSpriteFadeTweeners(Tween tween, Node root, float duration, SpriteFadeParams? spriteParams = null)
     {
         var p = spriteParams ?? SpriteFadeParams.Default;
         int added = 0;
-        var sprites = root.GetChildrenOfType<SpriteBase3D>();
+        var sprites = VisualNodeAggregator.CollectSprites(root).OfType<SpriteBase3D>().Where(sprite => sprite != root).ToList();
         var faded = new System.Collections.Generic.HashSet<Node>(sprites);
         foreach (var sprite in sprites)
         {
             if (VisualNodeAggregator.InheritsModulate(sprite, faded.Contains)) { continue; }
             tween.TweenProperty(sprite, "modulate:a", p.TargetAlpha, duration)
+                .SetEase(p.Ease)
+                .SetTrans(p.Transition);
+            added++;
+        }
+        foreach (var owner in VisualNodeAggregator.CollectExemptRoots(root).OfType<IHostFadeParticipant>())
+        {
+            owner.AddHostFadeTweener(tween, p.TargetAlpha, duration)
                 .SetEase(p.Ease)
                 .SetTrans(p.Transition);
             added++;
@@ -45,7 +55,7 @@ public static class VisualFader3D
     {
         var p = meshParams ?? MeshFadeParams.Default;
         int added = 0;
-        foreach (var mesh in root.GetChildrenOfType<MeshInstance3D>())
+        foreach (var mesh in root.GetChildrenOfType<MeshInstance3D>().Where(mesh => !VisualNodeAggregator.IsExempt(mesh)))
         {
             tween.TweenProperty(mesh, "transparency", p.TargetTransparency, duration)
                 .SetEase(p.Ease)
