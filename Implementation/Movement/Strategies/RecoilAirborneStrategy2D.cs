@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Movement.Strategies;
 
 using Core.Shared.Attributes;
 using Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// 2D movement strategy for states where input is suppressed but existing
@@ -30,7 +31,7 @@ public partial class RecoilAirborneStrategy2D : BaseMovementStrategy2D
         // desiredDirection is INTENTIONALLY ignored — input is suppressed during
         // recoil/airborne states. Only friction acts on existing velocity.
         var friction = stats.GetStatValue<float>(_frictionAttr);
-        return currentVelocity.MoveToward(Vector2.Zero, friction * delta);
+        return currentVelocity.MoveToward(Vector2.Zero, JmoMath.RateStep(friction, delta));
     }
 
     #region Test Helpers

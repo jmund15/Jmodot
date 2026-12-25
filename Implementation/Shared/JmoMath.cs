@@ -22,6 +22,27 @@ public static class JmoMath
     }
 
     /// <summary>
+    /// The share of a speed that survives one step of linear drag: <c>1 - drag * delta</c> held to 0..1,
+    /// so drag stops a body but never throws it backwards. A negative or non-numeric drag takes nothing.
+    /// </summary>
+    public static float DragFactor(float drag, float delta)
+    {
+        float factor = 1f - drag * delta;
+        if (factor < 0f) { return 0f; }
+        return factor <= 1f ? factor : 1f;
+    }
+
+    /// <summary>
+    /// How far a rate reaches in one step, for a <c>MoveToward</c>: never negative, so a negative or
+    /// non-numeric rate holds still instead of moving away from the target.
+    /// </summary>
+    public static float RateStep(float rate, float delta)
+    {
+        float step = rate * delta;
+        return step > 0f ? step : 0f;
+    }
+
+    /// <summary>
     /// Evaluates a quadratic Bezier curve at parameter <paramref name="t"/> (0 to 1).
     /// P0 is the start, P1 is the control point, P2 is the end.
     /// </summary>

@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.Movement.Acceleration;
 using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Shared.Attributes;
 using Jmodot.Core.Stats;
+using Jmodot.Implementation.Shared;
 
 /// <summary>
 /// Composable convergence profile for velocity. A consumer that has already computed a TARGET
@@ -44,6 +45,12 @@ public partial class AccelerationProfile2D : Resource
     public Vector2 Converge(Vector2 current, Vector2 target, IStatProvider? stats, float delta)
     {
         var rate = _rate.ResolveFloatValue(stats);
-        return current.MoveToward(target, rate * delta);
+        return current.MoveToward(target, JmoMath.RateStep(rate, delta));
     }
+
+    #region Test Helpers
+#if TOOLS
+    internal void _TestSetRate(BaseFloatValueDefinition rate) => _rate = rate;
+#endif
+    #endregion
 }
