@@ -33,7 +33,8 @@ public partial class StackPolicy : Resource
     /// <summary>
     /// Evaluates whether a new effect can be added given current stack count.
     /// Returns the action to take. A rejected instance still renews the oldest one when
-    /// <see cref="DurationBehavior"/> is Refresh, Extend or Max.
+    /// <see cref="DurationBehavior"/> is Refresh, Extend or Max. When it is Reject, the existing duration
+    /// is kept, so Refresh Oldest renews nothing.
     /// </summary>
     /// <param name="currentStackCount">Number of existing instances with this tag.</param>
     /// <returns>Result indicating what action to take.</returns>
@@ -56,6 +57,7 @@ public partial class StackPolicy : Resource
         {
             StackOverflowBehavior.Reject when RenewsDuration => StackPolicyResult.RefreshOldest(),
             StackOverflowBehavior.Reject => StackPolicyResult.Reject(),
+            StackOverflowBehavior.RefreshOldest when DurationBehavior == DurationStackBehavior.Reject => StackPolicyResult.Reject(),
             StackOverflowBehavior.RefreshOldest => StackPolicyResult.RefreshOldest(),
             StackOverflowBehavior.ReplaceOldest => StackPolicyResult.ReplaceOldest(),
             _ => StackPolicyResult.Reject()

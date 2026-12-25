@@ -23,7 +23,7 @@ using Godot;
 public interface IAnimationOrchestrator : IAnimComponent
 {
     /// <summary>
-    /// The current base animation name (e.g., "run", "idle") before direction suffix is applied.
+    /// The name last asked for (e.g., "run", "idle"), without any art variant or direction suffix.
     /// </summary>
     StringName BaseAnimName { get; }
 
@@ -99,15 +99,15 @@ public interface IAnimationOrchestrator : IAnimComponent
     }
 
     /// <summary>
-    /// The logical base animation behind a resolved clip name — the inverse of the direction suffix
-    /// this orchestrator applies to <see cref="IAnimComponent.AnimStarted"/>. A consumer that maps on
-    /// the animation a request NAMED (an anim-mapped sound profile) reads this rather than the
-    /// resolved clip, so mounting a direction set does not orphan every authored base-name key.
+    /// The name that was asked for behind a resolved clip name: the inverse of the art variant and the
+    /// direction suffix this orchestrator applies to <see cref="IAnimComponent.AnimStarted"/>. A consumer
+    /// that maps on the animation a request NAMED (an anim-mapped sound profile) reads this rather than
+    /// the resolved clip, so variant art or a direction set does not orphan an authored key.
     /// </summary>
     /// <remarks>
-    /// Identity by default, which is correct for an orchestrator holding no direction vocabulary.
-    /// Pure: derived from the name alone rather than from current state, so it stays correct for a
-    /// clip that has already been superseded by the time a listener handles the event.
+    /// Identity by default, which is correct for an orchestrator that varies no names. Answers for the
+    /// clip named, not the one playing now, so it stays correct for a clip already superseded by the
+    /// time a listener handles the event.
     /// </remarks>
     StringName GetBaseAnimName(StringName finalName) => finalName;
 

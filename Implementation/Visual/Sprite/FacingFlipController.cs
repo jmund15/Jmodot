@@ -137,6 +137,9 @@ public partial class FacingFlipController : Node
             _source, OnResolutionApplied,
             static (resolver, handler) => resolver.DirectionalResolutionApplied += handler,
             static (resolver, handler) => resolver.DirectionalResolutionApplied -= handler);
+
+        // A clip already playing announces nothing until the facing next changes.
+        _source.ReplayResolutions(OnResolutionApplied);
     }
 
     public override void _Ready()

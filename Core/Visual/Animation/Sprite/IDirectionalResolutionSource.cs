@@ -32,4 +32,11 @@ public interface IDirectionalResolutionSource
     /// moves. False when this source has nothing to report yet.
     /// </summary>
     bool TryGetLastResolution(out DirectionalAnimRequest request);
+
+    /// <summary>
+    /// Tells <paramref name="listener"/> what each animator resolves the standing request to, with the
+    /// arguments <see cref="DirectionalResolutionApplied"/> carries, so a late subscriber that keys on the
+    /// clip need not wait for the next resolution. Reports nothing before the first request.
+    /// </summary>
+    void ReplayResolutions(Action<IAnimComponent, StringName?, DirectionalAnimRequest> listener) { }
 }

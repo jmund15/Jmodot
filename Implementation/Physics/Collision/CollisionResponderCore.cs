@@ -59,6 +59,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
 
     // Post-bounce gravity modifier flag (applied once)
     private bool _gravityModified;
+    // The stat sheet holding this core's modifiers; a later Initialize may bring a different one.
+    private IStatProvider? _modifiedStats;
 
     // Factory-level post-bounce stat modifier config (strategy-agnostic)
     private Attr? _gravityScaleAttribute;
@@ -71,7 +73,7 @@ public sealed class CollisionResponderCore : ICollisionResponder
     /// <summary>
     /// Configures the responder. Entity-agnostic — the owning component or runner shell
     /// resolves the stat provider and strategies from its own source (config Resource or
-    /// factory args) and forwards them here.
+    /// factory args) and forwards them here. Every call starts fresh, as <see cref="Reset"/> does.
     /// </summary>
     public void Initialize(
         GCol.Array<CategoryResponseMapping> categoryResponses,
@@ -102,7 +104,7 @@ public sealed class CollisionResponderCore : ICollisionResponder
         _bounceSpeedAttribute = bounceSpeedAttribute;
         _statProvider = statProvider;
 
-        RegisterAllCounts();
+        Reset();
     }
 
     /// <summary>
@@ -128,8 +130,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
     }
 
     /// <summary>
-    /// Clears all mutable per-instance state then re-registers counts. Call on pool reuse so a
-    /// recycled host starts fresh. The bounce-frame sentinel resets to <see cref="ulong.MaxValue"/>
+    /// Clears all mutable per-instance state; each count is read again from the current stats on its
+    /// next use. Call on pool reuse so a recycled host starts fresh. The bounce-frame sentinel resets to <see cref="ulong.MaxValue"/>
     /// (NOT 0 — a frame-0 bounce after reuse would otherwise be coalesced/swallowed).
     /// </summary>
     public void Reset()
@@ -139,7 +141,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
         _lastPierceHitTimes.Clear();
         _lastBounceFrame = ulong.MaxValue;
         _gravityModified = false;
-        RegisterAllCounts();
+        _modifiedStats?.RemoveAllModifiersFromSource(this);
+        _modifiedStats = null;
     }
 
     public bool HandleCollision(ICollisionResponseHost host, CollisionContact contact)
@@ -204,7 +207,13 @@ public sealed class CollisionResponderCore : ICollisionResponder
         int maxCount = durable.ResolveMaxCount(GetStatProvider());
         if (maxCount >= 0)
         {
-            if (!_remainingCounts.TryGetValue(durable, out int remaining) || remaining <= 0)
+            if (!_remainingCounts.TryGetValue(durable, out int remaining))
+            {
+                remaining = maxCount;
+                _remainingCounts[durable] = remaining;
+            }
+
+            if (remaining <= 0)
             {
                 if (durable.FallbackResponse != null)
                 {
@@ -256,7 +265,7 @@ public sealed class CollisionResponderCore : ICollisionResponder
         if (physicsResult == PhysicsApplyResult.Applied)
         {
             // 6. DECREMENT COUNT
-            if (maxCount >= 0 && _remainingCounts.ContainsKey(durable))
+            if (maxCount >= 0)
             {
                 _remainingCounts[durable]--;
             }
@@ -375,15 +384,12 @@ public sealed class CollisionResponderCore : ICollisionResponder
         return _wallCategory;
     }
 
-    /// <summary>
-    /// Checks if a mapping contains a specific category using CategoryName string comparison,
-    /// consistent with Identity.HasCategory.
-    /// </summary>
+    // By ancestry, so an inferred category matches the same mappings a collider's Identity would.
     private static bool MappingMatchesCategory(CategoryResponseMapping mapping, Category category)
     {
         foreach (var cat in mapping.MatchCategories)
         {
-            if (cat?.CategoryName == category.CategoryName)
+            if (category.IsOrDescendsFrom(cat))
             {
                 return true;
             }
@@ -391,43 +397,9 @@ public sealed class CollisionResponderCore : ICollisionResponder
         return false;
     }
 
-    // ─── Count Registration ─────────────────────────
-
-    private void RegisterAllCounts()
-    {
-        foreach (var mapping in _categoryResponses)
-        {
-            if (mapping.Response is DurableCollisionResponse durable)
-            {
-                RegisterCounts(durable);
-            }
-        }
-        if (_defaultResponse is DurableCollisionResponse durableDefault)
-        {
-            RegisterCounts(durableDefault);
-        }
-    }
-
-    private void RegisterCounts(DurableCollisionResponse response)
-    {
-        if (_remainingCounts.ContainsKey(response)) { return; }
-
-        // Delegate resolution to the response's definition (handles constant vs attribute-driven)
-        int count = response.ResolveMaxCount(GetStatProvider());
-
-        if (count >= 0)
-        {
-            _remainingCounts[response] = count;
-        }
-    }
-
     private void ActivateFallback(BaseCollisionResponse original, BaseCollisionResponse fallback)
     {
         _activeFallbacks[original] = fallback;
-        if (fallback is DurableCollisionResponse durableFallback)
-        {
-            RegisterCounts(durableFallback);
-        }
     }
 
     // ─── Self-Damage Resolution ─────────────────────
@@ -496,6 +468,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
             return;
         }
 
+        _modifiedStats = statProvider;
+
         // One-time gravity modifier — makes entity arc more after first bounce
         if (!_gravityModified && _gravityScaleAttribute != null)
         {
@@ -534,6 +508,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
         {
             return;
         }
+
+        _modifiedStats = statProvider;
 
         // Per-pierce speed modifier — compounding velocity retention
         var speedMod = new FloatAttributeModifier(

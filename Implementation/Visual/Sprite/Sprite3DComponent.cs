@@ -12,10 +12,10 @@ using Tools.Visual.Sprite;
 public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
 {
     public float GetSpriteHeight() => SpriteFrameRect.Of(this).DrawnSize.Y * PixelSize * Scale.Y;
-    public float GetWorldHeight() => GetSpriteHeight() * Scale.Y;
+    public float GetWorldHeight() => GetSpriteHeight();
     public float GetSpriteHalfHeight() => GetSpriteHeight() / 2f;
     public float GetSpriteWidth() => SpriteFrameRect.Of(this).DrawnSize.X * PixelSize * Scale.X;
-    public float GetWorldWidth() => GetSpriteWidth() * Scale.X;
+    public float GetWorldWidth() => GetSpriteWidth();
 
     public Node GetUnderlyingNode() => this;
 

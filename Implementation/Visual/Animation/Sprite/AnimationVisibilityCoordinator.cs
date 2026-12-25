@@ -334,6 +334,7 @@ public partial class AnimationVisibilityCoordinator : Node
     private void OnAnimStopped(StringName _)
     {
         if (!HideAllOnStop) { return; }
+        DropFreedNodes();
         foreach (var node in _allManagedNodes)
         {
             SetNodeVisible(node, false);
@@ -343,6 +344,8 @@ public partial class AnimationVisibilityCoordinator : Node
 
     private void OnAnimStarted(StringName animName)
     {
+        DropFreedNodes();
+
         // 1. Hide All
         foreach (var node in _allManagedNodes)
         {
@@ -394,12 +397,24 @@ public partial class AnimationVisibilityCoordinator : Node
     /// </summary>
     public IReadOnlyList<Node> GetVisibleNodes()
     {
+        DropFreedNodes();
         return _allManagedNodes.Where(IsNodeVisible).ToList();
     }
 
     public IReadOnlyList<Node> GetAllVisualNodes()
     {
+        DropFreedNodes();
         return _allManagedNodes;
+    }
+
+    private void DropFreedNodes()
+    {
+        if (_allManagedNodes.RemoveAll(node => !IsInstanceValid(node)) == 0) { return; }
+
+        foreach (var nodes in _visibilityCache.Values)
+        {
+            nodes.RemoveAll(node => !IsInstanceValid(node));
+        }
     }
 
     private bool IsNodeVisible(Node node)

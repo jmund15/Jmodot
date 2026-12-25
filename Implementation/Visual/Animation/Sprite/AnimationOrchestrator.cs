@@ -82,6 +82,10 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </summary>
     private StringName? _stemAnimName;
 
+    // The stem as the art spells it, after variation: what every clip name is built from.
+    private StringName _variedAnimName = "idle";
+    private readonly System.Collections.Generic.Dictionary<StringName, StringName> _requestedNameByVaried = new();
+
     private SuffixNamingConvention? _defaultNamingConvention;
     private bool _rngDistributed;
     private bool _warnedMissingSeed;
@@ -89,7 +93,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     public StringName BaseAnimName { get; private set; } = "idle";
     public string CurrentDirectionLabel { get; private set; } = "down";
-    public Vector3 CurrentAnimationDirection { get; private set; }
+    private Vector3 _facing = Vector3.Back;
+    public Vector3 CurrentAnimationDirection => DirectionSet == null ? Vector3.Zero : _facing;
 
     // Rate-limit: warn once per missing animation key per orchestrator instance.
     // Without this, a stuck state polling for the missing clip would spam logs every physics tick.
@@ -274,9 +279,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             return;
         }
 
+        _facing = closestDir;
         if (newLabel != CurrentDirectionLabel)
         {
-            CurrentAnimationDirection = closestDir;
             CurrentDirectionLabel = newLabel;
 
             // No clip has been started on this animator yet — record the direction for the first
@@ -285,8 +290,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
             if (_stemAnimName == null) { return; }
 
             bool wasNotPlaying = !IsPlaying();
-            // The STEM, not the composed name: re-requesting BaseAnimName here would feed "hurt_1"
-            // back in as a stem and compose "hurt_1_2" on the next entry.
+            // The stem, not the varied name, which would compose "hurt_1_2" on the next entry.
             UpdateAnim(_stemAnimName, AnimUpdateMode.MaintainTime);
             if (wasNotPlaying && IsPlaying())
             {
@@ -294,7 +298,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
                 // UpdateAnim restarted it for the new direction — seek to end
                 // to preserve the "completed" visual state.
                 // IsPlaying() recheck: UpdateAnim no-ops if neither finalName nor
-                // BaseAnimName resolves on the target animator, leaving no current
+                // the bare stem resolves on the target animator, leaving no current
                 // clip — GetCurrAnimationLength() would then error.
                 SeekPos(GetCurrAnimationLength(), true);
             }
@@ -317,12 +321,14 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         // name IS the stem, so this is byte-identical to the old unconditional assignment.
         bool stemChanged = baseName != _stemAnimName;
         _stemAnimName = baseName;
+        BaseAnimName = baseName;
         if (stemChanged || mode == AnimUpdateMode.Reset)
         {
-            BaseAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
+            _variedAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
+            _requestedNameByVaried[_variedAnimName] = baseName;
         }
 
-        var finalName = BuildFinalName();
+        var finalName = DirectionalClipResolver.BuildFinalName(_variedAnimName, ActiveDirectionLabel(), DirectionSuffixSeparator);
 
         // Composite targets resolve per-slave (each slave degrades under its own policy), so
         // delegate the fan-out rather than pushing one pre-resolved name through partial-match.
@@ -372,9 +378,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     {
         return DirectionalClipResolver.Resolve(
             _targetAnimator.HasAnimation,
-            BaseAnimName,
+            _variedAnimName,
             ActiveDirectionLabel(),
-            ActiveDirection(),
+            CurrentAnimationDirection,
             DirectionLabels,
             DirectionSuffixSeparator,
             SlotFallbackPolicy.NearestDirectional);
@@ -396,12 +402,26 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         return true;
     }
 
+    /// <inheritdoc />
+    public void ReplayResolutions(Action<IAnimComponent, StringName?, DirectionalAnimRequest> listener)
+    {
+        if (_targetAnimator == null || _requestedNameByVaried.Count == 0) { return; }
+
+        if (TargetOwnsResolution(out var source))
+        {
+            source.ReplayResolutions(listener);
+            return;
+        }
+
+        listener(_targetAnimator, ResolvePlayableAnimation(), BuildDirectionalRequest());
+    }
+
     private DirectionalAnimRequest BuildDirectionalRequest()
     {
         return new DirectionalAnimRequest(
-            BaseAnimName,
+            _variedAnimName,
             ActiveDirectionLabel(),
-            ActiveDirection(),
+            CurrentAnimationDirection,
             DirectionLabels,
             DirectionSuffixSeparator);
     }
@@ -414,7 +434,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         => NamingConvention ?? (_defaultNamingConvention ??= new SuffixNamingConvention { Separator = DirectionSuffixSeparator });
 
     private string ActiveDirectionLabel() => DirectionSet == null ? string.Empty : CurrentDirectionLabel;
-    private Vector3 ActiveDirection() => DirectionSet == null ? Vector3.Zero : CurrentAnimationDirection;
 
     /// <summary>
     /// Last-resort handling when no clip resolves for the request. Warns once, then synthesizes a
@@ -425,7 +444,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </summary>
     private void HandleMissingAnimation(StringName finalName)
     {
-        WarnMissingAnimationOnce(finalName, BaseAnimName);
+        WarnMissingAnimationOnce(finalName, _variedAnimName);
         // A method call, not a lambda: Godot drops it when this node is freed first.
         CallDeferred(MethodName.FinishMissingAnimation, finalName);
     }
@@ -456,9 +475,14 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <see cref="VariantSources"/> counts when any one of its varied names resolves, since the play
     /// path would compose that name.
     /// </summary>
-    public bool HasAnimationBase(StringName baseName)
+    public bool HasAnimationBase(StringName baseName) => FindClip(baseName) != null;
+
+    // The clip a question about baseName is about: the standing variant of the name being played, else
+    // the bare name, else the first variant that has art.
+    private StringName? FindClip(StringName baseName)
     {
-        if (ResolvesClip(baseName)) { return true; }
+        if (baseName == BaseAnimName && ResolveClip(_variedAnimName) is { } standing) { return standing; }
+        if (ResolveClip(baseName) is { } plain) { return plain; }
 
         var convention = ActiveNamingConvention();
         foreach (var source in VariantSources)
@@ -467,45 +491,30 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
             foreach (var label in source.PossibleVariants(baseName))
             {
-                if (ResolvesClip(convention.GetFullAnimationName(baseName, new[] { label }))) { return true; }
+                if (ResolveClip(convention.GetFullAnimationName(baseName, new[] { label })) is { } varied) { return varied; }
             }
         }
 
-        return false;
+        return null;
     }
 
-    private bool ResolvesClip(StringName stem)
+    private StringName? ResolveClip(StringName stem)
     {
         return DirectionalClipResolver.Resolve(
             HasAnimation,
             stem,
             ActiveDirectionLabel(),
-            ActiveDirection(),
+            CurrentAnimationDirection,
             DirectionLabels,
             DirectionSuffixSeparator,
-            SlotFallbackPolicy.NearestDirectional) != null;
+            SlotFallbackPolicy.NearestDirectional);
     }
 
     /// <inheritdoc />
     public StringName GetBaseAnimName(StringName finalName)
-        => DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
-
-    private StringName CheckFinalName(StringName baseName)
     {
-        if (string.IsNullOrEmpty(CurrentDirectionLabel) || DirectionSet == null)
-        {
-            return baseName;
-        }
-        return new StringName($"{baseName}{DirectionSuffixSeparator}{CurrentDirectionLabel}");
-    }
-    private StringName BuildFinalName()
-    {
-        if (string.IsNullOrEmpty(CurrentDirectionLabel) || DirectionSet == null)
-        {
-            return BaseAnimName;
-        }
-
-        return new StringName($"{BaseAnimName}{DirectionSuffixSeparator}{CurrentDirectionLabel}");
+        var varied = DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
+        return _requestedNameByVaried.TryGetValue(varied, out var requested) ? requested : varied;
     }
 
     // --- IAnimComponent Pass-through ---
@@ -534,15 +543,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public StringName GetCurrAnimation() => _targetAnimator.GetCurrAnimation();
     public float GetCurrAnimationLength() => _targetAnimator.GetCurrAnimationLength();
     public float GetAnimationLength(StringName animName) => _targetAnimator.GetAnimationLength(animName);
-    public float GetAnimationLengthBase(StringName baseName)
-    {
-        var finalName = CheckFinalName(baseName);
-        if (HasAnimation(finalName))
-        {
-            return GetAnimationLength(finalName);
-        }
-        return GetAnimationLength(baseName);
-    }
+    public float GetAnimationLengthBase(StringName baseName) => GetAnimationLength(FindClip(baseName) ?? baseName);
     public float GetCurrAnimationPosition() => _targetAnimator.GetCurrAnimationPosition();
     /// <inheritdoc />
     public bool IsFrozen => _frozen;
@@ -567,10 +568,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public string[] GetAnimationList() => _targetAnimator.GetAnimationList();
 
     public bool IsAnimationLooping(StringName baseName)
-    {
-        var finalName = CheckFinalName(baseName);
-        return _targetAnimator.IsAnimationLooping(finalName);
-    }
+        => _targetAnimator.IsAnimationLooping(FindClip(baseName) ?? baseName);
 
     public Node GetUnderlyingNode() => this;
 

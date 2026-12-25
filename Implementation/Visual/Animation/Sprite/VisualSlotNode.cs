@@ -70,6 +70,8 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
     private IVisualEffectService? _effects;
     private bool _initialized;
     private bool _suppressed;
+    // What this slot put into the composite; push options may have changed by the time it comes out.
+    private IAnimComponent? _registered;
 
     /// <summary>True while the slot's visuals are non-destructively suppressed (animator unregistered, instance intact).</summary>
     public bool IsSuppressed => _suppressed;
@@ -226,10 +228,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
         BuildHandles(CurrentInstance, item);
 
         Animator = GetAnimComponent(CurrentInstance);
-        if (Animator != null && ShouldRegisterWithComposite())
-        {
-            _composite?.RegisterAnimator(Animator, isMaster: SyncMode == AnimationSyncMode.Master, policy: FallbackPolicy);
-        }
+        RegisterWithComposite();
 
         // Fire NodeAdded after handles are populated so subscribers see the full set.
         foreach (var h in _handles)
@@ -259,16 +258,8 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
             }
         }
 
-        if (Animator != null && ShouldRegisterWithComposite())
-        {
-            // stopFirst: false — the underlying node is about to be QueueFree'd.
-            // warnOnMasterLoss: false — ClearInstance is part of Push/Pop/Unequip flows;
-            // the master may be transiently absent before InstallInstance re-registers.
-            // The legitimate teardown signal is "composite has no animators after the
-            // entity tree settled," which the next register-or-not state inherently
-            // resolves; firing the warning during a normal swap is noise.
-            _composite?.UnregisterAnimator(Animator, stopFirst: false, warnOnMasterLoss: false);
-        }
+        // stopFirst: false — the underlying node is about to be QueueFree'd.
+        UnregisterFromComposite(stopFirst: false);
         Animator = null;
 
         if (CurrentInstance != null && GodotObject.IsInstanceValid(CurrentInstance))
@@ -279,22 +270,25 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
         CurrentItem = null;
     }
 
-    private bool ShouldRegisterWithComposite()
+    // Suppression is non-destructive: the instance stays installed but its animator is kept
+    // out of the composite. Independent slots and pushes never register regardless.
+    private void RegisterWithComposite()
     {
-        // Suppression is non-destructive: the instance stays installed but its animator is kept
-        // out of the composite. Independent slots and pushes never register regardless.
-        if (_suppressed) { return false; }
-        return IsCompositeSyncEligible();
+        if (Animator == null || _composite == null || _suppressed) { return; }
+        if (SyncMode == AnimationSyncMode.Independent) { return; }
+        if (_currentOptions.HasFlag(PushOptions.AsAnimationIndependent)) { return; }
+
+        _composite.RegisterAnimator(Animator, isMaster: SyncMode == AnimationSyncMode.Master, policy: FallbackPolicy);
+        _registered = Animator;
     }
 
-    // Registration eligibility ignoring suppression — the SyncMode/push contract alone. Used by
-    // SetSuppressed, which must reason about "would this slot normally register" while it flips
-    // the suppression flag (which ShouldRegisterWithComposite already reflects).
-    private bool IsCompositeSyncEligible()
+    // No master-loss warning: a swap leaves the composite masterless only until the next install.
+    private void UnregisterFromComposite(bool stopFirst)
     {
-        if (SyncMode == AnimationSyncMode.Independent) { return false; }
-        if (_currentOptions.HasFlag(PushOptions.AsAnimationIndependent)) { return false; }
-        return true;
+        if (_registered == null) { return; }
+
+        _composite?.UnregisterAnimator(_registered, stopFirst, warnOnMasterLoss: false);
+        _registered = null;
     }
 
     /// <summary>
@@ -310,15 +304,13 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
         if (_suppressed == suppressed) { return; }
         _suppressed = suppressed;
 
-        if (Animator == null || !IsCompositeSyncEligible()) { return; }
-
         if (suppressed)
         {
-            _composite?.UnregisterAnimator(Animator, stopFirst: true, warnOnMasterLoss: false);
+            UnregisterFromComposite(stopFirst: true);
             return;
         }
 
-        _composite?.RegisterAnimator(Animator, isMaster: SyncMode == AnimationSyncMode.Master, policy: FallbackPolicy);
+        RegisterWithComposite();
     }
 
     private VisualEquipResult CurrentResult(bool success)
