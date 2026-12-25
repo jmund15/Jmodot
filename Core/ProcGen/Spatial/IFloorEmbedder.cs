@@ -18,13 +18,11 @@ public interface IFloorEmbedder
         ConnectorRules rules);
 
     /// <summary>
-    ///     Opens a PROGRESSIVE embedding session over a committed backbone (its spine is embedded +
-    ///     frozen immediately): the generator validates decorations against the real grid before
-    ///     committing them, then emits the final layout reusing every frozen pose. The seam that lets
-    ///     the generator avoid the re-roll-the-whole-floor cost of a stage-2 embed miss.
+    ///     Opens the layout of one floor, with nothing laid: the generator lays the main path, then each further part as
+    ///     it draws it, and the pipeline takes the final layout from it. A part with no place is drawn again, which costs
+    ///     less than drawing the whole floor again after <see cref="Embed" /> misses.
     /// </summary>
-    ILayoutAdvisor BeginSession(
-        IFloorGraph backbone,
+    IFloorLayoutSession BeginSession(
         GeometryEnvelope envelope,
         EmbedderSettings settings,
         ConnectorRules rules);

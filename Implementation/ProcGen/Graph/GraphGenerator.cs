@@ -28,7 +28,7 @@ internal static class GraphGenerator
 {
     // ASCII unit separator — the same id-delimiter discipline PartialGraph / CandidateSlot use, so node
     // id segments can never be forged by id content.
-    private const char Sep = (char)0x1F;
+    internal const char Sep = (char)0x1F;
 
     // Default RNG factory: allocates a JmoRng per derived seed only when INVOKED (a lambda, not a
     // pre-constructed instance), so it never runs Godot's native StringName..cctor at type-load and
@@ -36,8 +36,7 @@ internal static class GraphGenerator
     private static readonly Func<int, IRng> DefaultRngFactory = seed => new JmoRng(seed);
 
     public static GraphGenerationResult GenerateSingle(
-        ISkeletonConfig config, int floorSeed, Func<int, IRng>? rngFactory = null,
-        Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = null)
+        ISkeletonConfig config, int floorSeed, Func<int, IRng>? rngFactory = null, ILayoutSession? layout = null)
     {
         if (config == null)
         {
@@ -51,9 +50,9 @@ internal static class GraphGenerator
             return GenState.Failure(new Violation(ViolationKind.SpineInfeasible, Severity.Fatal, needs.NoFloorFault()!));
         }
 
-        var state = new GenState(config, needs, lengths, floorSeed, rngFactory ?? DefaultRngFactory, advisorFactory);
-        var outcome = state.BuildFloor(out var cause);
-        return outcome == FloorOutcome.Ok
+        var state = new GenState(
+            config, needs, lengths, floorSeed, rngFactory ?? DefaultRngFactory, layout ?? OpenLayout.Instance);
+        return state.BuildFloor(out var cause)
             ? state.ToResult(succeeded: true)
             : GenState.Failure(cause);
     }
@@ -265,23 +264,6 @@ internal static class GraphGenerator
     #endregion
 
     /// <summary>
-    ///     How one build attempt ended, as the RE-ROLL ROUTING decision only — never the cause. The
-    ///     attempt's <see cref="Violation" /> carries attribution, so a guaranteed-loop shortfall routes
-    ///     through <see cref="SpineInfeasible" /> ("re-roll may help") while filing
-    ///     <see cref="ViolationKind.GuaranteedRoutesUnfilled" />.
-    /// </summary>
-    private enum FloorOutcome
-    {
-        Ok,
-
-        /// <summary>Re-rolling the floor seed may succeed.</summary>
-        SpineInfeasible,
-
-        /// <summary>Seed-independent: a pin can never be satisfied, so the pipeline fails fast.</summary>
-        PinUnsatisfiable,
-    }
-
-    /// <summary>
     ///     One floor-build attempt's mutable working set: the builder, the tentatively-reserved
     ///     anchor ports, and the accumulated soft warnings. Re-created per attempt so a re-roll
     ///     starts from a clean graph.
@@ -292,31 +274,24 @@ internal static class GraphGenerator
         private readonly int _floorSeed;
         private readonly Func<int, IRng> _rngFactory;
 
-        // Optional geometry seam (Design B): when present, a freshly-laid loop/branch is trial-embedded
-        // against the FROZEN spine before it is committed, so the generator only ships decorations that
-        // actually close on the grid — turning whole-floor embed re-rolls into cheap local rejections.
-        // Null = graph-only path (heuristics + parity nudge), fully standalone (two-stage decoupling).
-        private readonly Func<IFloorGraph, ILayoutAdvisor>? _advisorFactory;
-        private ILayoutAdvisor? _advisor;
+        // Where the rooms sit: every part is laid as it is drawn, so only parts with a place stay.
+        private readonly ILayoutSession _layout;
 
         private readonly PartialGraph _g = new();
         private readonly List<Violation> _warnings = new();
         private readonly HashSet<string> _anchorReservedPorts = new();
 
-        // Spine nodes in placement order + the drawn pin map, kept for the pinned-neighbor pass
-        // (it must re-address "the node at pin index i" after LaySpine returns). Loop routes may only anchor on these
-        // (BlockExtractor's tree-path invariant: the non-Loop skeleton must connect every pair of route anchors).
-        private readonly List<GraphNode> _spineNodes = new();
-        private Dictionary<int, PinnedPlacement> _pinsByIndex = new();
+        // The one way a room joins the floor, and the node ordinal every pass shares.
+        private readonly RoomDraw _draw;
 
-        // Monotonic node-id ordinal — advances on every placement, guaranteeing globally-unique,
-        // deterministic ids.
-        private int _ordinal;
+        // Loop routes may only anchor on the main path's rooms (BlockExtractor's tree-path invariant: the non-Loop
+        // skeleton must connect every pair of route anchors).
+        private readonly SpinePass _mainPath;
 
         // Monotonic loop-route ordinal — captured once per LayRouteBetween call and stamped on every edge
         // that route commits, so distinct routes get distinct ordinals and shared-anchor rings stay
         // disambiguated. One counter threads BOTH loop passes (guaranteed + opportunistic) — a per-pass
-        // restart would collide (Loop, 0). Distinct from _ordinal, which counts per-placement attempts.
+        // restart would collide (Loop, 0). Distinct from the node ordinal, which counts per-placement attempts.
         private int _routeOrdinal;
 
         // What the floor must still have, and the main-path lengths that can hold it; both fixed for the attempt.
@@ -325,52 +300,50 @@ internal static class GraphGenerator
 
         public GenState(
             ISkeletonConfig config, FloorNeeds needs, IReadOnlyList<int> lengths, int floorSeed,
-            Func<int, IRng> rngFactory, Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = null)
+            Func<int, IRng> rngFactory, ILayoutSession layout)
         {
             this._config = config;
             this._needs = needs;
             this._lengths = lengths;
             this._floorSeed = floorSeed;
             this._rngFactory = rngFactory;
-            this._advisorFactory = advisorFactory;
+            this._layout = layout;
+            this._draw = new RoomDraw(config, this._g, floorSeed, rngFactory);
+            this._mainPath = new SpinePass(config, needs, this._draw, this._g);
         }
+
+        private IReadOnlyList<GraphNode> SpineRooms => this._mainPath.Rooms;
+
+        private IReadOnlyDictionary<int, PinnedPlacement> Pins => this._mainPath.Pins;
 
         private int BudgetMax => this._config.NodeBudget?.Max ?? int.MaxValue;
 
-        public FloorOutcome BuildFloor(out Violation cause)
+        public bool BuildFloor(out Violation cause)
         {
-            cause = default;
-
-            var spineOutcome = this.LaySpine(out cause);
-            if (spineOutcome != FloorOutcome.Ok)
+            int length = Math.Max(1, this.DrawAmong(this._lengths, passKey: "spine", tag: "length"));
+            if (!this._mainPath.Lay(length, out cause))
             {
-                return spineOutcome;
+                return false;
             }
 
-            // Spine committed → freeze it in the optional geometry advisor. Every decoration laid below is
-            // now validated against the real grid before commit (Design B); a null factory keeps the
-            // graph-only path. The spine snapshot shares node/edge instances with the graph that grows
-            // beneath it, so the advisor's frozen poses stay valid through to the pipeline's BuildResult.
-            this._advisor = this._advisorFactory?.Invoke(this._g.ToFloorGraph());
-
-            // A backbone that did not fully place refuses every decoration, so the attempt ends here with the
-            // embed cause rather than spending trials to report GuaranteedRoutesUnfilled.
-            if (this._advisor?.BackboneFailure is { } spine)
+            // The whole main path is laid at once. Without a place for it no decoration can be laid, so the attempt
+            // ends here with the layout's cause rather than spending trials to report GuaranteedRoutesUnfilled.
+            if (this._layout.Lay(this._g.ToFloorGraph()) is { } failure)
             {
-                cause = EmbedFailureMapping.ToViolation(spine.FailureCause!.Value, spine.FailingNodeId);
-                return FloorOutcome.SpineInfeasible;
+                cause = EmbedFailureMapping.ToViolation(failure.Cause, failure.RoomId);
+                return false;
             }
 
             // Required set-piece flanks attach before any decoration pass can consume the pinned
-            // node's spare ports — loops and branches then plan around the committed neighbors.
-            if (!this.AttachPinnedNeighbors(out cause))
+            // room's spare doors — loops and branches then plan around the committed neighbors.
+            if (!new PinnedNeighborPass(this._draw, this._g, this._layout).Attach(this._mainPath, out cause))
             {
-                return FloorOutcome.PinUnsatisfiable;
+                return false;
             }
 
             if (!this.LayGuaranteedLoops(out cause))
             {
-                return FloorOutcome.SpineInfeasible; // a guaranteed loop could not be laid — re-roll
+                return false; // a guaranteed loop could not be laid — re-roll
             }
 
             this.LayOpportunisticRoutes();
@@ -384,113 +357,7 @@ internal static class GraphGenerator
                     $"Floor laid {this._g.NodeCount} nodes, under NodeBudget.Min ({budgetMin})."));
             }
 
-            return FloorOutcome.Ok;
-        }
-
-        // ── Spine ───────────────────────────────────────────────────────────
-
-        private FloorOutcome LaySpine(out Violation cause)
-        {
-            cause = default;
-
-            IntRange? lengthSpec = this._config.Spine?.Length;
-            int length = Math.Max(1, this.DrawAmong(this._lengths, passKey: "spine", tag: "length"));
-
-            var weights = this._config.Spine?.EffectiveWeights ?? (IReadOnlyList<SlotWeight>)Array.Empty<SlotWeight>();
-            var constraints = this._config.Spine?.EffectiveConstraints ?? (IReadOnlyList<SlotConstraint>)Array.Empty<SlotConstraint>();
-            Dictionary<int, PinnedPlacement> forcedByIndex = this._needs.PinsAt(length);
-            this._pinsByIndex = forcedByIndex;
-
-            // Each draw keeps the doors the loops to come will need, so the floor as drawn so far is asked first.
-            var doorsSoFar = new List<int>(length);
-            FloorSoFar soFar = this._needs.Start(length, this._needs.LoopsAtLeast) with { PathDoors = doorsSoFar };
-
-            INodeTemplate? forcedFirst = forcedByIndex.GetValueOrDefault(0)?.AsNodeTemplate;
-            (GraphNode? first, PortSlot? _) = this.PlaceNode(
-                "spine", Array.Empty<PortSlot>(), weights, constraints, forcedFirst,
-                minPorts: Math.Max(1, this._needs.FewestDoors(soFar)));
-            if (first == null)
-            {
-                cause = forcedFirst != null
-                    ? PinUnsatisfiable("the Source pin's template could not be placed.")
-                    : SpineInfeasible("no admissible template for the spine source.");
-                return forcedFirst != null ? FloorOutcome.PinUnsatisfiable : FloorOutcome.SpineInfeasible;
-            }
-
-            this._g.SetSource(first);
-            this._spineNodes.Add(first);
-            doorsSoFar.Add(first.Template.Ports.Count);
-            GraphNode prev = first;
-            int placed = 1;
-
-            for (int i = 1; i < length; i++)
-            {
-                if (this._g.NodeCount >= this.BudgetMax)
-                {
-                    break; // live node-budget ceiling
-                }
-
-                // The joint (slot, template) draw enumerates every open port on prev, so the spine-exit
-                // port on the current node is seed-varying (uniform when no weights are authored) rather
-                // than always the first open port.
-                List<PortSlot> anchors = this.OpenPortSlots(prev);
-                if (anchors.Count == 0)
-                {
-                    break; // prev has no spare port to grow from — stop the spine here
-                }
-
-                // Interior nodes need an entry AND an exit port; only the tail may be a dead-end cap.
-                int minPorts = Math.Max(i < length - 1 ? 2 : 1, this._needs.FewestDoors(soFar));
-                INodeTemplate? forced = forcedByIndex.GetValueOrDefault(i)?.AsNodeTemplate;
-                (GraphNode? node, PortSlot? slot) = this.PlaceNode(
-                    "spine", anchors, weights, constraints, forced, minPorts: minPorts);
-                if (node == null || slot == null)
-                {
-                    cause = forced != null
-                        ? PinUnsatisfiable($"the pin at spine index {i} could not be placed.")
-                        : SpineInfeasible($"no admissible template for spine node {i}.");
-                    return forced != null ? FloorOutcome.PinUnsatisfiable : FloorOutcome.SpineInfeasible;
-                }
-
-                IGraphPort? entry = this.SelectOpenPort(node, slot.Port);
-                if (entry == null)
-                {
-                    cause = SpineInfeasible($"spine node {i} exposes no port compatible with its predecessor.");
-                    return FloorOutcome.SpineInfeasible;
-                }
-
-                // A pin may gate its own exit: the edge leaving the pinned node (From = index i-1)
-                // ships gated, blocking progression past the set-piece until its door opens.
-                bool gated = forcedByIndex.GetValueOrDefault(i - 1)?.GateExitEdge == true;
-                this._g.Connect(prev, slot.Port, node, entry, gated: gated, provenance: new EdgeProvenance(EdgeProvenanceKind.Spine, 0));
-                this._spineNodes.Add(node);
-                doorsSoFar.Add(node.Template.Ports.Count);
-                prev = node;
-                placed++;
-            }
-
-            // A truncated spine (budget ceiling / port exhaustion) is an accepted degradation — unless
-            // it strands an authored pin (incl. the SinkPin mapped at the drawn tail). Silent pin loss
-            // is never acceptable; fail fast as PinUnsatisfiable, consistent with every other pin path.
-            foreach (int idx in forcedByIndex.Keys.OrderBy(k => k))
-            {
-                if (idx >= placed)
-                {
-                    cause = PinUnsatisfiable($"spine truncated at {placed} nodes before reaching the pin at index {idx}.");
-                    return FloorOutcome.PinUnsatisfiable;
-                }
-            }
-
-            // Degradation stays bounded by the authored range: truncating WITHIN [Min, drawn] is
-            // accepted, but a spine below Length.Min breaks the structural contract — re-roll.
-            if (lengthSpec != null && placed < lengthSpec.Min)
-            {
-                cause = SpineInfeasible($"spine truncated at {placed} nodes, below Length.Min ({lengthSpec.Min}).");
-                return FloorOutcome.SpineInfeasible;
-            }
-
-            this._g.SetSink(prev);
-            return FloorOutcome.Ok;
+            return true;
         }
 
         // ── Guaranteed loops (backbone co-planning) ─────────────────────────
@@ -515,10 +382,10 @@ internal static class GraphGenerator
 
             int minSep = spec.MinAnchorSeparation;
 
-            // Advisor mode: place each guaranteed loop on the first geometrically-fitting anchor pair,
+            // With positions: place each guaranteed loop on the first geometrically-fitting anchor pair,
             // retrying pairs WITHIN this attempt — a single ill-fitting pair becomes a cheap local
             // rejection instead of a whole-floor re-roll.
-            if (this._advisor != null)
+            if (this._layout is not OpenLayout)
             {
                 return this.LayGuaranteedLoopsValidated(spec, guaranteed, minSep, out cause);
             }
@@ -552,7 +419,7 @@ internal static class GraphGenerator
             return true;
         }
 
-        // Advisor mode: lay each guaranteed loop on the first candidate anchor pair whose route closes
+        // With positions: lay each guaranteed loop on the first candidate anchor pair whose route closes
         // on the FROZEN spine, retrying pairs within this attempt. Only a loop that NO eligible pair can
         // satisfy forces a re-roll (genuine frozen-spine infeasibility).
         private bool LayGuaranteedLoopsValidated(AlternateRouteSpec spec, int guaranteed, int minSep, out Violation cause)
@@ -578,19 +445,13 @@ internal static class GraphGenerator
             AlternateRouteSpec spec, int minSep, string passKey, int loopsAfter, out string failureDetail)
         {
             failureDetail = string.Empty;
-            if (this._advisor == null)
-            {
-                failureDetail = "A guaranteed alternate route needs a layout advisor, and none is attached.";
-                return false;
-            }
-
             // Each pair of rooms keeps its fitting doors with the shortest corridor; unknown distances sort last.
             List<AnchorPair> eligible = this.EnumerateEligiblePairs(minSep, spec.MaxAnchorSeparation)
                 .Where(rooms => this.LeavesPlacesFor(rooms.X, rooms.Y, loopsAfter, this._needs.ShortestLoop))
                 .Select(rooms => this.FittingDoorPairs(rooms.X, rooms.Y)
                     .Select(doors => (
                         Pair: new AnchorPair(rooms.X, doors.X, rooms.Y, doors.Y),
-                        Cells: this._advisor.BridgeEstimate(rooms.X.Id, doors.X.Name, rooms.Y.Id, doors.Y.Name) ?? int.MaxValue))
+                        Cells: this._layout.CorridorCells(rooms.X.Id, doors.X.Name, rooms.Y.Id, doors.Y.Name) ?? int.MaxValue))
                     .MinBy(candidate => candidate.Cells))
                 .OrderBy(candidate => candidate.Cells)
                 .Select(candidate => candidate.Pair)
@@ -647,12 +508,12 @@ internal static class GraphGenerator
         {
             List<INodeTemplate> alphabet = this.RouteAlphabet();
             var openers = alphabet
-                .Where(t => FirstFittingPort(t, pair.XPort) != null
-                    && this.PassesConstraints(t, new PortSlot(pair.X, pair.XPort), constraints))
+                .Where(t => RoomDraw.FirstFittingPort(t, pair.XPort) != null
+                    && this._draw.PassesConstraints(t, new PortSlot(pair.X, pair.XPort), constraints))
                 .ToList();
             var closers = alphabet
-                .Where(t => FirstFittingPort(t, pair.YPort) != null
-                    && this.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
+                .Where(t => RoomDraw.FirstFittingPort(t, pair.YPort) != null
+                    && this._draw.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
                 .ToList();
             return (openers, closers);
         }
@@ -679,10 +540,10 @@ internal static class GraphGenerator
         // The floor as it stands: each main-path room with the doors no loop has claimed, and the rooms of loops so far.
         private FloorSoFar FloorNow(int loopsLeft)
         {
-            List<int> doors = this._spineNodes
+            List<int> doors = this.SpineRooms
                 .Select(room => room.Template.Ports.Count(port => !this._anchorReservedPorts.Contains(PortKey(room.Id, port.Name))))
                 .ToList();
-            int neighbors = this._pinsByIndex.Values.Sum(pin => pin.RequiredNeighborTemplates.Count);
+            int neighbors = this.Pins.Values.Sum(pin => pin.RequiredNeighborTemplates.Count);
             return new FloorSoFar(doors.Count, doors, this._g.NodeCount - doors.Count - neighbors, loopsLeft);
         }
 
@@ -696,8 +557,8 @@ internal static class GraphGenerator
 
             FloorSoFar now = this.FloorNow(loopsAfter);
             List<int> doors = now.PathDoors.ToList();
-            doors[this._spineNodes.IndexOf(x)]--;
-            doors[this._spineNodes.IndexOf(y)]--;
+            doors[this.SpineIndexOf(x)]--;
+            doors[this.SpineIndexOf(y)]--;
             return this._needs.Missing(now with { PathDoors = doors, SideRooms = now.SideRooms + rooms }) == null;
         }
 
@@ -735,8 +596,8 @@ internal static class GraphGenerator
         }
 
         // Lays the pair's route by TRIAL: each candidate template sequence is committed to the partial graph
-        // and offered to the advisor; the first that closes on the frozen layout stays. A sequence CommitRoute
-        // rejects (port types do not chain) spends no budget; a sequence the advisor refuses spends one unit
+        // and offered to the layout; the first that closes on the frozen layout stays. A sequence CommitRoute
+        // rejects (port types do not chain) spends no budget; a sequence the layout refuses spends one unit
         // and is rolled back, including the node ordinals it consumed. The budget is
         // min(sequence count, RouteCompositionCeiling); rejected sequences are bounded separately at
         // RouteCompositionCeiling * RouteScanPerTrial, after which the pair ends. Consumes one route ordinal, like LayRouteBetween.
@@ -750,14 +611,14 @@ internal static class GraphGenerator
 
             List<INodeTemplate> alphabet = this.RouteAlphabet();
             List<int> fitting = this.FittingRouteLengths(spec, loopsAfter);
-            if (alphabet.Count == 0 || fitting.Count == 0 || this._advisor == null)
+            if (alphabet.Count == 0 || fitting.Count == 0)
             {
                 return false;
             }
 
             IReadOnlyList<int> lengths = RouteLengthsByGap(
                 fitting,
-                this._advisor.BridgeEstimate(pair.X.Id, pair.XPort.Name, pair.Y.Id, pair.YPort.Name),
+                this._layout.CorridorCells(pair.X.Id, pair.XPort.Name, pair.Y.Id, pair.YPort.Name),
                 RouteStrideCells(alphabet));
 
             this.ShuffleSeeded(alphabet, passKey, pair.X.Id);
@@ -780,29 +641,29 @@ internal static class GraphGenerator
                     return false;
                 }
 
-                int ordinalBase = this._ordinal;
+                int ordinalBase = this._draw.Ordinal;
                 var prov = new List<(StringName Id, INodeTemplate Template)>(sequence.Count);
                 foreach (INodeTemplate template in sequence)
                 {
-                    prov.Add((new StringName($"{passKey}{Sep}{this._ordinal++}"), template));
+                    prov.Add((new StringName($"{passKey}{Sep}{this._draw.Ordinal++}"), template));
                 }
 
                 PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
                 if (!this.CommitRoute(pair, prov, routeOrdinal, spec.EffectiveConstraints))
                 {
                     this._g.RollbackTo(cp);
-                    this._ordinal = ordinalBase;
+                    this._draw.Ordinal = ordinalBase;
                     sequencesRejected++;
                     continue;
                 }
 
-                if (this._advisor.TryCommitSubgraph(this._g.ToFloorGraph()))
+                if (this._layout.Lay(this._g.ToFloorGraph()) == null)
                 {
                     return true;
                 }
 
                 this._g.RollbackTo(cp);
-                this._ordinal = ordinalBase;
+                this._draw.Ordinal = ordinalBase;
                 trialsSpent++;
             }
 
@@ -898,12 +759,12 @@ internal static class GraphGenerator
         private List<(GraphNode X, GraphNode Y)> EnumerateEligiblePairs(int minSep, int maxSep)
         {
             var pairs = new List<(GraphNode X, GraphNode Y)>();
-            for (int i = 1; i < this._spineNodes.Count - 1; i++)
+            for (int i = 1; i < this.SpineRooms.Count - 1; i++)
             {
-                for (int j = i + 1; j < this._spineNodes.Count - 1; j++)
+                for (int j = i + 1; j < this.SpineRooms.Count - 1; j++)
                 {
-                    GraphNode x = this._spineNodes[i];
-                    GraphNode y = this._spineNodes[j];
+                    GraphNode x = this.SpineRooms[i];
+                    GraphNode y = this.SpineRooms[j];
                     if (IsAnchorPairEligible(i, j, minSep, maxSep)
                         && this.GatesBefore(x) == this.GatesBefore(y)
                         && this.FittingDoorPairs(x, y).Any())
@@ -916,11 +777,22 @@ internal static class GraphGenerator
             return pairs;
         }
 
+        private int SpineIndexOf(GraphNode room)
+        {
+            int index = 0;
+            while (this.SpineRooms[index] != room)
+            {
+                index++;
+            }
+
+            return index;
+        }
+
         // The gated spine edges between the Source and this spine room. A loop whose ends differ here walks around a gate.
         private int GatesBefore(GraphNode spineRoom)
         {
-            int index = this._spineNodes.IndexOf(spineRoom);
-            return this._pinsByIndex.Count(pin => pin.Key < index && pin.Value.GateExitEdge);
+            int index = this.SpineIndexOf(spineRoom);
+            return this.Pins.Count(pin => pin.Key < index && pin.Value.GateExitEdge);
         }
 
         private IEnumerable<(IGraphPort X, IGraphPort Y)> FittingDoorPairs(GraphNode x, GraphNode y)
@@ -932,7 +804,7 @@ internal static class GraphGenerator
 
         // Open, and not already reserved as a loop end, so two loops cannot claim one door.
         private bool IsAnchorDoorOpen(GraphNode node, IGraphPort port)
-            => this.IsPortOpen(node.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(node.Id, port.Name));
+            => this._draw.IsDoorOpen(node.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(node.Id, port.Name));
 
         /// <summary>
         ///     Lays a route of routing nodes from <c>pair.X</c> and closes onto <c>pair.Y</c>. Template
@@ -991,12 +863,12 @@ internal static class GraphGenerator
             IGraphPort prevPort = pair.XPort;
             for (int i = 0; i < routeLen; i++)
             {
-                int ord = this._ordinal++;
+                int ord = this._draw.Ordinal++;
                 var id = new StringName($"{passKey}{Sep}{ord}");
                 bool closing = i == routeLen - 1;
 
                 // minPorts 2: a route node must pass through (entry + exit).
-                (INodeTemplate? template, PortSlot? _) = this.SelectTemplate(
+                (INodeTemplate? template, PortSlot? _) = this._draw.SelectTemplate(
                     id, Array.Empty<PortSlot>(), prevPort, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
                     passKey, ord, forced: null, pref: TemplateRole.Connector, minPorts: 2,
                     admits: t => this.RouteRoomPorts(t, prevNode, prevPort, pair, closing, spec.EffectiveConstraints) != null);
@@ -1012,10 +884,9 @@ internal static class GraphGenerator
 
             this.CloseRoute(pair, prevNode, prevPort, routeOrdinal);
 
-            // Geometry gate (advisor mode): commit the route only if it actually closes on the grid.
-            // A rejected route is rolled back so it never ships as an unembeddable loop — which would
-            // otherwise force a whole-floor re-roll at the embed stage. No advisor ⇒ no gate (unchanged).
-            if (this._advisor != null && !this._advisor.TryCommitSubgraph(this._g.ToFloorGraph()))
+            // Keep the route only if the layout has a place for it, so it never ships as an unembeddable loop — which
+            // would otherwise force a whole-floor re-roll at the embed stage.
+            if (this._layout.Lay(this._g.ToFloorGraph()) != null)
             {
                 this._g.RollbackTo(cp);
                 return false;
@@ -1069,8 +940,8 @@ internal static class GraphGenerator
                     continue;
                 }
 
-                bool admitted = this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
-                    && (!closing || this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints));
+                bool admitted = this._draw.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
+                    && (!closing || this._draw.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints));
                 return admitted ? (entry, exit) : null;
             }
 
@@ -1089,75 +960,6 @@ internal static class GraphGenerator
         // Closure onto Y is topological (Y's reserved spare port).
         private void CloseRoute(AnchorPair pair, GraphNode last, IGraphPort lastExit, int routeOrdinal)
             => this._g.Connect(last, lastExit, pair.Y, pair.YPort, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
-
-        // ── Pinned neighbors (required set-piece flanks) ────────────────────
-
-        /// <summary>
-        ///     Attaches every pin's <see cref="PinnedPlacement.RequiredNeighbors" /> directly to its
-        ///     pinned spine node as dead-end pockets (<see cref="EdgeProvenanceKind.PinnedNeighbor" />).
-        ///     Runs immediately after the spine commits, so the required rooms claim the pinned node's
-        ///     spare ports before any decoration pass can. Any failure — port exhaustion, budget
-        ///     ceiling, or a geometry rejection in advisor mode — is PinUnsatisfiable: required
-        ///     content, consistent with every other pin path (a mid-spine forced-placement failure is
-        ///     already PinUnsatisfiable even in advisor mode).
-        /// </summary>
-        private bool AttachPinnedNeighbors(out Violation cause)
-        {
-            cause = default;
-            foreach (int idx in this._pinsByIndex.Keys.OrderBy(k => k))
-            {
-                PinnedPlacement pin = this._pinsByIndex[idx];
-                foreach (INodeTemplate neighbor in pin.RequiredNeighborTemplates)
-                {
-                    if (this._g.NodeCount >= this.BudgetMax)
-                    {
-                        cause = PinUnsatisfiable(
-                            $"the pin at spine index {idx} requires neighbor '{neighbor.TemplateId}' but NodeBudget.Max ({this.BudgetMax}) is already reached.");
-                        return false;
-                    }
-
-                    GraphNode host = this._spineNodes[idx];
-                    IGraphPort? exit = this.SelectOpenPort(host);
-                    if (exit == null)
-                    {
-                        cause = PinUnsatisfiable(
-                            $"the pin at spine index {idx} has no spare port for required neighbor '{neighbor.TemplateId}'.");
-                        return false;
-                    }
-
-                    PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
-                    (GraphNode? child, PortSlot? _) = this.PlaceNode(
-                        "pinned", new List<PortSlot> { new PortSlot(host, exit) },
-                        Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(), forced: neighbor);
-                    if (child == null)
-                    {
-                        cause = PinUnsatisfiable(
-                            $"required neighbor '{neighbor.TemplateId}' at spine index {idx} exposes no port compatible with its host.");
-                        return false;
-                    }
-
-                    IGraphPort? entry = this.SelectOpenPort(child, exit);
-                    if (entry == null)
-                    {
-                        cause = PinUnsatisfiable(
-                            $"required neighbor '{neighbor.TemplateId}' at spine index {idx} exposes no entry port.");
-                        return false;
-                    }
-
-                    this._g.Connect(host, exit, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.PinnedNeighbor, idx));
-
-                    if (this._advisor != null && !this._advisor.TryCommitSubgraph(this._g.ToFloorGraph()))
-                    {
-                        this._g.RollbackTo(cp);
-                        cause = PinUnsatisfiable(
-                            $"required neighbor '{neighbor.TemplateId}' at spine index {idx} cannot be embedded beside its host.");
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
 
         // ── Opportunistic routes (best-effort decoration) ───────────────────
 
@@ -1226,10 +1028,10 @@ internal static class GraphGenerator
             var weights = spec.EffectiveWeights;
             var constraints = spec.EffectiveConstraints;
 
-            // Advisor mode: branches get the same anchor RETRY the geometry-aware loops have — a graph-order
+            // With positions: branches get the same anchor RETRY the geometry-aware loops have — a graph-order
             // anchor the loops boxed in is excluded and the next distinct anchor is tried, instead of the
             // stateless picker re-selecting the same doomed node every iteration.
-            if (this._advisor != null)
+            if (this._layout is not OpenLayout)
             {
                 this.LayBranchesValidated(spec, count, fanout, weights, constraints);
                 return;
@@ -1263,9 +1065,9 @@ internal static class GraphGenerator
             }
         }
 
-        // Advisor-mode branch placement: try candidate anchors until one grows >=1 child, EXCLUDING any
+        // Branch placement with positions: try candidate anchors until one grows >=1 child, EXCLUDING any
         // anchor whose growth was rolled back (its spare port opens into loop-occupied grid). The
-        // authoritative free-space gate is GrowBranch's per-child TryCommitSubgraph; this supplies only
+        // authoritative free-space gate is GrowBranch's per-child Lay; this supplies only
         // the retry-across-distinct-anchors the stateless PickBranchAnchor lacked. Candidate order is
         // graph-insertion (deterministic); a good anchor with spare ports left can host later branches too.
         private void LayBranchesValidated(
@@ -1273,7 +1075,7 @@ internal static class GraphGenerator
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
         {
             var candidates = this._g.Nodes
-                .Where(n => this.SelectOpenPort(n) != null)
+                .Where(n => this._draw.OpenDoor(n) != null)
                 .ToList();
             var doomed = new HashSet<StringName>();
 
@@ -1289,13 +1091,13 @@ internal static class GraphGenerator
                 bool placed = false;
                 foreach (GraphNode anchor in candidates)
                 {
-                    if (doomed.Contains(anchor.Id) || this.SelectOpenPort(anchor) == null)
+                    if (doomed.Contains(anchor.Id) || this._draw.OpenDoor(anchor) == null)
                     {
                         continue;
                     }
 
                     int before = this._g.NodeCount;
-                    this.GrowBranch(this.OpenPortSlots(anchor), depth, fanout, weights, constraints, b);
+                    this.GrowBranch(this._draw.OpenDoors(anchor), depth, fanout, weights, constraints, b);
                     if (this._g.NodeCount > before)
                     {
                         grown++;
@@ -1346,7 +1148,7 @@ internal static class GraphGenerator
                 }
 
                 // Re-read per child: a sibling has consumed one of the parent's ports.
-                IReadOnlyList<PortSlot> openSlots = parent == null ? anchors : this.OpenPortSlots(parent);
+                IReadOnlyList<PortSlot> openSlots = parent == null ? anchors : this._draw.OpenDoors(parent);
                 if (openSlots.Count == 0)
                 {
                     return; // no spare port to grow from — stop this branch
@@ -1357,33 +1159,24 @@ internal static class GraphGenerator
                 // Free-growth passes (spine + branch) prefer Body — branches dead-end into pocket
                 // rooms; only routing passes prefer Connector (design-se §2). The joint draw selects
                 // the (anchor slot, template) pair, so the branch's attachment node+port is seed-varying.
-                (GraphNode? child, PortSlot? slot) = this.PlaceNode(
-                    "branch", openSlots, weights, constraints, forced: null);
-                if (child == null || slot == null)
+                var rules = new RoomRules("branch", constraints, weights, MinDoors: 1);
+                if (this._draw.Join(openSlots, rules, new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal)) is not
+                    { Room: var child, From: { } slot })
                 {
                     return; // no admissible (slot, template) — soft-skip the rest of this branch
                 }
 
                 parent = (GraphNode)slot.Node;
 
-                IGraphPort? entry = this.SelectOpenPort(child, slot.Port);
-                if (entry == null)
-                {
-                    return;
-                }
-
-                this._g.Connect(parent, slot.Port, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal));
-
-                // Geometry gate (advisor mode): a branch child that cannot be placed on the grid is rolled
-                // back and the next fanout slot is tried, rather than shipping an unembeddable branch. No
-                // advisor ⇒ no gate (unchanged greedy growth).
-                if (this._advisor != null && !this._advisor.TryCommitSubgraph(this._g.ToFloorGraph()))
+                // A child the layout has no place for is rolled back and the next fanout slot is tried, rather than
+                // shipping an unembeddable branch.
+                if (this._layout.Lay(this._g.ToFloorGraph()) != null)
                 {
                     this._g.RollbackTo(cp);
                     continue;
                 }
 
-                this.GrowBranch(this.OpenPortSlots(child), depth - 1, fanout, weights, constraints, rootOrdinal);
+                this.GrowBranch(this._draw.OpenDoors(child), depth - 1, fanout, weights, constraints, rootOrdinal);
             }
         }
 
@@ -1392,242 +1185,10 @@ internal static class GraphGenerator
             var anchors = new List<PortSlot>();
             foreach (GraphNode node in this._g.Nodes)
             {
-                anchors.AddRange(this.OpenPortSlots(node));
+                anchors.AddRange(this._draw.OpenDoors(node));
             }
 
             return anchors;
-        }
-
-        // ── Placement primitives ────────────────────────────────────────────
-
-        /// <summary>
-        ///     Commits a new node: resolves a (template, slot) pair then AddNode. Returns the chosen slot
-        ///     so the caller connects the edge through the port the joint draw selected. Null template
-        ///     when no (slot, template) pair is constraint-admissible. Used commit-as-you-go for the spine
-        ///     (a mid-spine failure re-rolls the floor).
-        /// </summary>
-        private (GraphNode? Node, PortSlot? Slot) PlaceNode(
-            string passKey, IReadOnlyList<PortSlot> anchors,
-            IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
-            INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1)
-        {
-            int ord = this._ordinal++;
-            var nodeId = new StringName($"{passKey}{Sep}{ord}");
-
-            (INodeTemplate? template, PortSlot? slot) = this.SelectTemplate(
-                nodeId, anchors, door: null, weights, constraints, passKey, ord, forced, pref, minPorts);
-            if (template == null)
-            {
-                return (null, null);
-            }
-
-            return (this._g.AddNode(nodeId, template), slot);
-        }
-
-        /// <summary>
-        ///     Resolves a (template, slot) pair for <paramref name="nodeId" />. A forced template
-        ///     (pin) overrides free selection, pairing with the first compatible anchor slot (or null
-        ///     when no anchor is given). Otherwise the joint <see cref="WeightedDraw" /> picks one
-        ///     <c>(slot, template)</c> pair over the cross-product. Returns <c>(null, null)</c> when no
-        ///     pair is admissible. Does NOT touch the graph — caller commits.
-        /// </summary>
-        private (INodeTemplate?, PortSlot?) SelectTemplate(
-            StringName nodeId, IReadOnlyList<PortSlot> anchors, IGraphPort? door,
-            IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
-            string passKey, int ordinal,
-            INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1,
-            Func<INodeTemplate, bool>? admits = null)
-        {
-            if (forced != null)
-            {
-                // A pin overrides free selection (and the constraint + minPorts filters — it is
-                // authored intent); it still requires a port compatible with its predecessor. With a
-                // placement context the forced template must fit some anchor slot; without one (the
-                // spine-source pin) it must fit the caller's door, when there is one.
-                if (anchors.Count > 0)
-                {
-                    PortSlot? slot = this.FirstCompatibleSlot(anchors, forced);
-                    return slot == null ? (null, null) : (forced, slot);
-                }
-
-                return FirstFittingPort(forced, door) != null
-                    ? (forced, (PortSlot?)null)
-                    : (null, null);
-            }
-
-            // Candidates are filtered by minPorts + constraints; per-slot door fit and the
-            // per-(slot, template) constraints are applied inside the joint draw, because a template
-            // admissible for one slot need not be for another. Empty anchors (spine source / route
-            // node) keep the caller's door filter.
-            List<INodeTemplate> candidates = OrderByRolePreference(
-                this._config.TemplatePool
-                    .Where(t => t.Ports.Count >= minPorts)
-                    .Where(t => anchors.Count > 0 || FirstFittingPort(t, door) != null)
-                    .Where(t => admits == null || admits(t))
-                    .ToList(),
-                pref).ToList();
-
-            if (candidates.Count == 0)
-            {
-                return (null, null);
-            }
-
-            return this.WeightedDraw(candidates, anchors, passKey, nodeId, ordinal, weights, constraints);
-        }
-
-        /// <summary>
-        ///     The joint weighted draw over the (slot, template) cross-product: each open anchor slot ×
-        ///     each candidate with a fitting door that the constraints admit scores its placement weight, and one
-        ///     pair is rolled. With zero authored weights every pair scores 1, so the draw is uniform
-        ///     over all open ports (the default behavior). The seed label is content-addressed per node,
-        ///     so widening the table does not shift any other draw stream.
-        /// </summary>
-        private (INodeTemplate?, PortSlot?) WeightedDraw(
-            List<INodeTemplate> candidates, IReadOnlyList<PortSlot> anchors,
-            string passKey, StringName nodeId, int ordinal,
-            IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
-        {
-            var choices = new List<((INodeTemplate Template, PortSlot? Slot) Item, long Weight)>();
-
-            if (anchors.Count == 0)
-            {
-                // No placement context (spine source / route node): template-only, neutral weight,
-                // constraints skipped — matching the pre-joint-draw single-anchor path.
-                foreach (INodeTemplate t in candidates)
-                {
-                    choices.Add(((t, (PortSlot?)null), 1L));
-                }
-            }
-            else
-            {
-                foreach (PortSlot slot in anchors)
-                {
-                    foreach (INodeTemplate t in candidates)
-                    {
-                        if (FirstFittingPort(t, slot.Port) == null || !this.PassesConstraints(t, slot, constraints))
-                        {
-                            continue;
-                        }
-
-                        choices.Add(((t, slot), this.PlacementWeightProduct(slot, t, weights)));
-                    }
-                }
-            }
-
-            if (choices.Count == 0)
-            {
-                return (null, null);
-            }
-
-            var rng = this._rngFactory(SeedManager.DeriveChild(
-                this._floorSeed, passKey, "pick", nodeId.ToString(), ordinal.ToString()));
-            long total = WeightedPick.TotalWeight(choices);
-            long roll = rng.GetRndLong(total);
-            return WeightedPick.Pick(choices, roll);
-        }
-
-        private long PlacementWeightProduct(PortSlot? anchor, INodeTemplate t, IReadOnlyList<SlotWeight> weights)
-        {
-            if (anchor == null)
-            {
-                return 1; // no placement context (spine source / route node) — neutral
-            }
-
-            long product = 1;
-            var placement = new Placement(anchor, t);
-            foreach (SlotWeight w in this._config.GlobalWeights.Concat(weights))
-            {
-                if (w.RequiresMetrics && !this._g.TryGetMetrics(out _))
-                {
-                    continue; // metrics snapshot not yet live (pre-Sink) — rule inactive
-                }
-
-                product *= w.Weight(in placement, this._g);
-            }
-
-            // Generator-side clamp: WeightedPick rejects a zero total, and a neutral weight is 1.
-            return Math.Max(1L, product);
-        }
-
-        private bool PassesConstraints(INodeTemplate t, PortSlot anchor, IReadOnlyList<SlotConstraint> constraints)
-        {
-            var placement = new Placement(anchor, t);
-            foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
-            {
-                if (c.RequiresMetrics && !this._g.TryGetMetrics(out _))
-                {
-                    continue; // metrics-required constraint inactive pre-Sink
-                }
-
-                if (!c.IsAdmissible(in placement, this._g))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        ///     First open port on <paramref name="node" />, in template order, that fits <paramref name="door" />; any open
-        ///     port when there is no door to fit. A port is open when no edge references it. Null when none qualifies.
-        /// </summary>
-        private IGraphPort? SelectOpenPort(GraphNode node, IGraphPort? door = null)
-        {
-            foreach (IGraphPort port in node.Template.Ports)
-            {
-                if (this.IsPortOpen(node.Id, port.Name) && (door == null || PortCompatibility.Matches(door, port)))
-                {
-                    return port;
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        ///     Every open port on <paramref name="node" /> as a <see cref="PortSlot" />, in template order. The candidate
-        ///     universe for the joint (slot, template) draw.
-        /// </summary>
-        private List<PortSlot> OpenPortSlots(GraphNode node)
-        {
-            var slots = new List<PortSlot>();
-            foreach (IGraphPort port in node.Template.Ports)
-            {
-                if (this.IsPortOpen(node.Id, port.Name))
-                {
-                    slots.Add(new PortSlot(node, port));
-                }
-            }
-
-            return slots;
-        }
-
-        private PortSlot? FirstCompatibleSlot(IReadOnlyList<PortSlot> anchors, INodeTemplate template)
-        {
-            foreach (PortSlot slot in anchors)
-            {
-                if (FirstFittingPort(template, slot.Port) != null)
-                {
-                    return slot;
-                }
-            }
-
-            return null;
-        }
-
-        private bool IsPortOpen(StringName nodeId, StringName portName)
-        {
-            foreach (GraphEdge e in this._g.Edges)
-            {
-                if ((e.From.Id == nodeId && e.FromPort == portName) ||
-                    (e.To.Id == nodeId && e.ToPort == portName))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         // Records a non-fatal advisory and mirrors it to the log, so silent soft-degradations
@@ -1685,17 +1246,7 @@ internal static class GraphGenerator
                 new List<Violation> { cause },
                 succeeded: false);
 
-        private static Violation SpineInfeasible(string detail)
-            => new(ViolationKind.SpineInfeasible, Severity.Fatal, detail);
-
-        private static Violation PinUnsatisfiable(string detail)
-            => new(ViolationKind.PinUnsatisfiable, Severity.Fatal, detail);
-
         private static string PortKey(StringName nodeId, StringName portName)
             => $"{nodeId}{Sep}{portName}";
-
-        // The template's first door that fits the given one; its first door when there is none to fit.
-        private static IGraphPort? FirstFittingPort(INodeTemplate template, IGraphPort? door)
-            => template.Ports.FirstOrDefault(port => door == null || PortCompatibility.Matches(door, port));
     }
 }

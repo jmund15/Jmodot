@@ -22,8 +22,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 ///     topology re-roll is the only retry that can.
 ///     <para>
 ///         Fail-fast exceptions to the re-roll rule (seed-independent failures never consume the
-///         budget): config errors throw at entry; <see cref="ViolationKind.PinUnsatisfiable" />
-///         returns immediately; <see cref="EmbedFailureCause.ClosureParity" /> against a
+///         budget): config errors throw at entry; <see cref="EmbedFailureCause.ClosureParity" /> against a
 ///         parity-UNIFORM pool returns immediately (every re-roll re-draws templates from the same
 ///         parity class — design-se §4's parity-conditional semantics). A cause becomes a
 ///         <see cref="Violation" /> only through <see cref="EmbedFailureMapping" />.
@@ -70,27 +69,16 @@ public static class FloorPipeline
             new(ViolationKind.SpineInfeasible, Severity.Fatal, "No floor attempt produced a topology."),
         };
 
-        // Progressive-embed mode: the generator receives a factory that opens an embedder session over
-        // the laid spine, validating each decoration against the grid before commit. The closure hands
-        // the produced session back so this loop can emit the final layout (BuildResult) instead of a
-        // fresh holistic Embed. Reset per attempt so a pre-spine failure never reuses a stale session.
-        ILayoutAdvisor? sessionAdvisor = null;
-        Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = settings.UseProgressiveEmbed
-            ? backbone => sessionAdvisor = embedder.BeginSession(backbone, envelope, settings.Embedder, connectorRules)
-            : null;
-
         for (int attempt = 0; attempt < settings.MaxFloorAttempts; attempt++)
         {
-            sessionAdvisor = null;
+            // Progressive-embed mode lays each part on the grid as it is drawn; otherwise the finished graph is embedded.
+            IFloorLayoutSession? session = settings.UseProgressiveEmbed
+                ? embedder.BeginSession(envelope, settings.Embedder, connectorRules)
+                : null;
             int floorSeed = SeedManager.DeriveChild(seedRoot, "floor", attempt);
-            var stage1 = GraphGenerator.GenerateSingle(config, floorSeed, rngFactory, advisorFactory);
+            var stage1 = GraphGenerator.GenerateSingle(config, floorSeed, rngFactory, session);
             if (!stage1.Succeeded)
             {
-                if (stage1.Violations.Any(v => v.Reason == ViolationKind.PinUnsatisfiable))
-                {
-                    return FloorGenerationResult.Failure(attempt + 1, stage1.Violations, settings.UseProgressiveEmbed);
-                }
-
                 lastViolations = stage1.Violations;
                 continue;
             }
@@ -102,10 +90,8 @@ public static class FloorPipeline
                 continue;
             }
 
-            // Advisor mode emits from the frozen poses it accumulated while the generator validated each
-            // decoration; otherwise run the classic holistic embed. Both yield the same result shape.
-            FloorEmbedResult embed = sessionAdvisor != null
-                ? sessionAdvisor.BuildResult(topology)
+            FloorEmbedResult embed = session != null
+                ? session.Finish(topology)
                 : embedder.Embed(topology, envelope, settings.Embedder, connectorRules);
             if (!embed.Succeeded)
             {
