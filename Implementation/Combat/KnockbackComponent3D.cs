@@ -546,6 +546,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		_lastAppliedAt = double.NegativeInfinity;
 		_tickAt = double.NaN;
 		_tickStamps.Clear();
+		_queuedLift = 0f;
 	}
 
 	#endregion
