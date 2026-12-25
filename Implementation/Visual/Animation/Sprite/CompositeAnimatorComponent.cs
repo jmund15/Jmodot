@@ -29,14 +29,13 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     private readonly List<IAnimComponent> _activeAnimators = new();
     private IAnimComponent? _masterAnimator; // The time source (e.g. Body)
 
-    // Per-child AnimStarted/AnimFinished handler tracking. Every registered animator
-    // (master and slaves) is hooked so slave-only animations (e.g., "blink" on an
-    // independent slot) propagate their Started/Finished signals up to the composite.
-    // The per-handler closure captures the source animator so the forwarder can apply
-    // master-authority suppression: if the master has the animation, non-master
-    // signals are dropped to prevent double-fire on partial-match animations.
+    // Every registered animator is hooked, so a clip a part plays on its own (a blink) reaches the listeners.
     private readonly Dictionary<IAnimComponent, Action<StringName>> _childStartHandlers = new();
     private readonly Dictionary<IAnimComponent, Action<StringName>> _childFinishHandlers = new();
+
+    // The clip each part was last handed. While the master holds one, a part on its own handed clip follows the
+    // master, which reports for both, whatever the two clips are called.
+    private readonly Dictionary<IAnimComponent, StringName> _handedClips = new();
 
     // Per-animator directional fallback policy. Absent entry (or a legacy StartAnim caller)
     // defaults to NearestDirectional.
@@ -154,6 +153,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         if (_lastDirectionalRequest is { } request)
         {
             var resolved = ResolveFor(animator, request);
+            NoteHanded(animator, resolved);
             if (resolved != null)
             {
                 animator.StartAnim(resolved);
@@ -167,6 +167,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         }
         else if (animator.HasAnimation(_lastRequestedAnim))
         {
+            NoteHanded(animator, _lastRequestedAnim);
             animator.StartAnim(_lastRequestedAnim);
             SyncChildToMaster(animator);
         }
@@ -195,6 +196,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         if (!_activeAnimators.Remove(animator)) { return; }
 
         _policies.Remove(animator);
+        _handedClips.Remove(animator);
         UnhookChildEvents(animator);
 
         if (stopFirst) { animator.StopAnim(); }
@@ -240,23 +242,32 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         }
     }
 
-    // Master-authority suppression: if the master has the animation, only the
-    // master's signal forwards (prevents double-fire on partial-match where both
-    // master and slaves play the same animation). Slave-only animations (master
-    // doesn't have them) always forward — the A4 fix for slot-specific animations
-    // like "blink" that live on an independent slot's animator.
     private void OnChildAnimStarted(IAnimComponent child, StringName name)
     {
-        bool masterHasIt = _masterAnimator?.HasAnimation(name) ?? false;
-        if (masterHasIt && !ReferenceEquals(child, _masterAnimator)) { return; }
-        AnimStarted?.Invoke(name);
+        if (!FollowsMaster(child, name)) { AnimStarted.Invoke(name); }
     }
 
     private void OnChildAnimFinished(IAnimComponent child, StringName name)
     {
-        bool masterHasIt = _masterAnimator?.HasAnimation(name) ?? false;
-        if (masterHasIt && !ReferenceEquals(child, _masterAnimator)) { return; }
-        AnimFinished?.Invoke(name);
+        if (!FollowsMaster(child, name)) { AnimFinished.Invoke(name); }
+    }
+
+    private bool FollowsMaster(IAnimComponent child, StringName name)
+        => _masterAnimator != null && !ReferenceEquals(child, _masterAnimator)
+           && _handedClips.ContainsKey(_masterAnimator)
+           && _handedClips.TryGetValue(child, out var handed) && handed == name;
+
+    // Noted before the part is told to play, because it can report its start from inside that call.
+    private void NoteHanded(IAnimComponent animator, StringName? clip)
+    {
+        if (clip == null) { _handedClips.Remove(animator); }
+        else { _handedClips[animator] = clip; }
+    }
+
+    // Noted before any part plays, so that a part ahead of the master in the list follows it too.
+    private void NoteMasterAnswer(StringName? clip)
+    {
+        if (_masterAnimator != null) { NoteHanded(_masterAnimator, clip); }
     }
 
     // --- IAnimComponent Implementation ---
@@ -267,6 +278,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         // registrations use exact-name catch-up rather than re-resolving a stale request.
         _lastDirectionalRequest = null;
         _lastRequestedAnim = animName;
+        NoteMasterAnswer(_masterAnimator?.HasAnimation(animName) == true ? animName : null);
 
         foreach (var anim in _activeAnimators)
         {
@@ -274,6 +286,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
             // This allows "Face" to have unique anims that "Body" ignores.
             if (anim.HasAnimation(animName))
             {
+                NoteHanded(anim, animName);
                 anim.StartAnim(animName);
             }
         }
@@ -283,11 +296,13 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     {
         _lastDirectionalRequest = null;
         _lastRequestedAnim = animName;
+        NoteMasterAnswer(_masterAnimator?.HasAnimation(animName) == true ? animName : null);
 
         foreach (var anim in _activeAnimators)
         {
             if (anim.HasAnimation(animName))
             {
+                NoteHanded(anim, animName);
                 anim.UpdateAnim(animName, mode);
             }
         }
@@ -339,12 +354,15 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     {
         _lastDirectionalRequest = request;
 
-        StringName? masterResolvedName = null;
+        var masterResolvedName = _masterAnimator == null ? null : ResolveFor(_masterAnimator, request);
+        NoteMasterAnswer(masterResolvedName);
+
         var anyResolved = false;
         foreach (var anim in _activeAnimators)
         {
-            var resolved = ResolveFor(anim, request);
+            var resolved = ReferenceEquals(anim, _masterAnimator) ? masterResolvedName : ResolveFor(anim, request);
             anyResolved |= resolved != null;
+            NoteHanded(anim, resolved);
 
             if (resolved == null)
             {
@@ -352,8 +370,6 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
             }
             else
             {
-                if (ReferenceEquals(anim, _masterAnimator)) { masterResolvedName = resolved; }
-
                 if (isUpdate) { anim.UpdateAnim(resolved, mode); }
                 else { anim.StartAnim(resolved); }
             }
@@ -397,6 +413,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
         // (e.g. an AnimationVisibilityCoordinator wired to the composite) use.
         var stoppedAnim = _masterAnimator?.GetCurrAnimation() ?? new StringName(string.Empty);
         _lastRequestedAnim = "";
+        _handedClips.Clear();
         _activeAnimators.ForEach(a => a.StopAnim());
         AnimStopped.Invoke(stoppedAnim);
     }

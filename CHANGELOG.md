@@ -77,3 +77,4 @@ What a game must change when it updates the library. One line for each public ty
 - `AnimationNamingConvention` gains `BaseNameCandidates`: a convention that does not put the base name first overrides it.
 - A `SelectedAnimVariantSource` cycles each base name on its own, and the second and later seeded sources on one orchestrator draw from streams of their own, so their draws change.
 - `SpritePoseLayers.Set` holds a layer until `Clear` or until its owner leaves play, and the owner must be inside the tree. `SpritePosePlayer.Begin` ignores the kind `None`.
+- `CompositeAnimatorComponent` now reports a part's `AnimStarted` / `AnimFinished` unless the part is playing what the standing request gave it and the master has a clip for that request, whatever the two clips are called. A clip a part plays on its own is reported even when the master has a clip of the same name.
