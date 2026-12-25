@@ -55,10 +55,6 @@ public partial class InputProfileDatabase : Node
     }
 
     [ExportGroup("Generated Gamepad Profiles")]
-    // Drag your generated profiles here in the Inspector, in order:
-    // Element 0: gamepad_profile_p0.tres
-    // Element 1: gamepad_profile_p1.tres
-    // ...and so on.
     [Export] private GCol.Array<InputMappingProfile> _gamepadProfiles = new();
 
     /// <summary>
