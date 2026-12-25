@@ -31,6 +31,10 @@ public partial class SteeringBehaviorAction : BehaviorAction
     /// <summary>The authored style terms, read-only. Their runtime registrations belong to the processor.</summary>
     protected IReadOnlyList<BaseAIConsideration3D> Considerations => _considerations;
 
+    /// <summary>
+    /// Replaces how strongly the creature follows its navigation path while this step runs. Empty keeps its usual
+    /// pull.
+    /// </summary>
     [ExportGroup("Navigation Path Override")]
     [Export] private NavigationPath3DConsideration? _navPathOverride;
 

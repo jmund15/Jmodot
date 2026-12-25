@@ -10,6 +10,7 @@ namespace Jmodot.Core.AI.Emotions;
 [GlobalClass, Tool]
 public partial class EmotionType : Resource
 {
+    /// <summary>The name shown for this emotion in the debug panel.</summary>
     [Export] public string EmotionName { get; private set; } = "Unnamed Emotion";
 
     /// <summary>

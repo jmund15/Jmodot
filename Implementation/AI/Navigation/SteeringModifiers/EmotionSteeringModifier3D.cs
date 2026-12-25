@@ -18,6 +18,10 @@ using Shared;
 [GlobalClass, Tool]
 public partial class EmotionSteeringModifier3D : SteeringConsiderationModifier3D
 {
+    /// <summary>The emotion read from the creature.</summary>
+    /// <summary>
+    /// Multiplies the steering (up) by how strongly the emotion is felt (across, 0 to 1). 1 leaves it unchanged.
+    /// </summary>
     [Export, RequiredExport] private EmotionType _emotionToMeasure = null!;
     [Export, RequiredExport] private Curve _responseCurve = null!;
 

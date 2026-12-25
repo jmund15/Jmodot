@@ -19,6 +19,9 @@ using Jmodot.Core.AI.Emotions;
 [GlobalClass]
 public partial class EmotionAmplificationProfile : Resource
 {
+    /// <summary>
+    /// How much personality strengthens or weakens each emotion. An emotion not listed is felt as it is.
+    /// </summary>
     [Export] private Godot.Collections.Dictionary<EmotionType, AmplificationEntry> _entries = new();
 
     /// <summary>
