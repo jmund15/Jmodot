@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using Jmodot.Implementation.Shared;
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -90,7 +91,7 @@ public partial class HostFacingMirror3D : Node, IComponent
 
     public override string[] _GetConfigurationWarnings()
     {
-        var warnings = new List<string>();
+        var warnings = new List<string>(ConfigWarnings.SetupFaults(this));
 
         if (this.Sprites.Count == 0)
         {

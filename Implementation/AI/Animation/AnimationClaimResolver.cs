@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Animation;
 
+using Jmodot.Implementation.Shared;
 using System;
 using System.Collections.Generic;
 using Core.AI.BB;
@@ -229,7 +230,7 @@ public partial class AnimationClaimResolver : Node, IComponent
 
     public override string[] _GetConfigurationWarnings()
     {
-        var warnings = new List<string>();
+        var warnings = new List<string>(ConfigWarnings.SetupFaults(this));
 
         if (this.HsmRoot == null && this.FallbackProfile == null)
         {

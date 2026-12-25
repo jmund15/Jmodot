@@ -49,8 +49,9 @@ public partial class DocTooltipInspectorPlugin : EditorInspectorPlugin
     /// throws <c>MissingMemberException</c> on that path and takes the editor down with it — the
     /// crash is a native fault during reload, so nothing points back here. Every type in this
     /// folder therefore keeps a parameterless constructor, whatever its real construction path.
-    /// The instance it produces is inert: <see cref="_resolver"/> stays null, and the engine
-    /// discards it.
+    /// The instance it produces is inert: <see cref="_resolver"/> stays null. One that was still
+    /// registered at the reload stays registered, so the host removes it first
+    /// (<see cref="ReloadSafeEditorPlugin"/>).
     /// </remarks>
     public DocTooltipInspectorPlugin()
     {
@@ -77,8 +78,7 @@ public partial class DocTooltipInspectorPlugin : EditorInspectorPlugin
     public override void _ParseEnd(GodotObject @object)
     {
         // The engine's reload-recreated instance (see the parameterless constructor) carries no
-        // resolver, yet stays registered in the inspector's plugin list and keeps receiving this
-        // call — so this is a hot path, not a defensive nicety, and must lead the method.
+        // resolver, and keeps receiving this call if the host left it registered.
         if (this._resolver == null) { return; }
 
         // One stat per parsed object, never one per property lookup — TryGetSummary never stats.

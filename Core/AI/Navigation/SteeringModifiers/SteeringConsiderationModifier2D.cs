@@ -8,7 +8,7 @@ using Implementation.AI.Navigation;
 ///     An abstract resource that modifies the directional scores produced by a steering consideration.
 ///     This allows an AI's personality (Affinities) to influence its low-level movement behavior.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class SteeringConsiderationModifier2D : Resource
 {
     /// <summary>

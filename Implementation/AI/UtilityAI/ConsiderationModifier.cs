@@ -8,7 +8,7 @@ using Jmodot.Core.AI.BB;
 /// Abstract base for consideration modifiers. Applied in sequence to adjust utility scores.
 /// Use for personality-based scaling (e.g., Fear affinity increases flee score).
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class ConsiderationModifier : Resource
 {
     /// <summary>
