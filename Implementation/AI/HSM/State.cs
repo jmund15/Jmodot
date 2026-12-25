@@ -164,8 +164,9 @@ public partial class State : Node, IState
     private StringName? _movementClaimKey;
     private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
-    public IBlackboard BB { get; protected set; }
-    public Node Agent { get; protected set; }
+    // Init fills both, and a state does nothing before it.
+    public IBlackboard BB { get; protected set; } = null!;
+    public Node Agent { get; protected set; } = null!;
     public bool IsInitialized { get; protected set; }
     public bool IsActive { get; protected set; }
 

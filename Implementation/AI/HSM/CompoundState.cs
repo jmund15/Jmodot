@@ -23,7 +23,7 @@ using Shared.GodotExceptions;
         /// child with no Entry Rules, so never a reaction.
         /// </summary>
         [Export]
-        public State InitialSubState { get; protected set; }
+        public State? InitialSubState { get; protected set; }
 
         /// <summary>
         /// The state a finished child returns to: the start state as authored, read once at Init, so a subclass that
@@ -47,7 +47,8 @@ using Shared.GodotExceptions;
         /// <summary>The screen corner the debug panel opens in.</summary>
         [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopRight;
 
-        public State PrimarySubState { get; protected set; }
+        /// <summary>The state this runs, or ran last once it was left. Null until it is first entered.</summary>
+        public State? PrimarySubState { get; protected set; }
 
         /// <summary>
         /// The innermost active state under this compound: descends PrimarySubState while the link is active.
@@ -81,7 +82,7 @@ using Shared.GodotExceptions;
 
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
 
-        private DebugSMComponent _debugComponent;
+        private DebugSMComponent? _debugComponent;
         private readonly HashSet<(State from, State to)> _loggedRefusals = new();
         private List<IDebugPanelProvider>? _nestedProviders;
 
