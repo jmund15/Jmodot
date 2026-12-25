@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.AI.Perception;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Core.AI.Perception;
 using Core.Identification;
@@ -24,9 +25,9 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
     /// <summary>A list of all Nodes in the scene that implement the IAISensor interface. Assign in the Godot Editor.</summary>
     [Export] private Array<Node> _sensors = new();
 
-    public event EventHandler<Perception2DInfo> MemoryAddedEventHandler;
-    public event EventHandler<Perception2DInfo> MemoryUpdatedEventHandler;
-    public event EventHandler<Perception2DInfo> MemoryForgottenEventHandler;
+    public event EventHandler<Perception2DInfo> MemoryAddedEventHandler = delegate { };
+    public event EventHandler<Perception2DInfo> MemoryUpdatedEventHandler = delegate { };
+    public event EventHandler<Perception2DInfo> MemoryForgottenEventHandler = delegate { };
 
     public override void _Ready()
     {
@@ -51,14 +52,14 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
             this.RemoveFromCategoryCache(info);
             info.Update(percept);
             this.AddToCategoryCache(info);
-            this.MemoryUpdatedEventHandler?.Invoke(this, info);
+            this.MemoryUpdatedEventHandler.Invoke(this, info);
         }
         else
         {
             var newInfo = new Perception2DInfo(percept);
             this._memoryByTarget.Add(percept.Target, newInfo);
             this.AddToCategoryCache(newInfo);
-            this.MemoryAddedEventHandler?.Invoke(this, newInfo);
+            this.MemoryAddedEventHandler.Invoke(this, newInfo);
         }
     }
 
@@ -98,7 +99,7 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
                 continue;
             }
 
-            this.MemoryForgottenEventHandler?.Invoke(this, info);
+            this.MemoryForgottenEventHandler.Invoke(this, info);
             this.RemoveFromCategoryCache(info);
             this._memoryByTarget.Remove(key);
         }
@@ -107,7 +108,7 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
     #region Public API for AI Brain & Other Systems
 
     /// <summary>Tries to retrieve the memory record for a specific target.</summary>
-    public bool TryGetMemoryOf(Node2D target, out Perception2DInfo info)
+    public bool TryGetMemoryOf(Node2D target, [NotNullWhen(true)] out Perception2DInfo? info)
     {
         return this._memoryByTarget.TryGetValue(target, out info) && info.IsActive;
     }
@@ -135,7 +136,7 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
     {
         var memorySet = GetSensedByCategory(category);
 
-        Perception2DInfo bestMatch = null;
+        Perception2DInfo? bestMatch = null;
         var maxConfidence = -1.0f;
 
         foreach (var info in memorySet)

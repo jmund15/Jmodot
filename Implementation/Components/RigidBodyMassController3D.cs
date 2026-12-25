@@ -63,7 +63,7 @@ public partial class RigidBodyMassController3D : Node, IComponent, IPoolResetabl
             return false;
         }
 
-        bb.TryGet(BBDataSig.Agent, out Node agent);
+        bb.TryGet(BBDataSig.Agent, out Node? agent);
         if (agent is not RigidBody3D body)
         {
             JmoLogger.Error(this,

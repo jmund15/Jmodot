@@ -70,7 +70,7 @@ public partial class StaticBody3DConsideration : BaseAIConsideration3D
 
         foreach (var percept in relevantPercepts)
         {
-            bool hasValidTarget = percept.Target != null && GodotObject.IsInstanceValid(percept.Target);
+            bool hasValidTarget = GodotObject.IsInstanceValid(percept.Target);
 
             // Use closest surface point for accurate distance weighting on wide objects.
             Vector3 closestPoint = hasValidTarget

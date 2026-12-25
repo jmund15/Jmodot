@@ -26,8 +26,8 @@ public interface IBlackboardGraph : IBlackboardGraphReadOnly
     /// Mirrors <see cref="IBlackboardGraphReadOnly.Subscribe"/> on the writable interface — re-declared so callers
     /// holding the writable reference see Subscribe alongside the rest of the owner-facing surface. Identical contract.
     /// </summary>
-    new void Subscribe(StringName key, Action<object> callback, ScopeWatchMode mode);
+    new void Subscribe(StringName key, Action<object?> callback, ScopeWatchMode mode);
 
     /// <summary>Mirrors <see cref="IBlackboardGraphReadOnly.Unsubscribe"/> on the writable interface. Identical contract.</summary>
-    new void Unsubscribe(StringName key, Action<object> callback, ScopeWatchMode mode);
+    new void Unsubscribe(StringName key, Action<object?> callback, ScopeWatchMode mode);
 }

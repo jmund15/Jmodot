@@ -342,7 +342,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 			return;
 		}
 		float seconds = Hold == null ? 0f : KnockbackHold.Seconds(resolved.Impulse.Length(), deltaMagnitude, Hold);
-		if (!sustained && !IsDead && !IsSuppressed() && float.IsFinite(seconds) && seconds > 0f && double.IsFinite(now)
+		if (!sustained && Hold != null && !IsDead && !IsSuppressed() && float.IsFinite(seconds) && seconds > 0f && double.IsFinite(now)
 			&& _movementProcessor.TryClaimSuspension(ClaimKey, SuspensionVelocityPolicy.Zero))
 		{
 			OpenEvidence();
@@ -355,7 +355,8 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 
 		if (!sustained) { ArmFlushStamp(); }
 		QueueImpulse(velocityDelta);
-		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, deltaMagnitude, ValidSource(attributedSource));
+		// A null object is a valid signal argument: the receiver's parameter is Node?.
+		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, deltaMagnitude, ValidSource(attributedSource)!);
 
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={deltaMagnitude:F2}");
 	}
@@ -475,7 +476,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	{
 		if (!IsAlive(_movementProcessor)) { return; }
 		QueueImpulse(pending);
-		EmitSignal(SignalName.KnockbackApplied, pending.Normalized(), pending.Length(), ValidSource(source));
+		EmitSignal(SignalName.KnockbackApplied, pending.Normalized(), pending.Length(), ValidSource(source)!); // A null source is passed on.
 	}
 
 	private void OnDied(HealthChangeEventArgs args) => ReleaseHold();

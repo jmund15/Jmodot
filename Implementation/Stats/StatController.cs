@@ -134,10 +134,14 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     {
         if (_subscriptions.ContainsKey(attribute))
         {
-            _subscriptions[attribute] -= callback;
-            if (_subscriptions[attribute] == null)
+            var rest = _subscriptions[attribute] - callback;
+            if (rest == null)
             {
                 _subscriptions.Remove(attribute);
+            }
+            else
+            {
+                _subscriptions[attribute] = rest;
             }
         }
     }
@@ -470,7 +474,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
                         throw JmoLogger.LogAndRethrow(new InvalidCastException($"Incorrect Strategy Type: '{specificStrategy.GetType().Name}' for Variant type '{baseValue.VariantType}'"),
                             this);
                 }
-                break;
             case Variant.Type.Int:
                 switch (specificStrategy)
                 {
@@ -494,7 +497,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
                         return new ModifiableProperty<bool>(
                             baseValue.AsBool(),
                             _defaultBoolCalcStrat);
-                        break;
                     case ICalculationStrategy<bool> boolStrat:
                         return new ModifiableProperty<bool>(
                             baseValue.AsBool(),

@@ -32,14 +32,14 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPool
     /// </summary>
     public static bool VerboseLoggingEnabled { get; set; } = false;
 
-    private CombatLog _log;
+    private readonly CombatLog _log = new();
 
     /// <summary>
     /// The log is published in Phase 0 so consumers whose own Initialize reads
     /// <see cref="BBDataSig.CombatLog"/> cannot lose a scene-order race against this
     /// component's Phase-1 creation of it.
     /// </summary>
-    public (StringName Key, object Value)? Provision => (BBDataSig.CombatLog, _log ??= new CombatLog());
+    public (StringName Key, object Value)? Provision => (BBDataSig.CombatLog, _log);
 
     public bool Initialize(IBlackboard bb)
     {
@@ -149,7 +149,7 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPool
     public void OnPoolReset()
     {
         Teardown();
-        _log?.Clear();
+        _log.Clear();
         IsInitialized = false;
     }
 
@@ -199,7 +199,7 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPool
 
         var sb = new StringBuilder();
         var frameId = Engine.GetPhysicsFrames();
-        var combatTime = _log?.CombatTimeElapsed ?? 0f;
+        var combatTime = _log.CombatTimeElapsed;
 
         // Header
         sb.AppendLine("╔══════════════════════════════════════════════════════════════");

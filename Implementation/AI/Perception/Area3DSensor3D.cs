@@ -633,7 +633,7 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     private void Report(Node3D body, Identity identity, float confidence)
     {
-        var strategy = identity?.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
+        var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
         var velocity = ExtractVelocity(body);
         var position = body.GlobalPosition;
 
@@ -652,6 +652,8 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
     // The filter is authored and never changes at runtime, so it is copied out of the engine array once.
     private bool AdmitsIdentity(Identity identity)
     {
+        // An IIdentifiable whose Identity resource is unset has nothing to file a memory under.
+        if (identity == null) { return false; }
         var filter = _filterSnapshot ??= System.Linq.Enumerable.ToArray(_categoryFilter);
         if (filter.Length == 0) { return true; }
         foreach (var category in filter)

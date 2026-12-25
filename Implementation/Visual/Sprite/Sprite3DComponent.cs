@@ -25,7 +25,7 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
     /// <summary>The AnimationPlayer that receives the generated clips.</summary>
     [ExportGroup("Animation Generator")]
     [Export(PropertyHint.NodePathToEditedNode)]
-    public AnimationPlayer TargetPlayer { get; set; }
+    public AnimationPlayer? TargetPlayer { get; set; }
 
     /// <summary>The name ending for each sheet row. Empty means the sheet has one direction.</summary>
     [Export]
@@ -202,6 +202,7 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(TargetPlayer))]
     private bool ValidateConfig(out int cols, out int rows)
     {
         cols = 0;

@@ -15,7 +15,7 @@ public partial class EntityStatSheet : Resource
     /// and any attributes defined in this sheet will override the base values.
     /// </summary>
     [Export]
-    public EntityStatSheet BaseStatSheet { get; private set; }
+    public EntityStatSheet? BaseStatSheet { get; private set; }
 
     /// <summary>The stats a creature or spell starts with, each with its base value. A value here replaces the base sheet's value for the same stat.</summary>
     [ExportGroup("Universal Attributes")]

@@ -1,5 +1,6 @@
 namespace Jmodot.Core.AI.Perception;
 
+using System.Diagnostics.CodeAnalysis;
 using Identification;
 using Implementation.AI.Perception.Strategies;
 using Implementation.Shared;
@@ -16,7 +17,8 @@ public class Perception2DInfo
 
     public Perception2DInfo(Percept2D initialPercept2D)
     {
-        this.Target = initialPercept2D.Target;
+        // The managers drop a percept without a target before they make a memory.
+        this.Target = initialPercept2D.Target!;
         this.Update(initialPercept2D);
     }
 
@@ -40,6 +42,7 @@ public class Perception2DInfo
     public bool IsActive => this.CurrentConfidence > 0.001f; // Use a small epsilon to avoid floating point issues.
 
     /// <summary>Updates the memory record with information from a new, incoming percept.</summary>
+    [MemberNotNull(nameof(Identity))]
     public void Update(Percept2D latestPercept2D)
     {
         this.LastKnownPosition = latestPercept2D.LastKnownPosition;

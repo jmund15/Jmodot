@@ -164,7 +164,8 @@ public partial class SoundEffectComponent : Node, IComponent
         {
             // Keyed on the ENTRY's own name, not the event name: the tick re-resolves by this key,
             // and a direction-suffixed event name resolves to nothing.
-            StartCadence(entry.Sound, entry.CadenceInterval, entry.Animation);
+            // A row is found by its name, so it has one.
+            StartCadence(entry.Sound, entry.CadenceInterval, entry.Animation!);
         }
     }
 

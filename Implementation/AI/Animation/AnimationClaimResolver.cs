@@ -16,7 +16,6 @@ using BB;
 using BehaviorTree;
 using BehaviorTree.Composites;
 using BehaviorTree.Tasks;
-using Shared;
 
 /// <summary>
 ///     The one animation authority an animated entity mounts: it answers who owns the animator right

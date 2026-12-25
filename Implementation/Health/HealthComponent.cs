@@ -12,7 +12,6 @@ using Jmodot.Core.Stats;
 using Jmodot.Core.Health;
 using Jmodot.Core.Pooling;
 using Jmodot.Core.Shared.Attributes;
-using Shared;
 using Attribute = Core.Stats.Attribute;
 
 /// <summary>
@@ -137,7 +136,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
 
     #region Private State
 
-    private IStatProvider _statProvider = null!;
+    private IStatProvider? _statProvider;
     private float _currentHealth;
     private float _lastResolvedMaxHealth;
     private (bool DamageImmune, bool Indestructible)? _authoredGates;
@@ -250,7 +249,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// remark on <see cref="IDamageable.TakeDamage"/>. The interface's own narrower entry point is
     /// implemented explicitly below and forwards here, so there is still ONE body.
     /// </remarks>
-    public virtual void TakeDamage(float amount, object source, DamageKind kind = DamageKind.Direct,
+    public virtual void TakeDamage(float amount, object? source, DamageKind kind = DamageKind.Direct,
         Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
     {
         if (!float.IsFinite(amount))
@@ -291,7 +290,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         SetHealth(newHealth, source, kind, impactDirection, incomingMagnitudeScale);
     }
 
-    void IDamageable.TakeDamage(float amount, object source, DamageKind kind)
+    void IDamageable.TakeDamage(float amount, object? source, DamageKind kind)
         => TakeDamage(amount, source, kind, null);
 
     /// <summary>
@@ -301,7 +300,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// <see cref="TakeDamage(float, object, DamageKind, Vector3?, float)"/>. Subscribers may rely on
     /// the args carrying <c>IncomingMagnitudeScale = 0</c>.
     /// </summary>
-    public void NotifyHitSuppressed(object source, DamageKind kind)
+    public void NotifyHitSuppressed(object? source, DamageKind kind)
     {
         if (IsDead || !IsInitialized)
         {
@@ -317,7 +316,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// </summary>
     /// <param name="amount">The positive amount of health to restore.</param>
     /// <param name="source">The object responsible for the healing (e.g., a potion, spell, or healing zone).</param>
-    public void Heal(float amount, object source)
+    public void Heal(float amount, object? source)
     {
         // SAFEGUARD: Standard healing is ignored if the entity is dead.
         // This prevents accidental resurrection from area-of-effect heals.
@@ -469,7 +468,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// The central method for all health modifications. It calculates changes,
     /// clamps values, invokes all relevant events, and handles the death transition.
     /// </summary>
-    private void SetHealth(float newHealth, object source, DamageKind kind = DamageKind.Direct,
+    private void SetHealth(float newHealth, object? source, DamageKind kind = DamageKind.Direct,
         Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
     {
         float previousHealth = _currentHealth;
