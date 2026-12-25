@@ -93,7 +93,7 @@ public partial class PlayerIntentSource : IntentSourceNode
     {
         base._Ready();
         if (Engine.IsEditorHint()) { return; }
-        _owner = GetOwner<Node3D>();
+        _owner = GetOwnerOrNull<Node3D>();
 
         // Auto-apply inspector profile if set (otherwise caller must use ApplyMappingProfile)
         if (_inputProfile != null)

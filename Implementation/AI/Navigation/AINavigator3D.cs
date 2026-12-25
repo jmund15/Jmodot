@@ -60,7 +60,7 @@ public partial class AINavigator3D : NavigationAgent3D, IBlackboardProvider
         {
             return;
         }
-        _ownerAgent = GetOwner<Node3D>();
+        _ownerAgent = GetOwnerOrNull<Node3D>();
         // This component is useless without an owner.
         if (_ownerAgent == null)
         {

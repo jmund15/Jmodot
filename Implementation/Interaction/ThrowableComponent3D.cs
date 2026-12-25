@@ -32,7 +32,7 @@ public partial class ThrowableComponent3D : Node3D, IThrowable3D
     public override void _Ready()
     {
         this.ValidateRequiredExports();
-        _body = GetParent<CharacterBody3D>();
+        _body = GetParentOrNull<CharacterBody3D>();
         if (_body == null)
         {
             JmoLogger.Error(this, "ThrowableComponent3D must be a child of a CharacterBody3D to drive flight.");

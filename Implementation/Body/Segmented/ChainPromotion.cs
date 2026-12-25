@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Core.AI.BB;
+using Core.Visual.Animation.Sprite;
 using Implementation.AI.BB;
 using Implementation.Health;
 using Implementation.Shared;
@@ -129,13 +130,10 @@ internal static class ChainPromotion
         var progeny = scene.Instantiate<Node3D>();
         var front = fragment[0];
 
-        // Position and travel yaw come from the front unit; the promoted head keeps its own
-        // authored basis. Inheriting the unit's full world basis would re-scale the head and carry
-        // any ancestor rotation into an entity root (the sideways-lean class).
-        var frontWorld = front.Body.GlobalTransform;
-        var yaw = frontWorld.Basis.GetEuler().Y;
-        var world = new Transform3D(
-            Basis.FromEuler(new Vector3(0f, yaw, 0f)) * progeny.Transform.Basis, frontWorld.Origin);
+        // Position comes from the front unit; the promoted head keeps its own authored basis. Taking the unit's
+        // basis, or turning the root toward its travel, would carry a rotation into an entity root (the
+        // sideways-lean class). The travel direction goes to the animator below, as a unit's does.
+        var world = new Transform3D(progeny.Transform.Basis, front.Body.GlobalTransform.Origin);
         progeny.Transform = container is Node3D anchor
             ? anchor.GlobalTransform.AffineInverse() * world
             : world;
@@ -156,6 +154,12 @@ internal static class ChainPromotion
         chain.AdoptSegments(tail);
 
         container.AddChild(progeny);
+
+        if (bb != null && bb.TryGet<IAnimationOrchestrator>(BBDataSig.AnimationOrchestrator, out var orchestrator)
+            && orchestrator != null)
+        {
+            orchestrator.SetDirection(front.Facing);
+        }
 
         // Only now is the new pool resolvable: the root's _Ready ran its whole bootstrap inside AddChild.
         if (bb != null && bb.TryGet<HealthComponent>(BBDataSig.HealthComponent, out var health) && health != null)
