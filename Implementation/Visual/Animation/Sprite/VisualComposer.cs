@@ -173,7 +173,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     public VisualEquipResult Equip(SlotKey key, VisualItemData item)
     {
         if (TryGetSlot(key, out var slot)) { return slot.Equip(item); }
-        var msg = $"VisualComposer: no slot for key '{key.Id}' on Equip.";
+        var msg = NoSlot(key, "Equip");
 #if TOOLS
         if (!Engine.IsEditorHint()) { throw new InvalidOperationException(msg); }
 #endif
@@ -185,9 +185,9 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     {
         if (TryGetSlot(key, out var slot)) { slot.Unequip(); return; }
 #if TOOLS
-        if (!Engine.IsEditorHint()) { throw new InvalidOperationException($"VisualComposer: no slot for key '{key.Id}' on Unequip."); }
+        if (!Engine.IsEditorHint()) { throw new InvalidOperationException(NoSlot(key, "Unequip")); }
 #endif
-        JmoLogger.Error(this, $"VisualComposer: no slot for key '{key.Id}' on Unequip.");
+        JmoLogger.Error(this, NoSlot(key, "Unequip"));
     }
 
     public VisualItemData? GetEquippedItem(SlotKey key)
@@ -196,7 +196,7 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     public VisualEquipResult Push(SlotKey key, VisualItemData item, PushOptions options = PushOptions.None)
     {
         if (TryGetSlot(key, out var slot)) { return slot.Push(item, options); }
-        var msg = $"VisualComposer: no slot for key '{key.Id}' on Push.";
+        var msg = NoSlot(key, "Push");
 #if TOOLS
         if (!Engine.IsEditorHint()) { throw new InvalidOperationException(msg); }
 #endif
@@ -208,10 +208,12 @@ public partial class VisualComposer : Node3D, IVisualNodeProvider, IBlackboardPr
     {
         if (TryGetSlot(key, out var slot)) { slot.Pop(); return; }
 #if TOOLS
-        if (!Engine.IsEditorHint()) { throw new InvalidOperationException($"VisualComposer: no slot for key '{key.Id}' on Pop."); }
+        if (!Engine.IsEditorHint()) { throw new InvalidOperationException(NoSlot(key, "Pop")); }
 #endif
-        JmoLogger.Error(this, $"VisualComposer: no slot for key '{key.Id}' on Pop.");
+        JmoLogger.Error(this, NoSlot(key, "Pop"));
     }
+
+    private static string NoSlot(SlotKey? key, string call) => $"VisualComposer: no slot for key '{key?.Id}' on {call}.";
 
     #endregion
 

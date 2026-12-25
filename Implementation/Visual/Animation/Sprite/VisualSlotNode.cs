@@ -107,7 +107,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
     {
         if (!_initialized)
         {
-            JmoLogger.Error(this, $"VisualSlotNode '{Key.Id}': Equip before Initialize. Composer must call Initialize on _Ready.");
+            JmoLogger.Error(this, $"VisualSlotNode '{Name}': Equip before Initialize. Composer must call Initialize on _Ready.");
             return VisualEquipResult.Failed(Key);
         }
 
@@ -161,7 +161,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
     {
         if (!_initialized)
         {
-            JmoLogger.Error(this, $"VisualSlotNode '{Key.Id}': Push before Initialize.");
+            JmoLogger.Error(this, $"VisualSlotNode '{Name}': Push before Initialize.");
             return VisualEquipResult.Failed(Key);
         }
 
@@ -211,7 +211,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
     {
         if (item.Prefab == null)
         {
-            JmoLogger.Error(this, $"VisualSlotNode '{Key.Id}': item '{item.Id}' has no Prefab.");
+            JmoLogger.Error(this, $"VisualSlotNode '{Name}': item '{item.Id}' has no Prefab.");
             CurrentItem = null;
             return VisualEquipResult.Failed(Key);
         }
@@ -327,7 +327,7 @@ public partial class VisualSlotNode : Node3D, IVisualNodeProvider
                 var node = prefabRoot.GetNodeOrNull(binding.TargetNode);
                 if (node == null)
                 {
-                    JmoLogger.Warning(this, $"VisualSlotNode '{Key.Id}': rig binding path '{binding.TargetNode}' not found in prefab '{item.Id}'.");
+                    JmoLogger.Warning(this, $"VisualSlotNode '{Name}': rig binding path '{binding.TargetNode}' not found in prefab '{item.Id}'.");
                     continue;
                 }
                 var tags = MergeTags(SlotTags, binding.Tags);
