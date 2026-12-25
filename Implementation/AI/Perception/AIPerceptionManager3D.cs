@@ -8,7 +8,6 @@ using Core.AI.BB;
 using Core.AI.Perception;
 using Core.Identification;
 using Core.Shared;
-using Godot.Collections;
 using Implementation.AI.Perception.Strategies;
 using Implementation.Shared;
 
@@ -36,8 +35,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private readonly System.Collections.Generic.Dictionary<Node3D, System.Collections.Generic.Dictionary<IAISensor3D, SensorContribution>> _sensorContributions = new();
 
-    /// <summary>A list of all Nodes in the scene that implement the IAISensor interface. Assign in the Godot Editor.</summary>
-    [Export] private Array<Node> _sensors = new();
+    private List<IAISensor3D>? _sensors;
 
     /// <summary>How multiple sensor contributions are combined into a single fused confidence value.</summary>
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
@@ -69,22 +67,49 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     {
         if (Engine.IsEditorHint()) { return; }
 
-        foreach (var node in this._sensors)
+        this._sensors = this.FindSensors();
+        foreach (var sensor in this._sensors)
         {
-            if (node is IAISensor3D sensor)
-            {
-                this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
-                    static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
-
-                if (node is Node sensorNode)
-                {
-                    this.WatchForRemoval(sensor, sensorNode);
-                }
-            }
+            this.BindWhileInTree<IAISensor3D, Action<IAISensor3D, Percept3D>>(sensor, OnPerceptUpdated,
+                static (s, h) => s.PerceptUpdated += h, static (s, h) => s.PerceptUpdated -= h);
+            this.WatchForRemoval(sensor, sensor.GetUnderlyingNode());
         }
 
         this.StartCleanupTimer();
     }
+
+    /// <summary>Every sensor on this entity, in tree order. An entity nested inside keeps its own.</summary>
+    private List<IAISensor3D> FindSensors()
+    {
+        var found = new List<IAISensor3D>();
+        Collect(this.FindEntity(), found);
+        return found;
+
+        static void Collect(Node node, List<IAISensor3D> found)
+        {
+            foreach (var child in node.GetChildren())
+            {
+                if (IsEntity(child)) { continue; }
+                if (child is IAISensor3D sensor) { found.Add(sensor); }
+                Collect(child, found);
+            }
+        }
+    }
+
+    // The nearest ancestor that holds a blackboard. Without one, the scene this manager was saved in.
+    private Node FindEntity()
+    {
+        for (var scope = this.GetParent(); scope != null; scope = scope.GetParent())
+        {
+            if (IsEntity(scope)) { return scope; }
+        }
+
+        return this.Owner ?? this.GetParent() ?? this;
+    }
+
+    private static bool IsEntity(Node node)
+        => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
+           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
     private void StartCleanupTimer()
@@ -366,11 +391,10 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     public string DebugTabName => "Perception";
     public int DebugTabOrder => 5;
-    public bool HasDebugData => _sensors.Count > 0;
+    public bool HasDebugData => RegisteredSensors.Count > 0;
 
-    /// <summary>The registered sensors exposed for debug visualization.</summary>
-    public IReadOnlyList<IAISensor3D> RegisteredSensors =>
-        _sensors.OfType<IAISensor3D>().ToList();
+    /// <summary>The sensors this manager hears: every one on its entity.</summary>
+    public IReadOnlyList<IAISensor3D> RegisteredSensors => this._sensors ?? this.FindSensors();
 
     /// <summary>The fusion mode currently in use.</summary>
     public FusionMode CurrentFusionMode => _fusionMode;
@@ -393,7 +417,6 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     #region Test Helpers
 #if TOOLS
-    internal void SetSensors(Array<Node> sensors) => _sensors = sensors;
     internal void SetFusionMode(FusionMode mode) => _fusionMode = mode;
     internal void SetDefaultDecayStrategy(MemoryDecayStrategy? strategy) => _defaultDecayStrategy = strategy;
     internal MemoryDecayStrategy _TestResolveFallbackDecay() => FallbackDecayStrategy;
