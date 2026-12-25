@@ -19,7 +19,7 @@ internal readonly record struct RoomRules(
 /// <summary>A room that joined the floor, and the door it was joined at; no door for the first room of the floor.</summary>
 internal readonly record struct JoinedRoom(GraphNode Room, PortSlot? From);
 
-/// <summary>The (door, room) pairs a layout had no place for, which a pass does not draw again.</summary>
+/// <summary>(door, room) pairs that are not drawn again.</summary>
 internal sealed class RefusedPairs
 {
     private readonly HashSet<(StringName Door, INodeTemplate Room)> _pairs = new();
@@ -33,7 +33,7 @@ internal sealed class RefusedPairs
 
 /// <summary>
 ///     How a room joins the floor: the doors on offer and a pass's rules go in, one door and one room are drawn by
-///     weight, and the room is added there. Also answers what the passes ask about doors and rules.
+///     weight, and the room is added there. Also answers what the passes ask about doors.
 /// </summary>
 internal sealed class RoomDraw
 {
@@ -41,12 +41,18 @@ internal sealed class RoomDraw
     private readonly PartialGraph _graph;
     private readonly FloorDice _dice;
 
+    // In id order, so the order an author lists the pool in changes no floor.
+    private IReadOnlyList<INodeTemplate>? _pool;
+
     internal RoomDraw(ISkeletonConfig config, PartialGraph graph, FloorDice dice)
     {
         this._config = config;
         this._graph = graph;
         this._dice = dice;
     }
+
+    private IReadOnlyList<INodeTemplate> Pool
+        => this._pool ??= this._config.TemplatePool.OrderBy(room => room.TemplateId.ToString(), StringComparer.Ordinal).ToList();
 
     /// <summary>
     ///     The number the next room's id and seed take. A caller that rolls rooms back sets it back too, so ids stay
@@ -56,14 +62,19 @@ internal sealed class RoomDraw
 
     /// <summary>
     ///     Draws a room for one of <paramref name="doors" />, adds it and joins it there; with no door on offer it adds the
-    ///     floor's first room, and nothing once the floor has one. Null when no pair is allowed. <paramref name="forced" /> is a room chosen for this place: it
-    ///     skips the rules and the door minimum, but its door must fit. <paramref name="nextRoom" /> is a room that comes
-    ///     right after this one: the room and the door it is entered by leave it a door to join, unless no pair can, and
-    ///     then it is that next room which finds none. <paramref name="locked" /> gates the new edge.
+    ///     floor's first room, and nothing once the floor has one. Null when no pair is allowed; a pair in
+    ///     <paramref name="refused" /> is not. <paramref name="forced" /> is a room chosen for this place: it skips the
+    ///     rules and the door minimum, but its door must fit. <paramref name="farDoor" /> is a door the room closes on: the
+    ///     door it is entered by leaves one that fits it, and the rules judge the room beside it too.
+    ///     <paramref name="nextRoom" /> is a room that comes right after this one: the room and the door it is entered by
+    ///     leave it a door to join, unless no pair can, and then it is that next room which finds none.
+    ///     <paramref name="locked" /> gates the new edge. <paramref name="attempt" /> gives a caller that draws the same
+    ///     place again other seeds.
     /// </summary>
     internal JoinedRoom? Join(
         IReadOnlyList<PortSlot> doors, RoomRules rules, EdgeProvenance madeBy, RefusedPairs? refused = null,
-        INodeTemplate? forced = null, INodeTemplate? nextRoom = null, bool locked = false)
+        INodeTemplate? forced = null, PortSlot? farDoor = null, INodeTemplate? nextRoom = null, bool locked = false,
+        int attempt = 0)
     {
         if (doors.Count == 0 && this._graph.NodeCount > 0)
         {
@@ -73,151 +84,33 @@ internal sealed class RoomDraw
         int ordinal = this.Ordinal++;
         var id = new StringName($"{rules.Stream}{GraphGenerator.Sep}{ordinal}");
 
-        INodeTemplate? keptFor = nextRoom;
-        bool first = doors.Count == 0;
-        bool StartsPath(INodeTemplate room) => LeavesDoorFor(room, null, keptFor);
-        IGraphPort? EntryAt(INodeTemplate room, PortSlot door)
-            => refused?.Contains(door, room) == true ? null : EntryDoor(room, door.Port, keptFor);
-
-        (INodeTemplate?, PortSlot?) Pick()
-            => this.SelectTemplate(
-                id, doors, door: null, rules.Weights, rules.Constraints, rules.Stream, ordinal, madeBy.Kind, forced,
-                TemplateRole.Body, rules.MinDoors, admits: first ? StartsPath : null, entryAt: EntryAt, firstRoom: first);
-
-        (INodeTemplate? template, PortSlot? from) = Pick();
-        if (template == null && keptFor != null)
+        Choice? Draw(INodeTemplate? keptFor)
         {
-            keptFor = null;
-            (template, from) = Pick();
+            List<(Choice Item, long Weight)> choices = doors.Count == 0
+                ? this.FirstRooms(rules, madeBy.Kind, forced, keptFor)
+                : this.Pairs(doors, rules, madeBy.Kind, refused, forced, farDoor, keptFor);
+            return this.Roll(choices, rules.Stream, id, ordinal, attempt);
         }
 
-        if (template == null)
+        Choice? choice = Draw(nextRoom) ?? (nextRoom == null ? null : Draw(null));
+        if (choice is not { } drawn)
         {
             return null;
         }
 
-        GraphNode room = this._graph.AddNode(id, template);
-        if (from != null)
+        GraphNode room = this._graph.AddNode(id, drawn.Room);
+        if (drawn.From is { } from)
         {
-            this._graph.Connect(
-                (GraphNode)from.Node, from.Port, room, EntryAt(template, from)!,
-                gated: locked, provenance: madeBy);
+            this._graph.Connect((GraphNode)from.Node, from.Port, room, drawn.Entry!, gated: locked, provenance: madeBy);
         }
 
-        return new JoinedRoom(room, from);
-    }
-
-    /// <summary>
-    ///     Resolves a (template, slot) pair for <paramref name="nodeId" />. A forced template (a pin) overrides free
-    ///     selection, pairing with the first slot it may join (or none when there is no slot). Otherwise one weighted draw
-    ///     picks a <c>(slot, template)</c> pair over the cross-product. Returns <c>(null, null)</c> when no pair is
-    ///     admissible. Does not touch the graph.
-    /// </summary>
-    /// <param name="entryAt">The door a room would be entered by at a slot, or null when it may not join there.</param>
-    /// <param name="admits">The caller's own test, asked of every candidate.</param>
-    /// <param name="firstRoom">
-    ///     The floor's first room, which the rules judge with no slot. A draw with no slot is otherwise a route room, whose
-    ///     caller judges it through <paramref name="admits" />.
-    /// </param>
-    internal (INodeTemplate?, PortSlot?) SelectTemplate(
-        StringName nodeId, IReadOnlyList<PortSlot> anchors, IGraphPort? door,
-        IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
-        string passKey, int ordinal, EdgeProvenanceKind part,
-        INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1,
-        Func<INodeTemplate, bool>? admits = null, Func<INodeTemplate, PortSlot, IGraphPort?>? entryAt = null,
-        bool firstRoom = false)
-    {
-        entryAt ??= (room, slot) => FirstFittingPort(room, slot.Port);
-        bool Fits(INodeTemplate room) => FirstFittingPort(room, door) != null && (admits?.Invoke(room) ?? true);
-
-        if (forced != null)
-        {
-            // Authored intent overrides the constraint and door-count filters; it still needs a door that fits what it
-            // joins.
-            if (anchors.Count > 0)
-            {
-                PortSlot? slot = anchors.FirstOrDefault(anchor => entryAt(forced, anchor) != null);
-                return slot == null ? (null, null) : (forced, slot);
-            }
-
-            return Fits(forced) ? (forced, (PortSlot?)null) : (null, null);
-        }
-
-        // Candidates are filtered by minPorts and the caller's own test; per-slot door fit and the per-(slot, template)
-        // constraints are applied inside the joint draw, because a template admissible for one slot need not be for
-        // another. With no anchors (the first room, a route room) the caller's door filters instead.
-        List<INodeTemplate> candidates = GraphGenerator.OrderByRolePreference(
-            this._config.TemplatePool
-                .Where(t => t.Ports.Count >= minPorts)
-                .Where(t => anchors.Count > 0 || Fits(t))
-                .ToList(),
-            pref).ToList();
-
-        var choices = new List<((INodeTemplate Template, PortSlot? Slot) Item, long Weight)>();
-        if (anchors.Count == 0)
-        {
-            foreach (INodeTemplate t in candidates)
-            {
-                if (!firstRoom)
-                {
-                    choices.Add(((t, (PortSlot?)null), 1L));
-                    continue;
-                }
-
-                var placement = new Placement(null, null, t, part);
-                if (this.PassesConstraints(placement, constraints))
-                {
-                    choices.Add(((t, (PortSlot?)null), this.PlacementWeightProduct(placement, weights)));
-                }
-            }
-        }
-        else
-        {
-            foreach (PortSlot slot in anchors)
-            {
-                foreach (INodeTemplate t in candidates)
-                {
-                    if (entryAt(t, slot) is not { } entry)
-                    {
-                        continue;
-                    }
-
-                    var placement = new Placement(slot, entry, t, part);
-                    if (this.PassesConstraints(placement, constraints))
-                    {
-                        choices.Add(((t, slot), this.PlacementWeightProduct(placement, weights)));
-                    }
-                }
-            }
-        }
-
-        return this.Roll(choices, passKey, nodeId, ordinal);
+        return new JoinedRoom(room, drawn.From);
     }
 
     /// <summary>Whether any room of the pool may join at this door, by the pass's rules.</summary>
     internal bool Offers(PortSlot door, RoomRules rules, EdgeProvenanceKind part, RefusedPairs refused)
-        => this._config.TemplatePool.Any(room => room.Ports.Count >= rules.MinDoors
-            && !refused.Contains(door, room)
-            && EntryDoor(room, door.Port, nextRoom: null) is { } entry
-            && this.PassesConstraints(new Placement(door, entry, room, part), rules.Constraints));
-
-    internal bool PassesConstraints(in Placement placement, IReadOnlyList<SlotConstraint> constraints)
-    {
-        foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
-        {
-            if (c.RequiresMetrics && !this._graph.TryGetMetrics(out _))
-            {
-                continue; // metrics-required constraint inactive pre-Sink
-            }
-
-            if (!c.IsAdmissible(in placement, this._graph))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => this.Rooms(rules).Any(room => !refused.Contains(door, room)
+            && this.EntryAt(door, room, rules, part, farDoor: null, nextRoom: null) != null);
 
     /// <summary>
     ///     First unused door on <paramref name="node" />, in template order, that fits <paramref name="door" />; any unused
@@ -248,33 +141,137 @@ internal sealed class RoomDraw
         return true;
     }
 
-    /// <summary>The template's first door that fits the given one; its first door when there is none to fit.</summary>
-    internal static IGraphPort? FirstFittingPort(INodeTemplate template, IGraphPort? door)
-        => template.Ports.FirstOrDefault(port => door == null || PortCompatibility.Matches(door, port));
+    // The pool rooms a pass may draw.
+    private IEnumerable<INodeTemplate> Rooms(RoomRules rules) => this.Pool.Where(room => room.Ports.Count >= rules.MinDoors);
 
-    // The door a room is entered by from `from`: the first that fits and still leaves a door for the next room.
-    private static IGraphPort? EntryDoor(INodeTemplate room, IGraphPort from, INodeTemplate? nextRoom)
-        => room.Ports.FirstOrDefault(entry => PortCompatibility.Matches(from, entry) && LeavesDoorFor(room, entry, nextRoom));
+    // Every (door, room) pair on offer with its weight. A chosen room takes the first door it may join.
+    private List<(Choice Item, long Weight)> Pairs(
+        IReadOnlyList<PortSlot> doors, RoomRules rules, EdgeProvenanceKind part, RefusedPairs? refused,
+        INodeTemplate? forced, PortSlot? farDoor, INodeTemplate? nextRoom)
+    {
+        var choices = new List<(Choice Item, long Weight)>();
+        foreach (PortSlot door in doors)
+        {
+            foreach (INodeTemplate room in forced != null ? new[] { forced } : this.Rooms(rules))
+            {
+                if (refused?.Contains(door, room) == true)
+                {
+                    continue;
+                }
+
+                IGraphPort? entry = forced != null
+                    ? EntryDoor(room, door.Port, farDoor, nextRoom)
+                    : this.EntryAt(door, room, rules, part, farDoor, nextRoom);
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                if (forced != null)
+                {
+                    return new List<(Choice Item, long Weight)> { (new Choice(room, door, entry), 1L) };
+                }
+
+                var placement = new Placement(door, entry, room, part);
+                choices.Add((new Choice(room, door, entry), this.PlacementWeightProduct(placement, rules.Weights)));
+            }
+        }
+
+        return choices;
+    }
+
+    // The floor's first room joins nothing: the rules judge it with no door.
+    private List<(Choice Item, long Weight)> FirstRooms(
+        RoomRules rules, EdgeProvenanceKind part, INodeTemplate? forced, INodeTemplate? nextRoom)
+    {
+        bool StartsPath(INodeTemplate room) => room.Ports.Count > 0 && LeavesDoorFor(room, null, nextRoom);
+        var choices = new List<(Choice Item, long Weight)>();
+        if (forced != null)
+        {
+            if (StartsPath(forced))
+            {
+                choices.Add((new Choice(forced, null, null), 1L));
+            }
+
+            return choices;
+        }
+
+        foreach (INodeTemplate room in this.Rooms(rules).Where(StartsPath))
+        {
+            var placement = new Placement(null, null, room, part);
+            if (this.PassesConstraints(placement, rules.Constraints))
+            {
+                choices.Add((new Choice(room, null, null), this.PlacementWeightProduct(placement, rules.Weights)));
+            }
+        }
+
+        return choices;
+    }
+
+    // The door a drawn room is entered by at this door, or null when it may not join there.
+    private IGraphPort? EntryAt(
+        PortSlot door, INodeTemplate room, RoomRules rules, EdgeProvenanceKind part, PortSlot? farDoor, INodeTemplate? nextRoom)
+    {
+        if (EntryDoor(room, door.Port, farDoor, nextRoom) is not { } entry
+            || !this.PassesConstraints(new Placement(door, entry, room, part), rules.Constraints))
+        {
+            return null;
+        }
+
+        // A room that closes on a far door neighbours that door's room too.
+        if (farDoor == null)
+        {
+            return entry;
+        }
+
+        IGraphPort exit = room.Ports.First(
+            port => !ReferenceEquals(port, entry) && PortCompatibility.Matches(port, farDoor.Port));
+        return this.PassesConstraints(new Placement(farDoor, exit, room, part), rules.Constraints) ? entry : null;
+    }
+
+    // The first door that fits `from` and still leaves a door for what is known to come next.
+    private static IGraphPort? EntryDoor(INodeTemplate room, IGraphPort from, PortSlot? farDoor, INodeTemplate? nextRoom)
+        => room.Ports.FirstOrDefault(entry => PortCompatibility.Matches(from, entry)
+            && LeavesDoorFor(room, entry, nextRoom)
+            && (farDoor == null || room.Ports.Any(
+                exit => !ReferenceEquals(exit, entry) && PortCompatibility.Matches(exit, farDoor.Port))));
 
     private static bool LeavesDoorFor(INodeTemplate room, IGraphPort? entry, INodeTemplate? nextRoom)
         => nextRoom == null || room.Ports.Any(exit =>
             !ReferenceEquals(exit, entry) && nextRoom.Ports.Any(door => PortCompatibility.Matches(exit, door)));
 
+    private bool PassesConstraints(in Placement placement, IReadOnlyList<SlotConstraint> constraints)
+    {
+        foreach (SlotConstraint c in this._config.GlobalConstraints.Concat(constraints))
+        {
+            if (c.RequiresMetrics && !this._graph.TryGetMetrics(out _))
+            {
+                continue; // metrics-required constraint inactive pre-Sink
+            }
+
+            if (!c.IsAdmissible(in placement, this._graph))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // One pair is rolled by weight. With no authored weights every pair scores 1, so the draw is uniform over all open
     // doors. The seed label is content-addressed per node, so widening the table does not shift any other draw stream.
-    private (INodeTemplate?, PortSlot?) Roll(
-        List<((INodeTemplate Template, PortSlot? Slot) Item, long Weight)> choices,
-        string passKey, StringName nodeId, int ordinal)
+    private Choice? Roll(List<(Choice Item, long Weight)> choices, string pass, StringName nodeId, int ordinal, int attempt)
     {
         if (choices.Count == 0)
         {
-            return (null, null);
+            return null;
         }
 
-        var rng = this._dice.Stream(passKey, "pick", nodeId.ToString(), ordinal.ToString());
+        IRng rng = attempt == 0
+            ? this._dice.Stream(pass, "pick", nodeId.ToString(), ordinal.ToString())
+            : this._dice.Stream(pass, "pick", nodeId.ToString(), ordinal.ToString(), "try", attempt.ToString());
         long total = WeightedPick.TotalWeight(choices);
-        long roll = rng.GetRndLong(total);
-        return WeightedPick.Pick(choices, roll);
+        return WeightedPick.Pick(choices, rng.GetRndLong(total));
     }
 
     private long PlacementWeightProduct(in Placement placement, IReadOnlyList<SlotWeight> weights)
@@ -293,4 +290,7 @@ internal sealed class RoomDraw
         // WeightedPick rejects a zero total, and a neutral weight is 1.
         return Math.Max(1L, product);
     }
+
+    // A room to add, with the door it joins and the door of its own it joins by; neither for the floor's first room.
+    private readonly record struct Choice(INodeTemplate Room, PortSlot? From, IGraphPort? Entry);
 }

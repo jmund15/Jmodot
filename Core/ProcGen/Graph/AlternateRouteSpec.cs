@@ -21,7 +21,7 @@ public sealed partial class AlternateRouteSpec : Resource, IResourceConfiguratio
     [Export]
     public ConnectorPolicy ConnectorPolicy { get; private set; } = ConnectorPolicy.Closable;
 
-    /// <summary>Longest corridor, in cells, a loop may synthesize to close: the gap plus any sideways shift between facing doors, junction to junction for any other shape; ignored under AbutmentOnly. 0 = bounded only by the envelope's longest side. Guaranteed routes are composed to close within the cap on the progressive-embed path (FloorPipelineSettings.UseProgressiveEmbed); on other paths the cap only rejects longer closures. Ports with slack along their walls close a loop flush or across a few cells, so they hold a shorter cap than a pool of fixed ports; too short a cap for the port pool fails to close loops.</summary>
+    /// <summary>Longest corridor, in cells, a loop may synthesize to close: the gap plus any sideways shift between facing doors, junction to junction for any other shape; ignored under AbutmentOnly. 0 = bounded only by the envelope's longest side. Loops are drawn to close within the cap on the progressive-embed path (FloorPipelineSettings.UseProgressiveEmbed); on other paths the cap only rejects longer closures. Ports with slack along their walls close a loop flush or across a few cells, so they hold a shorter cap than a pool of fixed ports; too short a cap for the port pool fails to close loops.</summary>
     [Export(PropertyHint.Range, "0,64,or_greater")] public int MaxConnectorLengthCells { get; private set; }
 
     /// <summary>The loop-closure rules this spec hands the embedder: <see cref="ConnectorPolicy" /> and <see cref="MaxConnectorLengthCells" />.</summary>
@@ -34,7 +34,7 @@ public sealed partial class AlternateRouteSpec : Resource, IResourceConfiguratio
     /// <summary>Inclusive count of OPPORTUNISTIC loops — extra best-effort routes decorated after the backbone; soft-skipped if they cannot close. Null leaves it to the generator default.</summary>
     [Export] public IntRange? OpportunisticCount { get; private set; }
 
-    /// <summary>Inclusive node-count range per alternate route. The composer tries first the count whose rooms best span the anchors' gap, so a wider range lets more gaps close without a corridor. Null leaves it to the generator default.</summary>
+    /// <summary>Inclusive node-count range per alternate route. The tries of a loop take the counts in turn, the one whose rooms best span the gap first, so a wider range lets more gaps close without a corridor. Null leaves it to the generator default.</summary>
     [Export] public IntRange? Length { get; private set; }
 
     /// <summary>Minimum spine separation (DistanceFromSource gap) between a guaranteed loop's divergence X and rejoin Y. <c>&gt;= 2</c> keeps the loop non-degenerate (avoids a 1-segment loop). It is counted along the main path. The Inspector tells you when no main path can hold the guaranteed loops at this separation.</summary>

@@ -17,7 +17,7 @@ using Jmodot.Implementation.ProcGen.Spatial;
 ///     WHOLE floor fails to embed and re-rolls, so this keeps bad picks rare instead of absorbing a
 ///     full-floor re-roll. Stateless per the <see cref="SlotWeight" /> contract (no mutable state
 ///     beyond the <c>[Export]</c>s). Requires no metrics — the spine pass needs the bias before the
-///     metrics snapshot exists.
+///     metrics snapshot exists. A loop has to turn back to close, so on a loop every door weighs 1.
 ///     <para>
 ///         Rooms are where <see cref="IGraphView.TryGetPlacement" /> says, and the new room is placed at the first slide
 ///         the embedder tries. A room that folds here scores neutral, though a layout might rebind past the fold.
@@ -40,7 +40,8 @@ public sealed partial class FaceContinuationWeight : SlotWeight
     public override int Weight(in Placement p, IGraphView g)
     {
         // Only a step beside a room with a size can be scored; the first room and bare graph ports stay even.
-        if (p.Slot is not PortSlot { Port: ISpatialPort door, Node: var anchor } || anchor.Template is not ISpatialNodeTemplate anchorTemplate
+        if (p.Part == EdgeProvenanceKind.Loop
+            || p.Slot is not PortSlot { Port: ISpatialPort door, Node: var anchor } || anchor.Template is not ISpatialNodeTemplate anchorTemplate
             || p.Entry is not ISpatialPort entry || p.Template is not ISpatialNodeTemplate newTemplate)
         {
             return 1;

@@ -17,9 +17,8 @@ public interface INodeTemplate
     IReadOnlyList<IGraphPort> Ports { get; }
 
     /// <summary>
-    ///     The structural role this template plays during routing (<see cref="TemplateRole.Body" />
-    ///     vs <see cref="TemplateRole.Connector" />). Engine-readable so the generator can order
-    ///     routing candidates by role without downcasting to a concrete template type (boundary rule).
+    ///     The kind of room this template is (<see cref="TemplateRole.Body" /> or <see cref="TemplateRole.Connector" />).
+    ///     Engine-readable so a rule can bias by kind without downcasting to a concrete template type.
     /// </summary>
     TemplateRole Role { get; }
 }
