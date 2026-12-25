@@ -30,7 +30,20 @@ public partial class PlayerIntentSource : IntentSourceNode
 
     [Export] private GCol.Array<VectorBindingBase> _vectorBindings = new();
     [Export] private InputMappingProfile? _inputProfile;
-    [Export] public bool IsActive { get; set; } = true;
+
+    private bool _isActive = true;
+
+    /// <summary>While false nothing is polled and both intent snapshots are empty.</summary>
+    [Export]
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            _isActive = value;
+            if (!value) { ClearIntents(); }
+        }
+    }
 
     private Node3D? _owner;
 
@@ -60,7 +73,17 @@ public partial class PlayerIntentSource : IntentSourceNode
         _currentProfile = profile;
         _actionBindings = profile.ActionBindings;
         _vectorBindings = profile.VectorBindings;
-        if (changed) { RaiseProfileChanged(profile); }
+        if (!changed) { return; }
+        // What the old profile buffered may name actions the new one never polls, so nothing would clear it.
+        ClearIntents();
+        RaiseProfileChanged(profile);
+    }
+
+    private void ClearIntents()
+    {
+        _processIntents.Clear();
+        _physicsIntents.Clear();
+        _physicsBuffer.Clear();
     }
 
     public override void _Ready()
@@ -84,6 +107,7 @@ public partial class PlayerIntentSource : IntentSourceNode
         _processIntents = new Dictionary<InputAction, IntentData>(capacity);
         _physicsIntents = new Dictionary<InputAction, IntentData>(capacity);
 
+        if (!IsActive) { return; }
         ProcessFrameUpdateIntentStates();
         PhysicsFramePublishBuffer();
     }
@@ -136,10 +160,6 @@ public partial class PlayerIntentSource : IntentSourceNode
     {
         if (!IsActive)
         {
-            if (_processIntents.Count > 0)
-            {
-                _processIntents.Clear();
-            }
             return;
         }
 
