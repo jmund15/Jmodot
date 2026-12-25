@@ -8,34 +8,23 @@ using Core.AI.BB;
 using Shared;
 using Shared.GodotExceptions;
 
-/// <summary>
-    /// A specialized state that acts as a bridge between the State Machine and a Behavior Tree.
-    /// When this state is entered, it activates a child BehaviorTree node. It transitions to
-    /// other states based on the success or failure of the Behavior Tree's execution.
+    /// <summary>
+    /// A state run by a behavior tree: the <see cref="BehaviorTree"/> child runs while the state does. When the tree
+    /// ends it starts over in place, unless the state says where to go next.
     /// </summary>
     [GlobalClass, Tool]
     public partial class BTState : State
     {
-        /// <summary>
-        /// The state to transition to when the Behavior Tree completes with a SUCCESS status.
-        /// </summary>
+        /// <summary>Where to go when the tree succeeds. Empty means the tree starts over and this state stays.</summary>
         [Export(PropertyHint.NodeType, "State")]
-        protected State _onTreeSuccessState;
+        public State? OnSuccessGoTo { get; private set; }
 
-        /// <summary>
-        /// The state to transition to when the Behavior Tree completes with a FAILURE status.
-        /// </summary>
+        /// <summary>Where to go when the tree fails. Empty means the tree starts over and this state stays.</summary>
         [Export(PropertyHint.NodeType, "State")]
-        protected State _onTreeFailureState;
-
-        /// <summary>
-        /// When true, CanExit() returns false while the BT is actively running (Enabled=true).
-        /// Prevents declarative transitions from interrupting the BT before its timer/logic completes.
-        /// The BT's own terminal status (Success/Failure) remains the authoritative exit mechanism.
-        /// </summary>
-        [Export] protected bool LockUntilTreeComplete;
+        public State? OnFailureGoTo { get; private set; }
 
         private BehaviorTree _tree = null!; // Set in OnInit, exception thrown if missing
+        private State? _next;
 
         protected override void OnInit()
         {
@@ -53,6 +42,7 @@ using Shared.GodotExceptions;
         {
             base.OnEnter();
 
+            _next = null;
             _tree.Enter();
         }
 
@@ -66,37 +56,21 @@ using Shared.GodotExceptions;
         private void OnTreeFinishLoop(TaskStatus treeStatus)
         {
             JmoLogger.Debug(this, $"[BT] BehaviorTree finished loop with status: {treeStatus}");
-            switch (treeStatus)
+            _next = treeStatus == TaskStatus.Success ? OnSuccessGoTo : OnFailureGoTo;
+            if (!_next.IsValid())
             {
-                case TaskStatus.Failure:
-                    if (!_onTreeFailureState.IsValid())
-                    {
-                        JmoLogger.Warning(this, "Tree failed, but OnTreeFailureState is not set. The BT will restart in this state.");
-                        return;
-                    }
-                    Finish(_onTreeFailureState);
-                    break;
-                case TaskStatus.Success:
-                    if (!_onTreeSuccessState.IsValid())
-                    {
-                        JmoLogger.Warning(this, "Tree succeeded, but OnTreeSuccessState is not set. The BT will restart in this state.");
-                        return;
-                    }
-                    Finish(_onTreeSuccessState);
-                    break;
-                case TaskStatus.Running or TaskStatus.Fresh:
-                    JmoLogger.Error(this, "TreeFinishedLoop signal was emitted with a non-terminal status. This indicates a logic error in the BehaviorTree.");
-                    break;
+                _next = null;
+                _tree.StartOver();
+                return;
             }
+
+            Finish(_next);
         }
 
-        public override bool CanExit(State newState)
+        // A leave that was refused or had to wait is asked again; the ended tree stays stopped meanwhile.
+        protected override void CheckFinished()
         {
-            if (LockUntilTreeComplete && _tree.Enabled)
-            {
-                return false;
-            }
-            return base.CanExit(newState);
+            if (_next != null) { Finish(_next); }
         }
 
         public override string[] _GetConfigurationWarnings()
@@ -108,24 +82,13 @@ using Shared.GodotExceptions;
                 warnings.Add("BTState must contain a child of type BehaviorTree.");
             }
 
-            if (_onTreeSuccessState == null)
+            if (Engine.IsEditorHint() && OnSuccessGoTo != null && OnSuccessGoTo.GetParent() != GetParent())
             {
-                warnings.Add("OnTreeSuccessState is not assigned. The state machine will remain in this state upon BT success.");
+                warnings.Add("On Success Go To is not a sibling of this state. Make sure a state around this one holds it.");
             }
-            else if (Engine.IsEditorHint() && _onTreeSuccessState.GetParent() != GetParent())
+            if (Engine.IsEditorHint() && OnFailureGoTo != null && OnFailureGoTo.GetParent() != GetParent())
             {
-                // A common configuration error is pointing to a state in a different FSM.
-                // A valid target state should almost always be a sibling.
-                warnings.Add("OnTreeSuccessState is not a sibling of this BTState. Ensure it belongs to the same CompoundState.");
-            }
-
-            if (_onTreeFailureState == null)
-            {
-                warnings.Add("OnTreeFailureState is not assigned. The state machine will remain in this state upon BT failure.");
-            }
-            else if (Engine.IsEditorHint() && _onTreeFailureState.GetParent() != GetParent())
-            {
-                warnings.Add("OnTreeFailureState is not a sibling of this BTState. Ensure it belongs to the same CompoundState.");
+                warnings.Add("On Failure Go To is not a sibling of this state. Make sure a state around this one holds it.");
             }
 
             // Concatenate warnings from the base State class.
@@ -134,7 +97,11 @@ using Shared.GodotExceptions;
 
         #region Test Helpers
 #if TOOLS
-        internal void SetLockUntilTreeComplete(bool value) => LockUntilTreeComplete = value;
+        internal void SetGoTo(State? onSuccess, State? onFailure)
+        {
+            OnSuccessGoTo = onSuccess;
+            OnFailureGoTo = onFailure;
+        }
 #endif
         #endregion
     }
