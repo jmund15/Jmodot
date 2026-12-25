@@ -254,6 +254,9 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     /// Merges stats and modifiers from another controller into this one.
     /// If an attribute exists in both, only modifiers are transferred.
     /// If it only exists in the source, the whole property (Base + Strategy + Modifiers) is copied.
+    /// Each application keeps its id, so a handle from <paramref name="source"/> also works here and a second call
+    /// adds nothing. The source's context holds come too, so they can be released here; a context already held here
+    /// keeps its own modifiers and the larger of the two hold counts.
     /// </summary>
     public void InheritModifiers(StatController source)
     {
@@ -269,8 +272,16 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             else
             {
                 // Case 2: Attribute exists. Transfer ONLY modifiers.
-                sourceProp.TransferModifiersTo(targetProp);
+                sourceProp.TransferModifiersTo(targetProp,
+                    owner => owner is StatContext context && _activeContexts.ContainsKey(context));
             }
+        }
+
+        // After the transfer, which reads the holds this controller had before it.
+        foreach (var (context, holds) in source._activeContexts)
+        {
+            _activeContexts.TryGetValue(context, out var ownHolds);
+            _activeContexts[context] = Math.Max(ownHolds, holds);
         }
     }
 
@@ -286,8 +297,8 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             {
                 // 2. As the Facade, the StatController is responsible for creating the
                 // public-facing handle, packaging the internal ID with the routing
-                // information (the property itself). This is the correct separation of concerns.
-                handle = new ModifierHandle(property, newId);
+                // information (the attribute). This is the correct separation of concerns.
+                handle = new ModifierHandle(attribute, newId);
                 return true;
             }
         }
@@ -327,9 +338,11 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         {
             return;
         }
-        // The handle provides all the necessary information for a direct, efficient removal.
-        // We know exactly which property to talk to and which ID to remove. No searching is needed.
-        handle.Property.RemoveModifier(handle.ModifierId);
+        // Resolved against this controller's own stats: a copy holds the same ids as its original.
+        if (handle.Target is Attribute attribute && _stats.TryGetValue(attribute, out var property))
+        {
+            property.RemoveModifier(handle.ModifierId);
+        }
     }
 
     public void RemoveAllModifiersFromSource(object owner)

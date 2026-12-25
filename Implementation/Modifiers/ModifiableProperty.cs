@@ -247,18 +247,16 @@ public class ModifiableProperty<T> : IModifiableProperty
             this);
     }
 
-    public void TransferModifiersTo(IModifiableProperty target)
+    public void TransferModifiersTo(IModifiableProperty target, Func<object, bool>? skipOwner = null)
     {
+        var entries = _modifierEntries.Where(entry => skipOwner == null || !skipOwner(entry.Owner)).ToList();
         if (target is ModifiableProperty<T> typedTarget)
         {
-            foreach (var entry in _modifierEntries)
-            {
-                typedTarget.AddModifier(entry.Modifier, entry.Owner);
-            }
+            typedTarget.Adopt(entries);
             return;
         }
 
-        var untransferable = _modifierEntries.FirstOrDefault(entry => entry.Modifier is not AttributeModifier);
+        var untransferable = entries.FirstOrDefault(entry => entry.Modifier is not AttributeModifier);
         if (untransferable.Modifier != null)
         {
             throw JmoLogger.LogAndRethrow(new InvalidOperationException(
@@ -266,10 +264,21 @@ public class ModifiableProperty<T> : IModifiableProperty
                 this);
         }
 
-        foreach (var entry in _modifierEntries)
+        foreach (var entry in entries)
         {
             target.AddModifier((AttributeModifier)entry.Modifier, entry.Owner);
         }
+    }
+
+    private void Adopt(IEnumerable<ModifierEntry> entries)
+    {
+        var held = _modifierEntries.Select(entry => entry.Id).ToHashSet();
+        var added = entries.Where(entry => !held.Contains(entry.Id)).ToList();
+        if (added.Count == 0) { return; }
+
+        _modifierEntries.AddRange(added);
+        _isDirty = true;
+        CheckValueChanged();
     }
 
     public void SetBaseValue(Variant newBaseValue)

@@ -45,6 +45,7 @@ public interface IStatProvider
     bool TryAddModifier(Attribute attribute, AttributeModifier? modifier, object owner, out ModifierHandle? handle);
     /// <summary>
     /// The "scalpel": Removes a single, specific modifier application using its handle.
+    /// Only this provider's own stats change, so a handle issued by a controller also works on a copy of it.
     /// </summary>
     void RemoveModifier(ModifierHandle handle);
     /// <summary>
