@@ -30,15 +30,21 @@ public static class FloorSetup
             {
                 faults.AddRange(ConfigWarnings.SetupFaults(part).Select(fault => $"{name}: {fault}"));
             }
+
+            faults.AddRange(OwnFaultsOf(config));
         }
 
-        faults.AddRange(CrossFaultsOf(config));
+        IReadOnlyList<string> across = CrossFaultsOf(config);
+
+        // A room whose own check forwards the library's reports the same fault again, under its path.
+        faults.RemoveAll(fault => across.Any(said => fault.EndsWith($": {said}", StringComparison.Ordinal)));
+        faults.AddRange(across);
         return faults.Distinct().ToList();
     }
 
     /// <summary>
-    ///     Only the faults no part can see alone. A config that is a Resource returns these as its own configuration
-    ///     warnings, and the setup walk adds what each of its parts reports.
+    ///     The checks of every room and door, and the faults no part can see alone. A config that is a Resource returns
+    ///     these as its own configuration warnings, and the setup walk adds what each of its parts reports itself.
     /// </summary>
     public static IReadOnlyList<string> CrossFaultsOf(ISkeletonConfig config)
     {
@@ -54,7 +60,10 @@ public static class FloorSetup
             faults.Add("There is no room to place: the pool is empty and no room is pinned.");
         }
 
-        faults.AddRange(rooms.Where(room => room is not IResourceConfigurationWarnings).SelectMany(FaultsOf));
+        faults.AddRange(rooms.SelectMany(FaultsOf));
+
+        // The setup walk asks every Resource for its own check; a room that is none is asked here.
+        faults.AddRange(rooms.Where(room => room is not Resource).SelectMany(OwnFaultsOf));
         AddSharedDataFaults(rooms, faults);
         AddPinFaults(config, faults);
         if (rooms.Count > 0 && CanBeCounted(config) && new FloorNeeds(config).NoFloorFault() is { } noFloor)
@@ -63,6 +72,23 @@ public static class FloorSetup
         }
 
         return faults;
+    }
+
+    // What only a floor laid on the grid needs: a size on every room and door.
+    internal static IEnumerable<string> SizeFaultsOf(ISkeletonConfig config)
+    {
+        foreach (INodeTemplate room in config.PlaceableRooms())
+        {
+            if (room is not ISpatialNodeTemplate)
+            {
+                yield return $"Room '{room.TemplateId}' has no size, so it cannot be placed on the grid.";
+            }
+
+            foreach (IGraphPort door in room.Ports.Where(door => door is not ISpatialPort))
+            {
+                yield return $"Room '{room.TemplateId}': door '{door.Name}' has no size, so it cannot be placed on the grid.";
+            }
+        }
     }
 
     /// <summary>The faults of one room and its doors.</summary>
@@ -81,6 +107,10 @@ public static class FloorSetup
         {
             faults.Add($"{name} has a size of {size}; every part of its size must be above 0.");
         }
+
+        faults.AddRange(room.Ports.GroupBy(door => door.Name?.ToString() ?? string.Empty)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"{name} has {group.Count()} doors named '{group.Key}'. Give each its own name."));
 
         List<ISpatialPort> doors = room.Ports.OfType<ISpatialPort>().ToList();
         foreach (ISpatialPort door in doors)
@@ -177,7 +207,13 @@ public static class FloorSetup
 
         if (config.PlaceableRooms().Count > 0 && CanBeCounted(config))
         {
-            AddNumbersNeverDrawn(config, advice);
+            var needs = new FloorNeeds(config);
+            List<int> kept = needs.LengthsThatFit();
+            if (kept.Count > 0)
+            {
+                AddNumbersNeverDrawn(config, needs, kept, advice);
+                AddOverBudget(config, needs, kept, advice);
+            }
         }
 
         return advice;
@@ -192,20 +228,15 @@ public static class FloorSetup
            }.All(range => range == null || (range.Min >= 0 && range.Min <= range.Max))
            && (config.AlternateRoutes?.MinAnchorSeparation ?? 1) >= 1;
 
-    private static void AddNumbersNeverDrawn(ISkeletonConfig config, List<string> advice)
+    private static void AddNumbersNeverDrawn(ISkeletonConfig config, FloorNeeds needs, List<int> kept, List<string> advice)
     {
-        var needs = new FloorNeeds(config);
-        List<int> kept = needs.LengthsThatFit();
-        if (kept.Count == 0)
-        {
-            return;
-        }
-
         IntRange? length = config.Spine?.Length;
         if (length != null)
         {
-            var dropped = FloorNeeds.ValuesOf(length, 0).Where(value => !kept.Contains(value)).ToList();
-            foreach (var group in dropped.Take(12).GroupBy(value => needs.WhyNot(Math.Max(1, value))))
+            // Stopped at what is shown: the range as written can be far longer than the lengths that fit.
+            var dropped = FloorNeeds.ValuesOf(length, 0).Where(value => !kept.Contains(value))
+                .Take(FloorNeeds.MostLengthsExplained);
+            foreach (var group in dropped.GroupBy(value => needs.WhyNot(Math.Max(1, value))))
             {
                 advice.Add($"A main path of {string.Join(" or ", group)} rooms is never drawn: {group.Key}.");
             }
@@ -239,16 +270,22 @@ public static class FloorSetup
                 }
             }
         }
+    }
 
-        if (config.NodeBudget is { } budget && config.Branching is var branching)
+    // The fewest extra loops and side paths asked for, beside what the floor must have.
+    private static void AddOverBudget(ISkeletonConfig config, FloorNeeds needs, List<int> kept, List<string> advice)
+    {
+        if (config.NodeBudget is not { } budget)
         {
-            long required = kept.Min() + ((long)needs.LoopsAtLeast * needs.ShortestLoop);
-            long extra = ((long)(routes.OpportunisticCount?.Min ?? 0) * needs.ShortestLoop)
-                         + ((long)(branching?.Count?.Min ?? 0) * (branching?.Depth?.Min ?? 0));
-            if (extra > 0 && required + extra > budget.Max)
-            {
-                advice.Add($"The extra loops and branches cannot all fit the room budget of {budget.Max}, so some are dropped.");
-            }
+            return;
+        }
+
+        long required = kept.Min() + ((long)needs.LoopsAtLeast * needs.ShortestLoop);
+        long extra = ((long)(config.AlternateRoutes?.OpportunisticCount?.Min ?? 0) * needs.ShortestLoop)
+                     + ((long)(config.Branching?.Count?.Min ?? 0) * (config.Branching?.Depth?.Min ?? 1));
+        if (extra > 0 && required + extra > budget.Max)
+        {
+            advice.Add($"The extra loops and side paths cannot all fit the room budget of {budget.Max}, so some are dropped.");
         }
     }
 
@@ -331,6 +368,24 @@ public static class FloorSetup
         if (heights.Count > 1)
         {
             faults.Add($"{which} are not all at one height ({string.Join(", ", heights)}).");
+        }
+    }
+
+    // A game's own check, for a part the setup walk cannot visit.
+    private static string[] OwnFaultsOf(object part)
+    {
+        if (part is not IResourceConfigurationWarnings own)
+        {
+            return Array.Empty<string>();
+        }
+
+        try
+        {
+            return own.GetResourceConfigurationWarnings();
+        }
+        catch (Exception e)
+        {
+            return new[] { $"{part.GetType().Name}: its own setup check failed: {e.Message}" };
         }
     }
 

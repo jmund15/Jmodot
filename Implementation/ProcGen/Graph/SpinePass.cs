@@ -13,14 +13,16 @@ internal sealed class SpinePass
     private readonly FloorNeeds _needs;
     private readonly RoomDraw _draw;
     private readonly PartialGraph _graph;
+    private readonly int _budgetMax;
     private readonly List<GraphNode> _rooms = new();
 
-    internal SpinePass(ISkeletonConfig config, FloorNeeds needs, RoomDraw draw, PartialGraph graph)
+    internal SpinePass(ISkeletonConfig config, FloorNeeds needs, RoomDraw draw, PartialGraph graph, int budgetMax)
     {
         this._config = config;
         this._needs = needs;
         this._draw = draw;
         this._graph = graph;
+        this._budgetMax = budgetMax;
     }
 
     /// <summary>The main-path rooms in order, once laid.</summary>
@@ -50,12 +52,13 @@ internal sealed class SpinePass
             IReadOnlyList<PortSlot> doors = Array.Empty<PortSlot>();
             if (i > 0)
             {
-                if (this._graph.NodeCount >= (this._config.NodeBudget?.Max ?? int.MaxValue))
+                if (this._graph.NodeCount >= this._budgetMax)
                 {
                     break; // live node-budget ceiling
                 }
 
-                // Every open door of the room before is on offer, so the door the path leaves by is seed-varying.
+                // Every open door of the room before is on offer, so the door the path leaves by is seed-varying; a pinned room
+                // takes the first that fits.
                 doors = this._draw.OpenDoors(this._rooms[^1]);
                 if (doors.Count == 0)
                 {
@@ -97,7 +100,7 @@ internal sealed class SpinePass
             {
                 cause = new Violation(
                     ViolationKind.PinUnsatisfiable, Severity.Fatal,
-                    $"spine truncated at {this._rooms.Count} nodes before reaching the pin at index {index}.");
+                    $"The main path stopped at {this._rooms.Count} rooms, before the pin at index {index}.");
                 return false;
             }
         }
@@ -108,7 +111,7 @@ internal sealed class SpinePass
         {
             cause = new Violation(
                 ViolationKind.SpineInfeasible, Severity.Fatal,
-                $"spine truncated at {this._rooms.Count} nodes, below Length.Min ({range.Min}).");
+                $"The main path stopped at {this._rooms.Count} rooms, under the Spine 'Length' minimum ({range.Min}).");
             return false;
         }
 
@@ -122,11 +125,13 @@ internal sealed class SpinePass
         {
             return new Violation(
                 ViolationKind.PinUnsatisfiable, Severity.Fatal,
-                index == 0 ? "the Source pin's template could not be placed." : $"the pin at spine index {index} could not be placed.");
+                index == 0
+                    ? "The room pinned as the entrance could not be placed."
+                    : $"The room pinned at main-path index {index} could not be placed.");
         }
 
         return new Violation(
             ViolationKind.SpineInfeasible, Severity.Fatal,
-            index == 0 ? "no admissible template for the spine source." : $"no admissible template for spine node {index}.");
+            index == 0 ? "No room is allowed as the entrance." : $"No room is allowed at main-path index {index}.");
     }
 }

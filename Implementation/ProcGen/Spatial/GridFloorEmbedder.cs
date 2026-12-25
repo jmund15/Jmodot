@@ -235,19 +235,12 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
             }
 
             Frame frame = frames[depth];
-            bool advanced = false;
-            while (frame.Cursor < frame.Candidates.Count)
+            if (frame.Cursor < frame.Candidates.Count)
             {
                 RoomCandidate candidate = frame.Candidates[frame.Cursor];
                 frame.Cursor++;
                 state.Apply(frame.NodeId, candidate, infos);
                 frame.Applied = candidate;
-                advanced = true;
-                break;
-            }
-
-            if (advanced)
-            {
                 depth++;
                 continue;
             }

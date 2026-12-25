@@ -6,13 +6,13 @@ using Godot;
 using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
-///     SOFT loop-end bias toward rooms no loop ends at yet, so the loops of a floor hang in different places:
+///     SOFT loop-end bias toward rooms no loop ends at yet, which favours loops that hang in different places:
 ///     <c>weight = 1 + Bonus</c> for such a room. It goes in the attachment weights of the loops.
 /// </summary>
 [GlobalClass, Tool]
 public sealed partial class SpreadLoopsWeight : EndpointWeight
 {
-    /// <summary>How much more likely a room without a loop is as a loop end: 0 changes nothing.</summary>
+    /// <summary>Extra weight for a room no loop ends at yet; 0 favours none. Any loop-end weight in the list, even at 0, also draws the ends among all pairs a loop can reach instead of taking the shortest corridor first, which can lay fewer extra loops.</summary>
     [Export(PropertyHint.Range, "0,32")]
     public int Bonus { get; set; } = 8;
 

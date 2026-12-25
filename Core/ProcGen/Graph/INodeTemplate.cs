@@ -13,7 +13,10 @@ public interface INodeTemplate
     /// <summary>Identifier of this template (e.g. "combat_room", "junction").</summary>
     StringName TemplateId { get; }
 
-    /// <summary>The connection points this template exposes.</summary>
+    /// <summary>
+    ///     The connection points this template exposes. A drawn room is entered by its first door that fits, so the door
+    ///     order of a two-door corner sets which way it turns.
+    /// </summary>
     IReadOnlyList<IGraphPort> Ports { get; }
 
     /// <summary>

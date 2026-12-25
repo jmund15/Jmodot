@@ -13,7 +13,9 @@ using Jmodot.Core.Shared;
 ///     <para>
 ///         Consumed polymorphically — the generator never downcasts to the concrete profile (BOUNDARY
 ///         invariant). <c>FloorSetup</c> is the one check of a config; a game's own extra check goes on
-///         its config or room class as an <c>IResourceConfigurationWarnings</c>.
+///         its config or room class as an <c>IResourceConfigurationWarnings</c> and only adds faults: the library's
+///         checks run on every room whatever it reports, so it does not forward them. A config that is a Resource also
+///         returns <c>FloorSetup.CrossFaultsOf(this)</c> from its check, so the Inspector shows them.
 ///     </para>
 /// </summary>
 public interface ISkeletonConfig

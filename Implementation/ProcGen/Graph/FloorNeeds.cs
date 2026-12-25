@@ -191,8 +191,10 @@ internal sealed class FloorNeeds
         };
     }
 
+    /// <summary>The most main-path lengths a fault or a line of advice goes through.</summary>
+    internal const int MostLengthsExplained = 12;
+
     private const int DefaultLength = 3;
-    private const int MostLengthsExplained = 12;
 
     // The entrance and exit slots, then the listed pins: the order the generator lets a later pin take an index.
     private IEnumerable<(int Index, PinnedPlacement Pin)> PinPlaces(int length)
@@ -259,7 +261,7 @@ internal sealed class FloorNeeds
     private long RoomsNeeded(in FloorSoFar floor, Dictionary<int, PinnedPlacement> pins)
         => floor.Length
            + pins.Values.Sum(pin => (long)pin.RequiredNeighborTemplates.Count)
-           + floor.SideRooms
+           + floor.LoopRooms
            + (Math.Max(0L, floor.LoopsLeft) * this.ShortestLoop);
 
     // Every way to put the loops down: each takes one spare door at two rooms between the ends, on one side of every locked
@@ -354,9 +356,9 @@ internal sealed class FloorNeeds
 /// <summary>A floor as far as it is drawn.</summary>
 /// <param name="Length">Rooms on the main path.</param>
 /// <param name="PathDoors">Per main-path room drawn so far, in order: its doors, less those loops took.</param>
-/// <param name="SideRooms">Rooms of loops so far.</param>
+/// <param name="LoopRooms">Rooms of loops so far.</param>
 /// <param name="LoopsLeft">Guaranteed loops still to be put down.</param>
-internal readonly record struct FloorSoFar(int Length, IReadOnlyList<int> PathDoors, int SideRooms, int LoopsLeft);
+internal readonly record struct FloorSoFar(int Length, IReadOnlyList<int> PathDoors, int LoopRooms, int LoopsLeft);
 
 /// <summary>What a floor has no place for.</summary>
 internal enum Shortfall

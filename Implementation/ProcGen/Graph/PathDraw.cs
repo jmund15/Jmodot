@@ -24,6 +24,11 @@ internal sealed class PathDraw
     private readonly RoomDraw _draw;
     private readonly PartialGraph _graph;
 
+#if TOOLS
+    /// <summary>How many paths have been drawn since the process started.</summary>
+    internal static int DrawCountForTest { get; private set; }
+#endif
+
     internal PathDraw(RoomDraw draw, PartialGraph graph)
     {
         this._draw = draw;
@@ -34,13 +39,18 @@ internal sealed class PathDraw
     ///     Adds <paramref name="length" /> rooms: the first leaves by one of the doors in <paramref name="from" />, each
     ///     next by an open door of the room before, and the last closes on <paramref name="farDoor" /> when there is one.
     ///     Null, with the graph as it was, when every path not in <paramref name="tried" /> is exhausted or
-    ///     <see cref="StepsPerTry" /> dead ends are used up. <paramref name="attempt" /> is part of every seed, so each
-    ///     attempt draws other rooms.
+    ///     <see cref="StepsPerTry" /> dead ends are used up; <paramref name="ranOut" /> is true for the first of the two,
+    ///     which no other seed can change. <paramref name="attempt" /> is part of every seed, so each attempt draws other
+    ///     rooms.
     /// </summary>
     internal IReadOnlyList<GraphNode>? Draw(
         IReadOnlyList<PortSlot> from, int length, RoomRules rules, EdgeProvenance madeBy, int attempt, TriedPaths tried,
-        PortSlot? farDoor = null)
+        out bool ranOut, PortSlot? farDoor = null)
     {
+        ranOut = false;
+#if TOOLS
+        DrawCountForTest++;
+#endif
         int firstOrdinal = this._draw.Ordinal;
         var rooms = new List<GraphNode>(length);
         var joined = new List<JoinedRoom>(length);
@@ -84,6 +94,7 @@ internal sealed class PathDraw
             {
                 if (place == 0)
                 {
+                    ranOut = true;
                     break;
                 }
 

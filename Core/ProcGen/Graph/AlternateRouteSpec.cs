@@ -6,13 +6,12 @@ using Godot;
 using Jmodot.Core.Shared;
 
 /// <summary>
-///     The isolated spec for alternate routes (parallel paths off the spine): how many GUARANTEED
-///     loops co-planned with the spine backbone (<see cref="GuaranteedCount" />), how many extra
-///     OPPORTUNISTIC loops decorated afterward (<see cref="OpportunisticCount" />), how long each
-///     (<see cref="Length" />), the minimum spine separation between a loop's divergence and rejoin
-///     endpoints (<see cref="MinAnchorSeparation" />), where they attach
-///     (<see cref="AttachmentWeights" />), plus structure-local placement rules. Draws from the
-///     global config; never cross-references the spine or branch specs (two-tier isolation).
+///     The loops of a floor, each a second way between two rooms of the main path: how many every floor must have
+///     (<see cref="GuaranteedCount" />), how many extra ones it gets where they fit (<see cref="OpportunisticCount" />),
+///     how many rooms each has (<see cref="Length" />), how far apart on the main path its two end rooms are
+///     (<see cref="MinAnchorSeparation" />, <see cref="MaxAnchorSeparation" />), which rooms are likelier ends
+///     (<see cref="AttachmentWeights" />), plus rules for the rooms of a loop. Draws from the global config; never
+///     cross-references the spine or branch specs (two-tier isolation).
 /// </summary>
 [GlobalClass, Tool]
 public sealed partial class AlternateRouteSpec : Resource, IResourceConfigurationWarnings
@@ -27,26 +26,20 @@ public sealed partial class AlternateRouteSpec : Resource, IResourceConfiguratio
     /// <summary>The loop-closure rules this spec hands the embedder: <see cref="ConnectorPolicy" /> and <see cref="MaxConnectorLengthCells" />.</summary>
     public ConnectorRules ConnectorRules => new(this.ConnectorPolicy, this.MaxConnectorLengthCells);
 
-    /// <summary>Inclusive count of GUARANTEED loops — co-planned with the spine, closure guaranteed (anchors reserved during spine layout). Null leaves it to the generator default. The Inspector tells you when no main path can hold this many.</summary>
+    /// <summary>How many loops every floor must have: a floor that cannot lay them all is drawn again. Unset means none. The Inspector tells you when no main path can hold this many.</summary>
     [ExportGroup("Topology")]
     [Export] public IntRange? GuaranteedCount { get; private set; }
 
-    /// <summary>Inclusive count of OPPORTUNISTIC loops — extra best-effort routes decorated after the backbone; soft-skipped if they cannot close. Null leaves it to the generator default.</summary>
+    /// <summary>How many extra loops to try for. Each one that does not fit is left out. Unset means none.</summary>
     [Export] public IntRange? OpportunisticCount { get; private set; }
 
-    /// <summary>Inclusive node-count range per alternate route. The tries of a loop take the counts in turn, the one whose rooms best span the gap first, so a wider range lets more gaps close without a corridor. Null leaves it to the generator default.</summary>
+    /// <summary>How many rooms a loop has; unset means 1. The tries of a loop take the counts in turn, the one whose rooms best span the gap first, so a wider range lets more gaps close without a corridor.</summary>
     [Export] public IntRange? Length { get; private set; }
 
-    /// <summary>Minimum spine separation (DistanceFromSource gap) between a guaranteed loop's divergence X and rejoin Y. <c>&gt;= 2</c> keeps the loop non-degenerate (avoids a 1-segment loop). It is counted along the main path. The Inspector tells you when no main path can hold the guaranteed loops at this separation.</summary>
+    /// <summary>The fewest steps along the main path between the two rooms a loop ends at, for every loop, required and extra. 2 or more keeps a loop from doubling a single step. The Inspector tells you when no main path can hold the required loops this far apart.</summary>
     [Export(PropertyHint.Range, "1,16,or_greater")] public int MinAnchorSeparation { get; private set; } = 2;
 
-    /// <summary>
-    ///     MAXIMUM spine separation between a loop's divergence X and rejoin Y. Caps how far apart the
-    ///     anchors can be so the route can actually SPAN the gap and close on the grid — a far-apart
-    ///     anchor pair handed a short route produces a cycle that passes topology but cannot embed
-    ///     (NoBinding), forcing a re-roll. <c>0</c> = unbounded (legacy behavior). Set it near the route
-    ///     <see cref="Length" /> Max so committed loops are always closable.
-    /// </summary>
+    /// <summary>The most steps along the main path between the two rooms a loop ends at, for every loop; 0 sets no limit. A loop's rooms have to span that distance, so a short loop between rooms far apart often finds no place.</summary>
     [Export(PropertyHint.Range, "0,16,or_greater")] public int MaxAnchorSeparation { get; private set; }
 
     /// <summary>SOFT biases scoring how attractive a node is as a route ENDPOINT (divergence X / rejoin Y; see <see cref="EndpointWeight" />). A distinct family from <see cref="Weights" /> (room-selection placement scoring). Empty slots dropped by <see cref="EffectiveAttachmentWeights" />.</summary>

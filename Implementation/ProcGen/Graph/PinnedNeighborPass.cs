@@ -41,13 +41,13 @@ internal sealed class PinnedNeighborPass
             foreach (INodeTemplate neighbor in pin.RequiredNeighborTemplates)
             {
                 string? why = this._graph.NodeCount >= this._budgetMax
-                    ? $"would pass NodeBudget.Max ({this._budgetMax})"
+                    ? $"would pass the Room Budget ({this._budgetMax})"
                     : this.AttachBeside(mainPath.Rooms[index], neighbor, index, rules);
                 if (why != null)
                 {
                     cause = new Violation(
                         ViolationKind.PinUnsatisfiable, Severity.Fatal,
-                        $"required neighbor '{neighbor.TemplateId}' at spine index {index} {why}.");
+                        $"required neighbor '{neighbor.TemplateId}' of the pin at main-path index {index} {why}.");
                     return false;
                 }
             }
@@ -69,7 +69,7 @@ internal sealed class PinnedNeighborPass
                 forced: neighbor);
             if (joined == null)
             {
-                return refused.Count > 0 ? "cannot be embedded beside its host" : "has no free door of its host that fits";
+                return refused.Count > 0 ? "has no place beside the pinned room" : "fits no free door of the pinned room";
             }
 
             EmbedFailure? failure = this._layout.Lay(this._graph.ToFloorGraph());

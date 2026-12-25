@@ -73,7 +73,6 @@ internal sealed class NodeInfo
     internal static StringName DeclaredPortOn(IGraphEdge edge, StringName nodeId) =>
         edge.From.Id == nodeId ? edge.FromPort : edge.ToPort;
 
-    // Endpoint-resolution now lives once, on the shared FloorGraphExtensions.NodeAcrossEdge query.
     // Every call site here passes a nodeId that is an endpoint of the edge (edges come from that
     // node's adjacency), so the non-null result is guaranteed.
     internal static StringName OtherEnd(IGraphEdge edge, StringName nodeId)
