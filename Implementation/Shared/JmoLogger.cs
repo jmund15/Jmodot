@@ -203,6 +203,40 @@ public static class JmoLogger
                $"\n{level}: {message} @ {callerInfo}";
     }
 
+    /// <summary>The one write path: every public log call goes through here, so each reaches the test spy.</summary>
+    private static void Emit(
+        LogLevel level,
+        string heading,
+        object context,
+        string message,
+        Node? owner,
+        string callerFilePath,
+        int callerLineNumber,
+        string callerMemberName)
+    {
+        if (level != LogLevel.Error && !IsEnabled(level))
+        {
+            return;
+        }
+
+        var text = BuildLogMessage(heading, context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
+        switch (level)
+        {
+            case LogLevel.Error:
+                GD.PushError(text);
+                break;
+            case LogLevel.Warning:
+                GD.PushWarning(text);
+                break;
+            default:
+                GD.Print(text);
+                break;
+        }
+#if TOOLS
+        EmitTestSignal(level, context, message);
+#endif
+    }
+
     #region Error Logging (For Critical, Non-Functional Bugs)
 
     /// <summary>
@@ -225,10 +259,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        GD.PushError(BuildLogMessage("ERROR", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Error, context, message);
-#endif
+        Emit(LogLevel.Error, "ERROR", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -255,14 +286,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Warning))
-        {
-            return;
-        }
-        GD.PushWarning(BuildLogMessage("WARNING", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Warning, context, message);
-#endif
+        Emit(LogLevel.Warning, "WARNING", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -289,14 +313,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Info))
-        {
-            return;
-        }
-        GD.Print(BuildLogMessage("INFO", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Info, context, message);
-#endif
+        Emit(LogLevel.Info, "INFO", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -324,14 +341,7 @@ public static class JmoLogger
         [CallerLineNumber] int callerLineNumber = 0,
         [CallerMemberName] string callerMemberName = "")
     {
-        if (!IsEnabled(LogLevel.Debug))
-        {
-            return;
-        }
-        GD.Print(BuildLogMessage("DEBUG", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
-#if TOOLS
-        EmitTestSignal(LogLevel.Debug, context, message);
-#endif
+        Emit(LogLevel.Debug, "DEBUG", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     #endregion
@@ -360,7 +370,7 @@ public static class JmoLogger
         [CallerMemberName] string callerMemberName = "")
     {
         var message = $"Caught Exception: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
-        GD.PushError(BuildLogMessage("EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
+        Emit(LogLevel.Error, "EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
         return ex;
     }
 
@@ -385,7 +395,7 @@ public static class JmoLogger
         [CallerMemberName] string callerMemberName = "")
     {
         var message = $"Handled Exception: {ex.GetType().Name}: {ex.Message}";
-        GD.PushWarning(BuildLogMessage("HANDLED EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName));
+        Emit(LogLevel.Warning, "HANDLED EXCEPTION", context, message, owner, callerFilePath, callerLineNumber, callerMemberName);
     }
 
     /// <summary>
