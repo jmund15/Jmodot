@@ -304,6 +304,8 @@ public partial class AttachmentHostComponent3D : Node3D, IComponent, IBlackboard
             return;
         }
 
+        if (this._records[index].Phase == AttachmentPhase.Riding) { return; }
+
         this._records[index] = this._records[index] with { Phase = AttachmentPhase.Riding };
         rider.OnAttached(this, this._records[index].LocalAnchor);
         this.RiderAttached.Invoke(rider);
