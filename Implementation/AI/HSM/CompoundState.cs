@@ -277,7 +277,7 @@ using Shared.GodotExceptions;
 
             // Below every guard: above them it announced transitions that were then rejected, so a
             // reader reconstructing an entity's state chain from the log saw motion that never happened.
-            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState?.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
+            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
 
             PrimarySubState.Exit();
             FiniteSubStates[PrimarySubState] = false;

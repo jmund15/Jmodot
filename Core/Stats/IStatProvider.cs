@@ -2,7 +2,6 @@ namespace Jmodot.Core.Stats;
 
 using System;
 using Implementation.Modifiers;
-using Mechanics;
 using Modifiers;
 
 /// <summary>
@@ -26,13 +25,6 @@ public interface IStatProvider
     ///     This is the primary method for any system that consumes stat data.
     /// </summary>
     T GetStatValue<[MustBeVariant] T>(Attribute attribute, T defaultValue = default!);
-    /// <summary>
-    ///     Retrieves the final, calculated data for a specific mechanic.
-    /// </summary>
-    /// <param name="mechanicType">The mechanic to retrieve data for.</param>
-    /// <returns>The final MechanicData object, or null if the entity cannot perform this mechanic.</returns>
-    T GetMechanicData<T>(MechanicType mechanicType) where T : MechanicData;
-    // TryGetMechanicData
 
     /// <summary>
     /// The "scalpel": Applies a modifier and returns a handle for precise removal later.

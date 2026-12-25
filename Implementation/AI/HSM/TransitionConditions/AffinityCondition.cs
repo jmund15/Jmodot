@@ -7,7 +7,7 @@ using Core.AI.Affinities;
 using Core.AI.BB;
 using Core.AI;
 using Core.Shared.Attributes;
-using Examples.AI.HSM.TransitionConditions;
+using Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Shared;
 
 /// <summary>

@@ -64,7 +64,13 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     public event EventHandler<Perception3DInfo> MemoryUpdatedEventHandler = delegate { };
     public event EventHandler<Perception3DInfo> MemoryForgottenEventHandler = delegate { };
 
-    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
+    public override string[] _GetConfigurationWarnings()
+    {
+        var faults = ConfigWarnings.SetupFaults(this);
+        return this.FindSensors().Count > 0
+            ? faults
+            : [.. faults, "No sensor on this entity, so nothing is ever perceived. Add an Area3DSensor3D."];
+    }
 
     public override void _Ready()
     {

@@ -32,7 +32,7 @@ namespace Jmodot.Implementation.Combat;
 ///   for <see cref="Stability"/> / <see cref="Mass"/>. ConstantFloatDefinition users sidestep this.
 /// - BBDataSig.CombatLog (CombatLog) — receives a <see cref="KnockbackAppliedResult"/> entry every
 ///   time <see cref="ApplyKnockback"/> succeeds, so HSM transition conditions
-///   (<see cref="Jmodot.Examples.AI.HSM.TransitionConditions.KnockbackCondition"/>) can gate launch/stagger/ragdoll states off post-resistance
+///   (<see cref="Jmodot.Implementation.AI.HSM.TransitionConditions.KnockbackCondition"/>) can gate launch/stagger/ragdoll states off post-resistance
 ///   velocity-delta magnitude. Soft dep — null is acceptable; consumers without HSM
 ///   routing simply skip the audit-log write.
 /// - BBDataSig.HealthComponent (IHealth) — a dead entity starts no hold; death during a hold

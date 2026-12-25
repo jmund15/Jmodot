@@ -21,9 +21,10 @@ using Shared;
 [GlobalClass, Tool]
 public partial class PerceptionHasMemoryCondition : AICondition, IAgentConfigurationWarnings
 {
-    /// <summary>The kind of thing to look for in the creature's memory.</summary>
+    /// <summary>The kind of thing looked for in the creature's memory, such as a threat.</summary>
     [Export, RequiredExport] private Category _category = null!;
-    /// <summary>On: passes while something of that kind is remembered. Off: passes while nothing is.</summary>
+
+    /// <summary>Ticked: passes while the creature remembers at least one. Unticked: passes while it remembers none.</summary>
     [Export] public bool Value { get; private set; } = true;
 
     public override string RowText => $"{(Value ? "Remembers" : "Remembers no")} {RowWords.Slot(_category)}";

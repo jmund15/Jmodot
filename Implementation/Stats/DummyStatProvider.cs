@@ -2,7 +2,6 @@ namespace Jmodot.Implementation.Stats;
 
 using Core.Modifiers;
 using Core.Stats;
-using Core.Stats.Mechanics;
 using Modifiers;
 
 public class DummyStatProvider : IStatProvider
@@ -14,11 +13,6 @@ public class DummyStatProvider : IStatProvider
     }
 
     public T GetStatValue<T>(Attribute attribute, T defaultValue = default!)
-    {
-        throw new System.NotImplementedException();
-    }
-
-    public T GetMechanicData<T>(MechanicType mechanicType) where T : MechanicData
     {
         throw new System.NotImplementedException();
     }
