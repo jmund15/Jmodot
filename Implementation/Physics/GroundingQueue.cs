@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Physics;
 
 using System;
 using System.Collections.Generic;
+using Core.Shared;
 using Godot;
 using Shared;
 
@@ -30,7 +31,7 @@ public enum GroundingOutcome
 /// callback then owns every outcome, including <see cref="GroundingOutcome.Unprobeable"/> for a body
 /// freed before the tick (a batch that counts outcomes must still hear about it).
 /// </remarks>
-public partial class GroundingQueue : Node
+public partial class GroundingQueue : Node, ISceneSingleton<GroundingQueue>
 {
     private readonly struct Pending
     {
@@ -48,34 +49,31 @@ public partial class GroundingQueue : Node
         public uint? SupportMask { get; }
     }
 
-    private static GroundingQueue? _current;
+    private static readonly SceneSingletonSlot<GroundingQueue> Slot = new();
     private readonly List<Pending> _pending = new();
 
     /// <summary>The live queue, or null before the hosting tree has entered.</summary>
-    public static GroundingQueue? Current => _current;
+    public static GroundingQueue? Current => Slot.Instance;
+
+    static GroundingQueue? ISceneSingleton<GroundingQueue>.Instance => Slot.Instance;
+
+    public static string AbsenceRemedy => "Add a GroundingQueue node to the autoload scene.";
 
     /// <summary>Requires the live queue; throws when the consuming project forgot to host one.</summary>
     public static GroundingQueue Required(GodotObject requester)
-        => _current ?? throw new InvalidOperationException(
+        => Current ?? throw new InvalidOperationException(
             $"{requester} requested grounding but no GroundingQueue is in the tree. Host one under an always-present node.");
 
     /// <summary>Test seam: forgets the published instance without touching the tree.</summary>
-    internal static void Reset() => _current = null;
+    internal static void Reset() => Slot.Reset();
 
     public int PendingCount => _pending.Count;
 
-    public override void _EnterTree()
-    {
-        if (_current != null && _current != this && GodotObject.IsInstanceValid(_current))
-        {
-            JmoLogger.Warning(this, $"[GroundSnap] A second GroundingQueue entered the tree ('{Name}'); the newer one is now Current.");
-        }
-        _current = this;
-    }
+    public override void _EnterTree() => Slot.Claim(this);
 
     public override void _ExitTree()
     {
-        if (_current == this) { _current = null; }
+        Slot.Release(this);
         _pending.Clear();
     }
 

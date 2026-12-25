@@ -14,8 +14,10 @@ using GCol = Godot.Collections;
 /// query this database to get the correct control scheme for a joining player.
 /// </summary>
 [GlobalClass]
-public partial class InputProfileDatabase : Node
+public partial class InputProfileDatabase : Node, Core.Shared.ISceneSingleton<InputProfileDatabase>
 {
+    private static readonly SceneSingletonSlot<InputProfileDatabase> Slot = new();
+
     /// <summary>
     /// Autoload singleton accessor. Set in <see cref="_EnterTree"/>, cleared in
     /// <see cref="_ExitTree"/>. Consumers should prefer this over
@@ -23,24 +25,20 @@ public partial class InputProfileDatabase : Node
     /// May be null during early bootstrap (before any autoload enters the tree) or
     /// after teardown — always null-check before use.
     /// </summary>
-    public static InputProfileDatabase? Instance { get; private set; }
+    public static InputProfileDatabase? Instance => Slot.Instance;
+
+    public static string AbsenceRemedy => "Add an InputProfileDatabase to the autoload scene.";
 
     public override void _EnterTree()
     {
         base._EnterTree();
-        if (Instance != null)
-        {
-            JmoLogger.Warning(this, "Duplicate InputProfileDatabase autoload detected; freeing the duplicate.");
-            QueueFree();
-            return;
-        }
-        Instance = this;
+        if (!Slot.Claim(this)) { QueueFree(); }
     }
 
     public override void _ExitTree()
     {
         base._ExitTree();
-        if (Instance == this) { Instance = null; }
+        Slot.Release(this);
     }
 
     /// <summary>The controls for the player on the WASD side of the keyboard.</summary>
