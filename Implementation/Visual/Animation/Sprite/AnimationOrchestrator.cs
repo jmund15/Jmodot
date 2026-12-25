@@ -570,7 +570,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public Node GetUnderlyingNode() => this;
 
     public override string[] _GetConfigurationWarnings()
-        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.RequiredExports(this)];
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
     #region Test Helpers
 #if TOOLS

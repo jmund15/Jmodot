@@ -124,8 +124,6 @@ public abstract partial class BehaviorAction : BehaviorTask
             }
         }
 
-        warnings.AddRange(ConfigWarnings.QuirkSlotWarnings(this.MovementQuirks));
-
         return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
     }
 

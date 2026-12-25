@@ -245,7 +245,7 @@ using Shared.GodotExceptions;
 
             if (FirstClosed(_runChecks) is { } closed)
             {
-                JmoLogger.Debug(this, $"[BT] Step '{Name}' stopped: {closed.GetType().Name} turned false.");
+                JmoLogger.Debug(this, $"[BT] Step '{Name}' stopped: {closed.RowLabel()} turned false.");
                 End(TaskStatus.Failure);
                 return;
             }
@@ -328,9 +328,7 @@ using Shared.GodotExceptions;
                     warnings.Add($"Child '{child.Name}' is not a BehaviorTask. All children must derive from BehaviorTask.");
                 }
             }
-            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Start When", StartWhen));
-            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Run While", RunWhile));
-            warnings.AddRange(ConfigWarnings.RequiredExports(this));
+            warnings.AddRange(ConfigWarnings.SetupFaults(this));
             return warnings.ToArray();
         }
     }

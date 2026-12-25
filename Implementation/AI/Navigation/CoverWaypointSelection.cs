@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using System.Linq;
 using Core.Identification;
@@ -32,7 +33,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
     /// Blackboard key holding the threat's position, read when there is no category to query. Name it only where
     /// something writes it.
     /// </summary>
-    [Export] private StringName _threatPositionKey = new("");
+    [Export, BBKey] private StringName _threatPositionKey = new("");
 
     public string[] GetResourceConfigurationWarnings() => _threatCategory == null && _threatPositionKey.IsEmpty
         ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }

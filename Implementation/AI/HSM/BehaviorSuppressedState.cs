@@ -37,6 +37,10 @@ using GColl = Godot.Collections;
 /// The state ends itself once none of its statuses is active, and goes to the start state of its compound. It asks
 /// after every rule and transition, so a death on the thaw tick still wins.
 /// </para>
+/// <para>
+/// <see cref="BBDataSig.BehaviorSuppressed"/> is true exactly while this state runs, so a check can refuse a move
+/// during it without refusing one while the status waits for a guard.
+/// </para>
 /// </remarks>
 [GlobalClass, Tool]
 public partial class BehaviorSuppressedState : State, IAnimatedState
@@ -95,6 +99,12 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     /// <summary>The body moves as the active status's profile says.</summary>
     protected override bool OffersMovementOverride => false;
 
+    protected override void OnInit()
+    {
+        base.OnInit();
+        BB.Set(BBDataSig.BehaviorSuppressed, false);
+    }
+
     protected override BaseMovementStrategy3D? PickMovementStrategy()
     {
         _activeProfile = ResolveActiveProfile();
@@ -104,6 +114,7 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     protected override void OnEnter()
     {
         base.OnEnter();
+        BB.Set(BBDataSig.BehaviorSuppressed, true);
         if (_activeProfile == null) { return; }
 
         ApplyDefaults(_activeProfile);
@@ -118,6 +129,7 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     protected override void OnExit()
     {
+        BB.Set(BBDataSig.BehaviorSuppressed, false);
         if (_activeProfile != null)
         {
             var profile = _activeProfile;

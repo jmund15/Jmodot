@@ -76,6 +76,8 @@ public abstract partial class MovementGoal3D : Resource, IResourceConfigurationW
     /// </summary>
     public virtual string[] GetAgentWarnings(Node agent) => System.Array.Empty<string>();
 
+    public virtual string[] GetAgentAdvice(Node agent) => System.Array.Empty<string>();
+
     /// <summary>Creates this goal's per-agent state, called once per action node by the host.</summary>
     public virtual AIConsiderationRuntime? CreateRuntime(IBlackboard? bb) => null;
 

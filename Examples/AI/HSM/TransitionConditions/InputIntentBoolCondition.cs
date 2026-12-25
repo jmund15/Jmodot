@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Input;
@@ -9,6 +10,9 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class InputIntentBoolCondition : TransitionCondition
 {
+    public override string RowText
+        => $"{RowWords.Slot(_requiredAction)} is {(_requiredIntent ? "" : "not ")}pressed";
+
     [Export, RequiredExport] private InputAction _requiredAction = null!;
     [Export] private bool _requiredIntent;
     public override bool Check(Node agent, IBlackboard bb)

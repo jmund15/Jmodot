@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Core.AI.BB;
 using Core.AI.Perception;
 using Core.Identification;
+using Core.Shared.Attributes;
 using Godot;
 using Implementation.AI.Perception;
 using Implementation.Shared;
@@ -38,7 +39,7 @@ public partial class CategoryTarget3D : MovementTarget3D
     /// <summary>
     /// How the eligible members become a sample: nearest one, or the whole set. Required.
     /// </summary>
-    [Export] public TargetPolicy3D? Policy { get; private set; }
+    [Export, RequiredExport] public TargetPolicy3D? Policy { get; private set; }
 
     /// <summary>
     /// Remembered targets include memories decaying after loss; visible-now only what a sensor
@@ -65,7 +66,7 @@ public partial class CategoryTarget3D : MovementTarget3D
             sample.State = TargetSampleState.Unavailable;
             if (sample.TryBeginLog(TargetLogKind.ConfigError))
             {
-                var faults = GetResourceConfigurationWarnings();
+                var faults = ConfigWarnings.SetupFaults(this);
                 JmoLogger.Error(this, $"CategoryTarget3D '{ResourceName}' cannot resolve: " +
                                       (faults.Length > 0 ? faults[0] : "its policy is unusable."));
             }
@@ -113,7 +114,6 @@ public partial class CategoryTarget3D : MovementTarget3D
                          "loss, or VisibleNow to use only what a sensor currently reports.");
         }
 
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Policy", Policy, required: true));
         return warnings.ToArray();
     }
 

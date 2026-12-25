@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Interaction;
@@ -21,6 +22,8 @@ public partial class AttachmentRiderCondition : TransitionCondition
 {
     /// <summary>True fires this transition while the rider is riding; false while it is not.</summary>
     [Export] public bool RequiredIsAttached { get; private set; }
+
+    public override string RowText => RequiredIsAttached ? "Riding a host" : "Not riding a host";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

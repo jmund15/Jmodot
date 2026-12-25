@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using Core.AI.Navigation.Zones;
 using Shared;
@@ -49,7 +50,7 @@ public abstract partial class WaypointSelectionStrategy : Resource
     /// Lets a strategy honor a runtime zone (e.g. room leash) without hard-coding game keys.
     /// </summary>
     [ExportGroup("Blackboard Zone Override")]
-    [Export] private StringName _zoneBlackboardKey = new("");
+    [Export, BBKey] private StringName _zoneBlackboardKey = new("");
 
     /// <summary>
     /// Margin scale applied to W (room-leash wander uses 0.85 so waypoints don't hug the leash boundary).

@@ -11,12 +11,14 @@ using Jmodot.Core.Shared.Attributes;
 /// If equal to the given value, the condition returns true
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBBoolCondition : TransitionCondition, IResourceConfigurationWarnings
+public partial class BBBoolCondition : TransitionCondition
 {
+    public override string RowText => $"{RowWords.Key(BBSignature)} is {(Value ? "on" : "off")}";
+
     /// <summary>
     /// The key/name of the variable on the blackboard to check.
     /// </summary>
-    [Export, RequiredExport] public StringName BBSignature { get; private set; } = null!;
+    [Export, BBKey, RequiredExport] public StringName BBSignature { get; private set; } = null!;
     [Export] public bool Value { get; private set; }
     public override bool Check(Node agent, IBlackboard bb)
     {
@@ -33,14 +35,5 @@ public partial class BBBoolCondition : TransitionCondition, IResourceConfigurati
         }
 
         return bbVal == Value;
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        if (string.IsNullOrEmpty(BBSignature))
-        {
-            return new[] { "'BB Signature' cannot be empty." };
-        }
-        return [];
     }
 }

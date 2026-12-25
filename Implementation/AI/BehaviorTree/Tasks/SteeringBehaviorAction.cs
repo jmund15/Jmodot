@@ -39,16 +39,6 @@ public partial class SteeringBehaviorAction : BehaviorAction
     [ExportGroup("Synthesis Override")]
     [Export] private SteeringSynthesisStrategy3D? _synthesisOverride;
 
-    public override string[] _GetConfigurationWarnings()
-    {
-        // The editor has no Init'ed agent, so the action itself stands in for the entity walk.
-        var agentForWarnings = (Node?)Agent ?? this;
-        return base._GetConfigurationWarnings()
-            .Concat(ConfigWarnings.ResourceSlotWarnings("Considerations", _considerations))
-            .Concat(ConfigWarnings.AgentSlotWarnings("Considerations", _considerations, agentForWarnings))
-            .ToArray();
-    }
-
     private AISteeringProcessor3D? _cachedSteering;
 
     /// <summary>

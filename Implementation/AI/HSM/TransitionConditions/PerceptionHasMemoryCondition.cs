@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using System.Linq;
 using Core.AI.BB;
 using Core.AI.HSM;
@@ -22,6 +23,8 @@ public partial class PerceptionHasMemoryCondition : TransitionCondition
 {
     [Export, RequiredExport] private Category _category = null!;
     [Export] public bool Value { get; private set; } = true;
+
+    public override string RowText => $"{(Value ? "Remembers" : "Remembers no")} {RowWords.Slot(_category)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

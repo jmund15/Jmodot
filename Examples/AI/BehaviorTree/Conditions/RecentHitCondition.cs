@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared;
 using System;
 using Core.AI.BehaviorTree.Conditions;
 using Core.Combat;
@@ -58,6 +59,11 @@ public partial class RecentHitCondition : BTCondition
     // so the inner Matches* helpers read current [Export] field values each invocation. Inspector
     // mutations are picked up automatically with no cache-invalidation logic.
     private Func<CombatResult, bool>? _checkPredicate;
+
+    public override string RowText
+        => $"{(Inverted ? "No" : "A")} {(ResultType == CombatResultType.Any ? "combat" : ResultType.ToString().Capitalize().ToLowerInvariant())} result in the last {RowWords.Number(WindowSeconds)} s"
+        + (MinForce > 0f ? $", force {RowWords.Number(MinForce)} or more" : "")
+        + (MinDamage > 0f ? $", damage {RowWords.Number(MinDamage)} or more" : "");
 
     public override bool Check()
     {

@@ -5,20 +5,17 @@ namespace Jmodot.Core.Shared;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>_GetConfigurationWarnings</c> is a <see cref="Node"/> virtual and Godot never calls it on a
-/// Resource, so an authored Resource has no rung of its own: a missing or resave-stripped export
-/// degrades silently at runtime instead of failing loudly in the editor. A Node that owns such a
-/// Resource lends it one by forwarding this method from its own
-/// <c>_GetConfigurationWarnings</c>.
+/// Godot asks only a <see cref="Node"/> for configuration warnings, never a Resource. The setup-fault walk
+/// (<see cref="Jmodot.Implementation.Shared.ConfigWarnings.SetupFaults(Node)"/>) asks every exported Resource
+/// under a node, at any depth, so implementing this is enough to be heard.
 /// </para>
 /// <para>
-/// Warnings are returned SEPARATELY rather than pre-joined, because the Inspector renders one
-/// bullet per array element; joining faults hides every fault after the first.
+/// Report only what this Resource alone can know. The walk itself reports an unassigned
+/// <see cref="Attributes.RequiredExportAttribute"/> member, an empty list slot and a number outside its
+/// Inspector range, and it visits the Resources in this one's slots, so none of those is repeated or forwarded here.
 /// </para>
 /// <para>
-/// This exists as an interface so a host forwards for ANY Resource that opts in. A host that type
-/// tests for one concrete Resource instead silently skips every sibling that later needs
-/// validation, which is how four implementers of this method accumulated with no caller at all.
+/// This runs in the editor: it may read exported values and nothing that needs a running game.
 /// </para>
 /// </remarks>
 public interface IResourceConfigurationWarnings

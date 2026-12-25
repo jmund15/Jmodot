@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Affinities;
 using BB;
 using Core.AI.Affinities;
@@ -33,6 +34,9 @@ public partial class AffinityCondition : TransitionCondition
     /// </summary>
     [Export]
     public NumericalConditionType Comparison { get; set; } = NumericalConditionType.GreaterThan;
+
+    public override string RowText
+        => $"{RowWords.Slot(TargetAffinity)} affinity {Comparison.InWords()} {RowWords.Number(Threshold)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

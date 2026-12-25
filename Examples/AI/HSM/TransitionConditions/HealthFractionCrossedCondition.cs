@@ -1,5 +1,7 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using System.Linq;
+using Jmodot.Core.Shared;
 using Godot;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.AI.HSM;
@@ -37,6 +39,9 @@ public partial class HealthFractionCrossedCondition : CombatLogCondition
     /// </summary>
     [Export]
     public bool DeferWhilePushPending { get; set; }
+
+    public override string RowText
+        => $"A hit took health past {string.Join(" or ", ThresholdFractions.Select(RowWords.Percent))}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

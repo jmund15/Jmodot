@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.HSM;
 using Core.Interaction;
@@ -30,6 +31,8 @@ public partial class RecentlyShedCondition : TransitionCondition
     /// </summary>
     [Export(PropertyHint.Range, "0.05,2.0,0.05,suffix:s")]
     public float WithinSeconds { get; private set; } = 0.3f;
+
+    public override string RowText => $"Shaken off in the last {RowWords.Number(WithinSeconds)} s";
 
     public override bool Check(Node agent, IBlackboard bb)
     {
