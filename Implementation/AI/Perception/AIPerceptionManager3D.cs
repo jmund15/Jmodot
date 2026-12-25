@@ -89,10 +89,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
     private void StartCleanupTimer()
     {
-        var timer = new Timer { Name = CleanupTimerName, WaitTime = CleanupIntervalSeconds, Autostart = true };
-        this.AddChild(timer);
-        GameClock.AddPhysicsTimer(this, CleanupTimerName, false);
+        var timer = GameClock.AddPhysicsTimer(this, CleanupTimerName, oneShot: false, CleanupIntervalSeconds);
         timer.Timeout += this.OnCleanupTimerTimeout;
+        if (timer.IsInsideTree()) { timer.Start(); }
     }
 
     private void WatchForRemoval(IAISensor3D sensor, Node sensorNode)
