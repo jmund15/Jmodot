@@ -125,7 +125,7 @@ public partial class PlayAnimAction : BehaviorAction, IAnimatedState
                 + "the clip it waits on never plays. Add a resolver under the entity's Visuals node.");
         }
 
-        if (!this.Clip.IsEmpty && this.TryFindOrchestrator(out var orchestrator) && orchestrator != null
+        if (!this.Clip.IsEmpty && ConfigWarnings.TryFindEntitySibling<IAnimationOrchestrator>(this, out var orchestrator) && orchestrator != null
             && !orchestrator.HasAnimationBase(this.Clip))
         {
             warnings.Add(
@@ -135,25 +135,6 @@ public partial class PlayAnimAction : BehaviorAction, IAnimatedState
         }
 
         return warnings.ToArray();
-    }
-
-    private bool TryFindOrchestrator(out IAnimationOrchestrator? orchestrator)
-    {
-        for (var ancestor = this.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.TryGetFirstChildOfInterface<IAnimationOrchestrator>(out orchestrator) && orchestrator != null)
-            {
-                return true;
-            }
-
-            if (ancestor.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false))
-            {
-                break;
-            }
-        }
-
-        orchestrator = null;
-        return false;
     }
 
     private void OnAnimFinished(StringName finished)

@@ -46,7 +46,10 @@ using Shared.GodotExceptions;
         /// <summary>Seconds this step may run. 0 means no limit.</summary>
         [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float TimeLimit { get; private set; }
 
-        /// <summary>Up to this many seconds more on top of Time Limit, rolled each time the step starts.</summary>
+        /// <summary>
+        /// Up to this many seconds more on top of Time Limit, rolled each time the step starts. Does nothing while
+        /// Time Limit is 0.
+        /// </summary>
         [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float RandomExtra { get; private set; }
 
         /// <summary>Whether running out of time counts as the step failing or succeeding.</summary>
@@ -59,7 +62,7 @@ using Shared.GodotExceptions;
         public IEnumerable<AICondition> AllChecks => StartWhen.Concat(RunWhile);
 
         /// <summary>Whether time alone ends this step, so it can never run forever.</summary>
-        public bool HasTimeLimit => TimeLimit + RandomExtra > 0f;
+        public bool HasTimeLimit => TimeLimit > 0f;
 
         protected Node Agent { get; private set; } = null!;
         protected IBlackboard BB { get; private set; }  = null!;
@@ -209,7 +212,8 @@ using Shared.GodotExceptions;
 
             OnEnter();
 
-            if (Status == TaskStatus.Fresh)
+            // Fresh and already left means the step ended while it started and its parent moved on.
+            if (Status == TaskStatus.Fresh && !_exitCalled)
             {
                 Status = TaskStatus.Running;
             }
@@ -361,18 +365,25 @@ using Shared.GodotExceptions;
         /// </summary>
         public virtual bool EndsItself => true;
 
+        /// <summary>Whether this step can fail by something other than running out of time.</summary>
+        public virtual bool CanFailEarly => StartWhen.Count > 0 || RunWhile.Count > 0 || Cooldown > 0f;
+
         /// <summary>
         /// A step that never ends keeps a sibling waiting where a composite above it says so
-        /// (<see cref="Composites.CompositeTask.DescribeStarvationBy"/>). A time limit on the way up ends it.
+        /// (<see cref="Composites.CompositeTask.DescribeStarvationBy"/>). A time limit on the way up ends it, when it
+        /// ends it with the answer the siblings wait for.
         /// </summary>
         private string? NeverEndingWarning()
         {
-            if (EndsItself || HasTimeLimit) { return null; }
+            if (EndsItself) { return null; }
+            if (HasTimeLimit) { return TimeUpWarning(); }
 
             var canStop = RunWhile.Count > 0;
+            var onlyTimeEndsIt = true;
             for (var branch = this; branch.GetParent() is BehaviorTask parent; branch = parent)
             {
-                if (parent.HasTimeLimit) { return null; }
+                onlyTimeEndsIt &= parent is Composites.CompositeTask holder && !holder.SucceedsWithout(branch);
+                if (parent.HasTimeLimit) { return onlyTimeEndsIt ? parent.TimeUpWarning() : null; }
                 if (parent is Composites.CompositeTask composite && composite.DescribeStarvationBy(branch, canStop) is { } where)
                 {
                     return $"This step never ends itself and sits in {where}. Add a Time Limit to it or to a step above it. Under a selector, a Run While check also ends it.";
@@ -380,6 +391,18 @@ using Shared.GodotExceptions;
                 canStop |= parent.RunWhile.Count > 0;
             }
             return null;
+        }
+
+        private string? TimeUpWarning()
+        {
+            if (GetParent() is not Composites.CompositeTask composite
+                || composite.TimeUpResultFor(this) is not { } needed || needed == WhenTimeIsUp)
+            {
+                return null;
+            }
+
+            return $"Only its Time Limit ends '{Name}', and with When Time Is Up on {WhenTimeIsUp} the steps after it "
+                + $"never run. Set it to {needed}.";
         }
 
         public override string[] _GetConfigurationWarnings()
@@ -399,6 +422,10 @@ using Shared.GodotExceptions;
                     + "starts, so here it stops the step at once. Move it to Start When.");
             }
             if (NeverEndingWarning() is { } neverEnding) { warnings.Add(neverEnding); }
+            if (RandomExtra > 0f && !HasTimeLimit)
+            {
+                warnings.Add("Random Extra does nothing without a Time Limit.");
+            }
             warnings.AddRange(ConfigWarnings.SetupFaults(this));
             return warnings.ToArray();
         }

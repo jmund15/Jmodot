@@ -40,6 +40,19 @@ public abstract partial class CompositeTask : BehaviorTask
     /// <param name="canStop">Whether a Run While check on it can still make it fail.</param>
     public abstract string? DescribeStarvationBy(BehaviorTask child, bool canStop);
 
+    /// <summary>
+    /// The answer a child that only its time limit ends must give for the steps after it to run. Null when either does.
+    /// </summary>
+    public virtual TimeUpResult? TimeUpResultFor(BehaviorTask child) => null;
+
+    /// <summary>Whether this composite can succeed while <paramref name="child"/> never does.</summary>
+    public virtual bool SucceedsWithout(BehaviorTask child) => AuthoredChildren().Count > 1;
+
+    /// <summary>True, because a step inside can fail.</summary>
+    public override bool CanFailEarly => true;
+
+    protected bool HasStepAfter(BehaviorTask child) => AuthoredChildren().LastOrDefault() != child;
+
     /// <summary>The tasks authored directly under this composite; unlike <see cref="ChildTasks"/> they exist before Init.</summary>
     protected List<BehaviorTask> AuthoredChildren()
         => this.GetChildrenOfType<BehaviorTask>(includeSubChildren: false).ToList();

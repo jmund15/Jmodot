@@ -100,11 +100,11 @@ public static class ConfigWarnings
     /// entity carrying two candidates the runtime's blackboard-resolved instance and this one can
     /// differ, which is already a scene-authoring defect the entity initializer warns about.
     /// </summary>
-    public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : Node
+    public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : class
     {
         foreach (var scope in EntityScopes(self))
         {
-            if (scope.TryGetFirstChildOfType<T>(out found, includeSubChildren: true)) { return true; }
+            if (scope.TryGetFirstChildOfInterface<T>(out found, includeSubChildren: true)) { return true; }
         }
 
         found = null;
@@ -118,21 +118,23 @@ public static class ConfigWarnings
     public static Node EntityOf(Node self)
     {
         var top = EntityScopes(self).Last();
-        return OwnsABlackboard(top) ? top : self.Owner ?? self;
+        return IsEntityRoot(top) ? top : self.Owner ?? self;
     }
 
     /// <summary><paramref name="self"/> and its ancestors, up to and including the root of its entity.</summary>
-    private static IEnumerable<Node> EntityScopes(Node self)
+    public static IEnumerable<Node> EntityScopes(Node self)
     {
         for (var scope = self; scope != null; scope = scope.GetParent())
         {
             yield return scope;
-            if (OwnsABlackboard(scope)) { yield break; }
+            if (IsEntityRoot(scope)) { yield break; }
         }
     }
 
-    private static bool OwnsABlackboard(Node node)
-        => node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
+    /// <summary>Whether <paramref name="node"/> is the root of an entity: it owns a blackboard, or the graph that holds its blackboards.</summary>
+    public static bool IsEntityRoot(Node node)
+        => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
+           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>
     /// Throws the first fault <see cref="SetupFaults(Resource)"/> finds in an optional slot, so the throw and

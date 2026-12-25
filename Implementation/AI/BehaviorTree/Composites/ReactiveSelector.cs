@@ -35,7 +35,7 @@ public partial class ReactiveSelector : PrioritySelectorBase
 
     // It breaks off the running child for the ones above it. The ones below wait for that child to fail.
     public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
-        => !canStop && AuthoredChildren().LastOrDefault() != child
+        => !canStop && HasStepAfter(child)
             ? "a ReactiveSelector branch with a later sibling, which this step would starve"
             : null;
 

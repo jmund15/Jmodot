@@ -89,7 +89,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         {
             foreach (var child in node.GetChildren())
             {
-                if (IsEntity(child)) { continue; }
+                if (ConfigWarnings.IsEntityRoot(child)) { continue; }
                 if (child is IAISensor3D sensor) { found.Add(sensor); }
                 Collect(child, found);
             }
@@ -101,15 +101,11 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     {
         for (var scope = this.GetParent(); scope != null; scope = scope.GetParent())
         {
-            if (IsEntity(scope)) { return scope; }
+            if (ConfigWarnings.IsEntityRoot(scope)) { return scope; }
         }
 
         return this.Owner ?? this.GetParent() ?? this;
     }
-
-    private static bool IsEntity(Node node)
-        => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
-           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
 
     /// <summary>The timer that re-fuses fading memories and forgets the dead ones.</summary>
     private void StartCleanupTimer()

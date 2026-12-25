@@ -19,7 +19,7 @@ using Shared;
 /// When Value=false: returns true if NO active memories exist (→ "safe, return to wander")
 /// </summary>
 [GlobalClass, Tool]
-public partial class PerceptionHasMemoryCondition : AICondition
+public partial class PerceptionHasMemoryCondition : AICondition, IAgentConfigurationWarnings
 {
     [Export, RequiredExport] private Category _category = null!;
     [Export] public bool Value { get; private set; } = true;
@@ -28,14 +28,14 @@ public partial class PerceptionHasMemoryCondition : AICondition
 
     public override bool Check(Node agent, IBlackboard bb)
     {
-        if (!bb.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception) || perception == null)
-        {
-            JmoLogger.Warning(this, $"No perception manager on the blackboard, so '{_category?.CategoryName}' cannot be sensed.", agent);
-            return false;
-        }
-
-        return perception.GetSensedByCategory(_category).Any() == Value;
+        return bb.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception) && perception != null
+            && perception.GetSensedByCategory(_category).Any() == Value;
     }
+
+    public string[] GetAgentWarnings(Node agent)
+        => ConfigWarnings.RequireEntitySibling<AIPerceptionManager3D>(agent, "Memory needs an AIPerceptionManager3D on this entity.") is { } warning
+            ? new[] { warning }
+            : System.Array.Empty<string>();
 
     #region Test Helpers
 #if TOOLS

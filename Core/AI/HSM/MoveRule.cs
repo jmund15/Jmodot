@@ -3,6 +3,7 @@ namespace Jmodot.Core.AI.HSM;
 using BB;
 using Godot.Collections;
 using Jmodot.Core.Combat;
+using Jmodot.Core.Shared;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
@@ -10,7 +11,7 @@ using Jmodot.Implementation.Shared;
 /// where a state goes; <see cref="StateEntryRule"/> sits on the state that is entered.
 /// </summary>
 [GlobalClass, Tool]
-public abstract partial class MoveRule : Resource
+public abstract partial class MoveRule : Resource, IResourceConfigurationWarnings
 {
     /// <summary>What must be true for this move to happen: all of them. A slot left empty counts as false.</summary>
     [Export]
@@ -50,6 +51,11 @@ public abstract partial class MoveRule : Resource
             ConfigWarnings.RequireValidSlot($"{path} › Conditions[{i}]", Conditions[i], host, agent);
         }
     }
+
+    public string[] GetResourceConfigurationWarnings()
+        => Conditions.Count > 0
+            ? System.Array.Empty<string>()
+            : new[] { "has no Conditions, so this move never happens. Add the check that should cause it." };
 
     private bool AllPass(Node agent, IBlackboard bb, in CombatLogMark entry, AICondition? skip)
     {

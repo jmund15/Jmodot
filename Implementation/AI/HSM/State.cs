@@ -73,11 +73,11 @@ public partial class State : Node, IState
 
     /// <summary>
     /// True when a rule that can move the machine out of this state satisfies <paramref name="predicate"/>: one of
-    /// <see cref="Routes"/>, or an entry rule of a state that can take over from it.
+    /// <see cref="Routes"/>, or an entry rule of another state that beats the guard.
     /// </summary>
     public bool HasRoute(Func<MoveRule, bool> predicate)
         => Routes.Any(predicate)
-           || StateMoves.Takeovers(this).Takers.Any(taker => taker != this && taker.EntryRules.Any(rule => rule != null && predicate(rule)));
+           || StateMoves.EntriesAgainstGuard(this).Any(entry => entry.Beats && entry.Move.Target != this && predicate(entry.Move.Rule));
 
     /// <summary>
     /// The highest guard among this state and the states active inside it, read now. An entry rule takes over when
@@ -121,7 +121,8 @@ public partial class State : Node, IState
     /// The strategy this state holds from enter to exit; null holds none. Asked once per entry, before
     /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first.
     /// </summary>
-    protected virtual BaseMovementStrategy3D? PickMovementStrategy() => MovementStrategyOverride;
+    protected virtual BaseMovementStrategy3D? PickMovementStrategy()
+        => OffersMovementOverride ? MovementStrategyOverride : null;
 
     /// <summary>
     /// Movement quirks active over this state's subtree. Invalid entries appear as configuration
@@ -550,7 +551,7 @@ public partial class State : Node, IState
     /// commits on a CompoundState that owns the target as a direct child: the immediate parent when the
     /// transition does not propagate, or any ancestor of it when it does.
     /// </summary>
-    private bool IsCommittableTarget(Node target, bool canPropagateUp)
+    protected bool IsCommittableTarget(Node target, bool canPropagateUp)
     {
         var owner = target.GetParent();
         if (owner == GetParent()) { return true; }

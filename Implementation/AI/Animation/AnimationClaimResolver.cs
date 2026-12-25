@@ -238,7 +238,7 @@ public partial class AnimationClaimResolver : Node, IComponent
                 + "clip. Assign an HSM root for claim arbitration, a fallback profile for locomotion, or both.");
         }
 
-        if (!this.TryFindOrchestrator(out var orchestrator) || orchestrator == null)
+        if (!ConfigWarnings.TryFindEntitySibling<IAnimationOrchestrator>(this, out var orchestrator) || orchestrator == null)
         {
             warnings.Add("No AnimationOrchestrator found on this entity; the resolver has nothing to push to.");
         }
@@ -284,25 +284,6 @@ public partial class AnimationClaimResolver : Node, IComponent
         }
 
         return warnings.ToArray();
-    }
-
-    private bool TryFindOrchestrator(out IAnimationOrchestrator? orchestrator)
-    {
-        for (var ancestor = this.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.TryGetFirstChildOfInterface<IAnimationOrchestrator>(out orchestrator) && orchestrator != null)
-            {
-                return true;
-            }
-
-            if (ancestor.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false))
-            {
-                break;
-            }
-        }
-
-        orchestrator = null;
-        return false;
     }
 
     /// <summary>
