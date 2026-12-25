@@ -20,6 +20,12 @@ internal sealed class LoopPass
     /// <summary>Pairs of ends one loop is tried on; a pair the layout was never asked about does not count.</summary>
     internal const int PairsPerLoop = 5;
 
+    /// <summary>
+    ///     Pairs of ends with no route at all that one loop gives up after. Without it, rooms that can open a loop and
+    ///     never close one are tried at every pair of the main path.
+    /// </summary>
+    internal const int RoutelessPairsPerLoop = 5;
+
     private static int s_triesPerPair = 4;
 
     private readonly FloorNeeds _needs;
@@ -101,11 +107,12 @@ internal sealed class LoopPass
         var madeBy = new EdgeProvenance(EdgeProvenanceKind.Loop, this._loop);
         List<LoopEnds> eligible = this.EligibleEnds(spec, loopsAfter);
         int pairsTried = 0;
+        int routeless = 0;
         int trials = 0;
         foreach (LoopEnds ends in this.InOrder(
             eligible, spec.EffectiveAttachmentWeights, pass, this.ReachCells(spec, required, loopsAfter)))
         {
-            if (pairsTried >= PairsPerLoop)
+            if (pairsTried >= PairsPerLoop || routeless >= RoutelessPairsPerLoop)
             {
                 break;
             }
@@ -117,15 +124,29 @@ internal sealed class LoopPass
             }
 
             var tried = new TriedPaths();
+            var ranOutLengths = new HashSet<int>();
             int asked = 0;
             for (int i = 0; i < TriesPerPair; i++)
             {
+                // Counted also for a try that is passed over, so every later try keeps its seed.
+                int attempt = ++this._attempt;
+                int length = lengths[i % lengths.Count];
+                if (ranOutLengths.Contains(length))
+                {
+                    continue;
+                }
+
                 int ordinal = this._draw.Ordinal;
                 PartialGraph.GraphCheckpoint checkpoint = this._graph.Checkpoint();
                 IReadOnlyList<GraphNode>? route = this._paths.Draw(
-                    new[] { ends.From }, lengths[i % lengths.Count], rules, madeBy, ++this._attempt, tried, ends.To);
+                    new[] { ends.From }, length, rules, madeBy, attempt, tried, out bool ranOut, ends.To);
                 if (route == null)
                 {
+                    if (ranOut)
+                    {
+                        ranOutLengths.Add(length);
+                    }
+
                     continue;
                 }
 
@@ -144,6 +165,7 @@ internal sealed class LoopPass
 
             trials += asked;
             pairsTried += asked > 0 ? 1 : 0;
+            routeless += asked > 0 ? 0 : 1;
         }
 
         failure = $"A guaranteed alternate route could not be laid on the frozen spine: {trials} trials over {pairsTried} "
