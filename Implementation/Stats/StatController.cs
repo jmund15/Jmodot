@@ -50,11 +50,25 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     ///     Supports inheritance: if the archetype has a BaseStatSheet, those values are loaded first,
     ///     then the current sheet's values override them.
     /// </summary>
+    /// <remarks>
+    ///     Replaces everything the controller held: stats, modifiers, mechanics and context holds. Listeners stay.
+    ///     <see cref="OnStatChanged"/> is raised once per stat, after the whole chain has loaded.
+    /// </remarks>
     /// <param name="archetype">The data template used to define this entity's stats.</param>
     public void InitializeFromStatSheet(EntityStatSheet archetype)
     {
         ArgumentNullException.ThrowIfNull(archetype);
+
+        _stats.Clear();
+        _mechanicLibrary.Clear();
+        _activeContexts.Clear();
+        _archetype = archetype;
         InitializeFromStatSheet(archetype, new HashSet<EntityStatSheet>());
+
+        foreach (var stat in _stats)
+        {
+            NotifyGlobalListeners(stat.Key, stat.Value.GetValueAsVariant(), StartNoticeRound(stat.Key));
+        }
     }
 
     private void InitializeFromStatSheet(EntityStatSheet archetype, HashSet<EntityStatSheet> visited)
@@ -64,8 +78,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             throw new InvalidOperationException(
                 $"Circular stat sheet inheritance detected: '{archetype.ResourceName}' was already visited in the inheritance chain.");
         }
-
-        _archetype = archetype;
 
         // --- 0. Inheritance: Initialize from base sheet first (if present) ---
         // This creates the "prototype chain" - base values are loaded first,
@@ -86,13 +98,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             // Look up the specific strategy assigned in the archetype for this attribute.
             archetype.UniversalAttributeStrategies.TryGetValue(attribute, out var specificStrategy);
 
-            // If this attribute already exists (from base sheet), unsubscribe old handler first
-            if (_stats.TryGetValue(attribute, out var existingProp))
-            {
-                // Note: We can't easily unsubscribe lambdas, but replacing the property
-                // effectively orphans the old subscription (it will be GC'd)
-            }
-
             var prop = GetAttributeStrategy(attribute, baseValue, specificStrategy);
             _stats[attribute] = prop;
 
@@ -108,19 +113,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         {
             _mechanicLibrary[mechanicType] = mechanicData;
         }
-
-        // --- 3. Post-Initialization Notification ---
-        // Only emit notifications at the top level (when recursion is complete)
-        // We check if this is the "leaf" archetype (the one originally passed in)
-        // by checking if _archetype matches. Since we set _archetype at the start,
-        // it will be the original archetype at this point.
-        if (_archetype == archetype)
-        {
-            foreach (var stat in this._stats)
-            {
-                OnStatChanged?.Invoke(stat.Key, stat.Value.GetValueAsVariant());
-            }
-        }
     }
 
     // --- Public Events ---
@@ -135,6 +127,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     public event Action<Attribute, Variant> OnStatChanged = null!;
 
     private readonly Dictionary<Attribute, Action<Variant>> _subscriptions = new();
+    private readonly Dictionary<Attribute, int> _noticeRounds = new();
 
     public void Subscribe(Attribute attribute, Action<Variant> callback)
     {
@@ -162,14 +155,35 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
     private void NotifySubscribers(Attribute attribute, Variant newValue)
     {
+        var round = StartNoticeRound(attribute);
+
         // 1. Invoke the global event (legacy support + global listeners)
-        OnStatChanged?.Invoke(attribute, newValue);
+        if (!NotifyGlobalListeners(attribute, newValue, round)) { return; }
 
         // 2. Invoke specific subscribers
-        if (_subscriptions.TryGetValue(attribute, out var callback))
+        if (!_subscriptions.TryGetValue(attribute, out var callbacks)) { return; }
+        foreach (Action<Variant> callback in callbacks.GetInvocationList())
         {
-            callback?.Invoke(newValue);
+            callback(newValue);
+            if (_noticeRounds[attribute] != round) { return; }
         }
+    }
+
+    // A listener that changes the stat re-enters and tells every listener the newer value, so the older round stops.
+    private int StartNoticeRound(Attribute attribute)
+    {
+        _noticeRounds.TryGetValue(attribute, out var round);
+        return _noticeRounds[attribute] = round + 1;
+    }
+
+    private bool NotifyGlobalListeners(Attribute attribute, Variant value, int round)
+    {
+        foreach (var listener in OnStatChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
+        {
+            ((Action<Attribute, Variant>)listener)(attribute, value);
+            if (_noticeRounds[attribute] != round) { return false; }
+        }
+        return true;
     }
 
     // --- Public API ---
@@ -262,6 +276,9 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     /// Merges stats and modifiers from another controller into this one.
     /// If an attribute exists in both, only modifiers are transferred.
     /// If it only exists in the source, the whole property (Base + Strategy + Modifiers) is copied.
+    /// Each application keeps its id, so a handle from <paramref name="source"/> also works here and a second call
+    /// adds nothing. The source's context holds come too, so they can be released here; a context already held here
+    /// keeps its own modifiers and the larger of the two hold counts.
     /// </summary>
     public void InheritModifiers(StatController source)
     {
@@ -277,8 +294,16 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             else
             {
                 // Case 2: Attribute exists. Transfer ONLY modifiers.
-                sourceProp.TransferModifiersTo(targetProp);
+                sourceProp.TransferModifiersTo(targetProp,
+                    owner => owner is StatContext context && _activeContexts.ContainsKey(context));
             }
+        }
+
+        // After the transfer, which reads the holds this controller had before it.
+        foreach (var (context, holds) in source._activeContexts)
+        {
+            _activeContexts.TryGetValue(context, out var ownHolds);
+            _activeContexts[context] = Math.Max(ownHolds, holds);
         }
     }
 
@@ -294,8 +319,8 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             {
                 // 2. As the Facade, the StatController is responsible for creating the
                 // public-facing handle, packaging the internal ID with the routing
-                // information (the property itself). This is the correct separation of concerns.
-                handle = new ModifierHandle(property, newId);
+                // information (the attribute). This is the correct separation of concerns.
+                handle = new ModifierHandle(attribute, newId);
                 return true;
             }
         }
@@ -335,9 +360,11 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         {
             return;
         }
-        // The handle provides all the necessary information for a direct, efficient removal.
-        // We know exactly which property to talk to and which ID to remove. No searching is needed.
-        handle.Property.RemoveModifier(handle.ModifierId);
+        // Resolved against this controller's own stats: a copy holds the same ids as its original.
+        if (handle.Target is Attribute attribute && _stats.TryGetValue(attribute, out var property))
+        {
+            property.RemoveModifier(handle.ModifierId);
+        }
     }
 
     public void RemoveAllModifiersFromSource(object owner)
