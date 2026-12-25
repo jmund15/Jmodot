@@ -241,7 +241,7 @@ public partial class SoundEffectComponent : Node, IComponent
         => director.Play(new SoundRequest(sound, CurrentPosition()));
 
     private Vector3 CurrentPosition()
-        => GetParent<Node3D>()?.GlobalPosition ?? Vector3.Zero;
+        => GetParentOrNull<Node3D>()?.GlobalPosition ?? Vector3.Zero;
 
     private void StartCadence(SoundProfile sound, float interval, StringName animName)
     {

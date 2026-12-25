@@ -23,7 +23,7 @@ public partial class DroppableComponent3D : Node3D, IDroppable3D
 
     public override void _Ready()
     {
-        _body = GetParent<CharacterBody3D>();
+        _body = GetParentOrNull<CharacterBody3D>();
         if (_body == null)
         {
             JmoLogger.Error(this, "DroppableComponent3D must be a child of a CharacterBody3D to settle.");
