@@ -27,6 +27,9 @@ public static class CodeWarmup
     private static int _next = -1;
     private static int _compiled;
 
+    /// <summary>True once <see cref="Start"/> has been called.</summary>
+    public static bool IsStarted => Volatile.Read(ref _started) != 0;
+
     /// <summary>True once the pass has ended, whether it finished, failed or was stopped.</summary>
     public static bool IsDone => _done;
 

@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Shared;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using Core.Shared;
@@ -18,7 +19,8 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
     private const string LibraryNamespace = "Jmodot";
 
     private static readonly SceneSingletonSlot<RuntimeHooks> Slot = new();
-    private static bool _isLoggingException;
+    // Per thread: it only has to stop a thread from hearing itself.
+    [ThreadStatic] private static bool _isLoggingException;
 
     /// <summary>The namespaces of the game's own code, by prefix. The library's are always included.</summary>
     [Export] public string[] GameNamespaces { get; set; } = [];
@@ -39,26 +41,30 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
 
     public static string AbsenceRemedy => "Add a RuntimeHooks node to the autoload scene.";
 
-    /// <summary>True while warm-up is wanted and has not ended, so that a caller may wait for it.</summary>
-    public bool IsWarmupPending => WarmUpCode && !CodeWarmup.IsDone;
+    /// <summary>True while a warm-up that was started has not ended, so that a caller may wait for it.</summary>
+    public bool IsWarmupPending => WarmUpCode && CodeWarmup.IsStarted && !CodeWarmup.IsDone;
 
     // A slot left blank in the Inspector would match every namespace.
     private IEnumerable<string> Namespaces => GameNamespaces.Prepend(LibraryNamespace).Where(name => !string.IsNullOrEmpty(name));
 
-    public override void _EnterTree() => Slot.Claim(this);
-
-    public override void _ExitTree() => Slot.Release(this);
-
-    public override void _Ready()
+    public override void _EnterTree()
     {
-        if (Instance != this) { return; }
+        if (!Slot.Claim(this)) { return; }
 
+        // Here and not in _Ready: the whole scene enters the tree before its first node is ready.
         if (LogExceptions)
         {
             this.BindStaticWhileInTree<EventHandler<FirstChanceExceptionEventArgs>>(OnFirstChanceException,
                 static h => AppDomain.CurrentDomain.FirstChanceException += h,
                 static h => AppDomain.CurrentDomain.FirstChanceException -= h);
         }
+    }
+
+    public override void _ExitTree() => Slot.Release(this);
+
+    public override void _Ready()
+    {
+        if (Instance != this) { return; }
 
         // The root leaves the tree only when the engine shuts down, before it deletes any node. This node has left the
         // tree by then, so the connection must not end with its own exit.
@@ -81,8 +87,9 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
 
     // The test framework reports its own exceptions.
     internal bool IsGameCode(string stackTrace) =>
-        !stackTrace.Contains("gdUnit4", StringComparison.OrdinalIgnoreCase)
-        && Namespaces.Any(name => stackTrace.Contains(name, StringComparison.Ordinal));
+        !IsTestFramework(stackTrace) && Namespaces.Any(name => stackTrace.Contains(name, StringComparison.Ordinal));
+
+    private static bool IsTestFramework(string text) => text.Contains("gdUnit4", StringComparison.OrdinalIgnoreCase);
 
     // The engine's C# bridge sends an unhandled exception to the editor's debugger panel only, so it is caught here,
     // where it is thrown, to reach the log file too.
@@ -90,18 +97,43 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
     {
         if (_isLoggingException) { return; }
 
-        var exception = args.Exception;
-        if (exception.StackTrace is not { } stackTrace || !IsGameCode(stackTrace)) { return; }
-
         try
         {
             _isLoggingException = true;
-            JmoLogger.LogUnhandledException(exception);
+            var exception = args.Exception;
+            if (exception.StackTrace is not { } thrownAt || IsTestFramework(thrownAt)) { return; }
+
+            if (IsGameCode(thrownAt))
+            {
+                JmoLogger.LogUnhandledException(exception);
+            }
+            else if (FindGameCaller(new StackTrace()) is { } caller)
+            {
+                JmoLogger.LogUnhandledException(exception, caller);
+            }
         }
         finally
         {
             _isLoggingException = false;
         }
+    }
+
+    // A trace read this early holds only the frame that threw, so a .NET method that game code called names no game
+    // code. The thread's own stack does: the nearest frame of the game or of the test framework answers.
+    private string? FindGameCaller(StackTrace thread)
+    {
+        var namespaces = Namespaces.ToArray();
+        foreach (var frame in thread.GetFrames())
+        {
+            var method = frame.GetMethod();
+            if (method?.DeclaringType is not { FullName: { } type } || method.DeclaringType == typeof(RuntimeHooks))
+            {
+                continue;
+            }
+            if (IsTestFramework(type)) { return null; }
+            if (namespaces.Any(name => type.StartsWith(name, StringComparison.Ordinal))) { return $"{type}.{method.Name}"; }
+        }
+        return null;
     }
 
     private void OnEngineShutdown()
