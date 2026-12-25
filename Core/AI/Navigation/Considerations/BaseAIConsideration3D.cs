@@ -165,7 +165,7 @@ public abstract partial class BaseAIConsideration3D : Resource
         // 4. Apply all subjective modifiers to the scores.
         foreach (var modifier in _modifiers)
         {
-            modifier.Modify(ref baseScores, context3D, blackboard);
+            modifier?.Modify(ref baseScores, context3D, blackboard);
         }
 
         // 5. Final clamp + mask derivation + channel routing. The clamp sits BEFORE the Weight

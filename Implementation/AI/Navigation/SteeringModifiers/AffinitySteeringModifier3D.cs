@@ -21,6 +21,8 @@ public partial class AffinitySteeringModifier3D : SteeringConsiderationModifier3
     [Export, RequiredExport] private Affinity _affinityToMeasure = null!;
     [Export, RequiredExport] private Curve _responseCurve = null!;
 
+    private bool _warnedAbsent;
+
     public override void Modify(ref Dictionary<Vector3, float> scores, SteeringDecisionContext3D context, IBlackboard blackboard)
     {
         // --- Configuration Validation ---
@@ -43,10 +45,15 @@ public partial class AffinitySteeringModifier3D : SteeringConsiderationModifier3
         if (!affinities.TryGetAffinity(this._affinityToMeasure, out float affinityValue))
         {
             // This is a recoverable state; the AI just doesn't have this personality trait.
-            JmoLogger.Warning(
-                this,
-                "AffinitySteeringModifier could not find the affinity '{0}' in the AIAffinitiesComponent. It will be skipped.",
-                blackboard.Get<Node>(BBDataSig.Agent), this._affinityToMeasure.AffinityName);
+            if (!this._warnedAbsent)
+            {
+                this._warnedAbsent = true;
+                JmoLogger.Warning(
+                    this,
+                    $"AffinitySteeringModifier could not find the affinity '{this._affinityToMeasure.AffinityName}' in the AIAffinitiesComponent. It will be skipped.",
+                    blackboard.Get<Node>(BBDataSig.Agent));
+            }
+
             return;
         }
 

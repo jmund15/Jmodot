@@ -176,7 +176,7 @@ public partial class AIPerceptionManager2D : Node, IGodotNodeInterface
     public IEnumerable<Perception2DInfo> GetSensedByCollLayer(int collLayer)
     {
         return this._memoryByTarget.Keys.OfType<CollisionObject2D>()
-            .Where(obj => obj.GetCollisionLayerValue(collLayer))
+            .Where(obj => GodotObject.IsInstanceValid(obj) && obj.GetCollisionLayerValue(collLayer))
             .Select(obj => this._memoryByTarget[obj]);
     }
 

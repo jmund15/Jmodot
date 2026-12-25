@@ -28,16 +28,14 @@ public partial class AffinityCurveModifier : ConsiderationModifier
     /// </summary>
     [Export, RequiredExport] private Curve _responseCurve = null!;
 
+    private bool _warned;
+
     public override float Modify(float baseScore, IBlackboard blackboard)
     {
         // A missing curve is a configuration error, so we fail gracefully and log it.
         if (this._responseCurve == null)
         {
-            JmoLogger.Warning(
-                this,
-                "AffinityCurveModifier on {0} is missing a ResponseCurve resource. Returning base score unmodified.",
-                blackboard.Get<Node>(BBDataSig.Agent),
-                blackboard.Get<Node>(BBDataSig.Agent)!.Name);
+            WarnOnce(blackboard, "is missing a ResponseCurve resource");
             return baseScore;
         }
 
@@ -45,11 +43,7 @@ public partial class AffinityCurveModifier : ConsiderationModifier
         // Get would THROW on — defeating the graceful base-score path below. TryGet returns false.
         if (!blackboard.TryGet<AIAffinitiesComponent>(BBDataSig.Affinities, out var affinities) || affinities == null)
         {
-            JmoLogger.Warning(
-                this,
-                "AffinityCurveModifier on {0} could not find an AIAffinitiesComponent in the blackboard. Returning base score unmodified.",
-                blackboard.Get<Node>(BBDataSig.Agent),
-                blackboard.Get<Node>(BBDataSig.Agent)!.Name);
+            WarnOnce(blackboard, "could not find an AIAffinitiesComponent in the blackboard");
             // If this AI has no affinities, there's nothing to measure, so we don't modify.
             return baseScore;
         }
@@ -57,11 +51,7 @@ public partial class AffinityCurveModifier : ConsiderationModifier
         // 1. Get the current value of the chosen affinity (e.g., Fear = 0.8).
         if (!affinities.TryGetAffinity(this._affinityToMeasure, out float affinityValue))
         {
-            JmoLogger.Warning(
-                this,
-                $"AffinityCurveModifier on {blackboard.Get<Node>(BBDataSig.Agent)!.Name} could not find the affinity '{this._affinityToMeasure.AffinityName}' in the AIAffinitiesComponent. Returning base score unmodified.",
-                blackboard.Get<Node>(BBDataSig.Agent)
-                );
+            WarnOnce(blackboard, $"could not find the affinity '{this._affinityToMeasure.AffinityName}' in the AIAffinitiesComponent");
             return baseScore;
         }
 
@@ -71,6 +61,14 @@ public partial class AffinityCurveModifier : ConsiderationModifier
 
         // 3. Apply the multiplier to the base score.
         return baseScore * multiplier;
+    }
+
+    private void WarnOnce(IBlackboard blackboard, string problem)
+    {
+        if (this._warned) { return; }
+        this._warned = true;
+        var agent = blackboard.Get<Node>(BBDataSig.Agent);
+        JmoLogger.Warning(this, $"AffinityCurveModifier on {agent?.Name} {problem}. Returning base score unmodified.", agent);
     }
 
     #region Test Helpers

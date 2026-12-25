@@ -1,8 +1,10 @@
 namespace Jmodot.Implementation.AI.Navigation.SteeringModifiers;
 
 using System.Collections.Generic;
+using BB;
 using Core.AI.BB;
 using Core.AI.Navigation.SteeringModifiers;
+using Shared;
 
 /// <summary>
 ///     Modifies the output of a steering consideration by applying a time-varying noise value.
@@ -40,7 +42,11 @@ public partial class NoiseSteeringModifier3D : SteeringConsiderationModifier3D
         }
 
         // Get a noise value between -1 and 1
-        var time = (float)(Jmodot.Implementation.Shared.GameClock.NowSeconds * this._noiseTimeScale);
+        // One resource serves many creatures; the seed keeps them out of step.
+        var phase = blackboard != null && blackboard.TryGet(BBDataSig.EntitySeed, out int seed)
+            ? SeedManager.DeriveMillionth(seed, SeedKinds.SteeringNoise) / 1000f
+            : 0f;
+        var time = (float)(GameClock.NowSeconds * this._noiseTimeScale) + phase;
         var noiseValue = this._noise.GetNoise1D(time);
 
         // Calculate the final influence multiplier
