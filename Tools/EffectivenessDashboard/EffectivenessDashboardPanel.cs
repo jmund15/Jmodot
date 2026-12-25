@@ -271,7 +271,7 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
     private static string TooltipFor(GridCell cell)
     {
         var text = $"{cell.Attacker.CategoryName} × {cell.Defender.CategoryName}: {FormatCell(cell)}";
-        return EffectivenessGridModel.MaterializingIsSemanticChange(cell)
+        return EffectivenessGridModel.OwnRowMultipliesOnTop(cell)
             ? text + "\nInherited from an ancestor's row. A row of its own for this pair changes more than the number: "
                    + "for a participant with several categories it multiplies on top, even at the same value."
             : text;

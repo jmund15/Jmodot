@@ -60,12 +60,10 @@ public static class EffectivenessGridModel
     }
 
     /// <summary>
-    ///     Whether materializing this cell as an explicit chart row is a SEMANTIC change. Only an
-    ///     INHERITED cell adds a distinct multiplicative factor when authored (a multi-category
-    ///     participant gains an explicit row even at the same displayed value); authoring an
-    ///     already-authored or default cell is not a semantic change.
+    ///     Whether a chart row of its own for this pair multiplies on top of the number the cell shows. It does
+    ///     for an inherited cell: a participant with several categories then takes both rows, even at the same value.
     /// </summary>
-    public static bool MaterializingIsSemanticChange(GridCell cell) =>
+    public static bool OwnRowMultipliesOnTop(GridCell cell) =>
         cell.Provenance == GridCellProvenance.InheritedFromAncestor;
 
     private static GridCell Classify(Category attacker, Category defender, IReadOnlyList<EffectivenessEntry> entries)

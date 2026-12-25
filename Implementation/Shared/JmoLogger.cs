@@ -71,7 +71,7 @@ public static class JmoLogger
     }
 
     /// <summary>
-    /// Whether <see cref="Debug(object,string,Node?,string,int,string)"/> messages are emitted — a view over <see cref="MinimumLevel"/>,
+    /// Whether <see cref="Debug(object,string,Node,string,int,string)"/> messages are emitted — a view over <see cref="MinimumLevel"/>,
     /// not independent state. Setting it false returns the threshold to <see cref="LogLevel.Info"/>
     /// rather than silencing Info as well, matching what the flag meant before the threshold existed.
     /// </summary>

@@ -242,7 +242,7 @@ public partial class AISteeringProcessor3D : Node, IBlackboardProvider
 
     /// <summary>
     /// When true, emits a standing per-N-frame <c>[Steering]</c> attribution line via
-    /// <see cref="JmoLogger.Debug(object,string,Node?,string,int,string)"/> (chosen/committed bins + top-3 bins with the dominant
+    /// <see cref="JmoLogger.Debug(object,string,Node,string,int,string)"/> (chosen/committed bins + top-3 bins with the dominant
     /// contributor each). A permanent gate — NOT an ephemeral <c>[DIAG-*]</c> diagnostic.
     /// </summary>
     [ExportGroup("Debug")]
