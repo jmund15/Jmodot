@@ -306,6 +306,23 @@ using Shared.GodotExceptions;
 
 
 
+        // Siblings are asked from the top, so an Unstoppable rule listed below a weaker one loses a same-tick tie.
+        // A Final state may sit first: winning that tie for good is what its guard says.
+        private IEnumerable<string> RuleOrderWarnings()
+        {
+            var states = GetChildren().OfType<State>().Where(state => state.EntryRules.Any(CanFire)).ToList();
+            var first = states.Find(state => state.EntryRules.Any(rule => CanFire(rule) && rule.Strength == EntryStrength.Unstoppable));
+            if (first == null) { yield break; }
+
+            foreach (var above in states.TakeWhile(state => state != first).Where(state => state.Guard != StateGuard.Final))
+            {
+                yield return $"'{above.Name}' is listed above '{first.Name}', whose entry rule is Unstoppable, so '{above.Name}' " +
+                             $"wins when both pass on one tick. Move '{first.Name}' above it.";
+            }
+        }
+
+        private static bool CanFire(StateEntryRule? rule) => rule != null && rule.Conditions.Count > 0;
+
         private State? FindStartState()
             => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);
 
@@ -321,6 +338,8 @@ using Shared.GodotExceptions;
             {
                 warnings.Add("InitialSubState must be a direct child of this CompoundState.");
             }
+
+            warnings.AddRange(RuleOrderWarnings());
 
             // Important: Concatenate warnings from the base class to include its checks.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
