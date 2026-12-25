@@ -123,10 +123,29 @@ public class MovementProcessor2D : IMovementProcessor2D
         _controller.Move();
         this.ResolveSlideImpacts(combined);
 
-        // --- 6. Isolate collision delta and apply to base velocity only ---
+        // --- 6. Keep what collision changed, drop the offset ---
         var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        _controller.SetVelocity(WithoutOffset(baseVelocity, combined, postCollision));
+    }
+
+    /// <summary>
+    /// The velocity to carry into the next tick: what collision did to the move, without the offset. A surface
+    /// that stopped an offset took away motion the body never stored, so it leaves no speed away from itself.
+    /// </summary>
+    private Vector2 WithoutOffset(Vector2 baseVelocity, Vector2 combined, Vector2 postCollision)
+    {
+        var kept = baseVelocity + (postCollision - combined);
+        if (_owner is not CharacterBody2D body) { return kept; }
+
+        for (int i = 0; i < body.GetSlideCollisionCount(); i++)
+        {
+            var normal = body.GetSlideCollision(i).GetNormal();
+            var earned = Mathf.Max(0f, Mathf.Max(baseVelocity.Dot(normal), postCollision.Dot(normal)));
+            var excess = kept.Dot(normal) - earned;
+            if (excess > 0f) { kept -= normal * excess; }
+        }
+
+        return kept;
     }
 
     private void ResolveSlideImpacts(Vector2 moveVelocity)
@@ -178,10 +197,9 @@ public class MovementProcessor2D : IMovementProcessor2D
         _controller.Move();
         this.ResolveSlideImpacts(combined);
 
-        // 5. Apply collision delta to base velocity only
+        // 5. Keep what collision changed, drop the offset
         var postCollision = _controller.Velocity;
-        var collisionDelta = postCollision - combined;
-        _controller.SetVelocity(baseVelocity + collisionDelta);
+        _controller.SetVelocity(WithoutOffset(baseVelocity, combined, postCollision));
     }
 
     /// <summary>
