@@ -46,6 +46,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     [Export(PropertyHint.Range, "0.0,60.0,0.1")] public float RepickInterval { get; private set; }
 
     public override bool EndsItself => SucceedOnReach;
+    public override bool CanFail => false;
 
     private bool HasValidReachDistance => ReachDistance > 0f && float.IsFinite(ReachDistance);
     private bool HasValidPickRetryDelay => PickRetryDelay >= 0f && float.IsFinite(PickRetryDelay);

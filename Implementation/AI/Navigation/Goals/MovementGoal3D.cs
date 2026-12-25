@@ -61,6 +61,9 @@ public abstract partial class MovementGoal3D : Resource, IResourceConfigurationW
     /// </summary>
     public virtual bool EndsItself => true;
 
+    /// <summary>Whether this goal can report Failed, such as when its target is gone.</summary>
+    public virtual bool CanFail => true;
+
     /// <summary>The distance geometry this goal acts in, or null when it has none.</summary>
     public virtual GoalDistanceBand? DistanceBand => null;
 

@@ -77,6 +77,7 @@ public partial class MoveAction : SteeringBehaviorAction
     }
 
     public override bool EndsItself => Goal == null || Goal.EndsItself;
+    public override bool CanFailEarly => base.CanFailEarly || Goal is { CanFail: true };
 
     private string GoalName()
         => Goal == null ? "?" : Goal.RowLabel();

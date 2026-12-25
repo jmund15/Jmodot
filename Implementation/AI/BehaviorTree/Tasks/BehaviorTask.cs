@@ -395,14 +395,18 @@ using Shared.GodotExceptions;
 
         private string? TimeUpWarning()
         {
-            if (GetParent() is not Composites.CompositeTask composite
-                || composite.TimeUpResultFor(this) is not { } needed || needed == WhenTimeIsUp)
+            for (var branch = this; branch.GetParent() is Composites.CompositeTask composite; branch = composite)
             {
-                return null;
+                if (composite.TimeUpResultFor(branch) is { } needed)
+                {
+                    return needed == WhenTimeIsUp
+                        ? null
+                        : $"Only its Time Limit ends '{Name}', and with When Time Is Up on {WhenTimeIsUp} the steps "
+                            + $"after '{branch.Name}' never run. Set it to {needed}.";
+                }
+                if (composite.HasTimeLimit || composite.SucceedsWithout(branch)) { return null; }
             }
-
-            return $"Only its Time Limit ends '{Name}', and with When Time Is Up on {WhenTimeIsUp} the steps after it "
-                + $"never run. Set it to {needed}.";
+            return null;
         }
 
         public override string[] _GetConfigurationWarnings()
