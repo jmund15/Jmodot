@@ -960,14 +960,7 @@ using AI.BB;
             // 1. Check explicit combat exceptions first (sibling spells) - ALWAYS checked
             // ICombatExceptionProvider allows any owner to provide combat-level exceptions
             // without depending on physics exceptions which only work for PhysicsBody3D.
-            if (Owner is ICombatExceptionProvider exceptionProvider)
-            {
-                var combatExceptions = exceptionProvider.CombatExceptionIds;
-                if (combatExceptions != null && combatExceptions.Contains(target.GetInstanceId()))
-                {
-                    return true;
-                }
-            }
+            if (Owner is ICombatExceptionProvider provider && provider.Excepts(target)) { return true; }
 
             // 2. Skip physics exception check in continuous mode.
             // Physics exceptions are added by PiercePhysicsStrategy for MoveAndSlide pass-through.

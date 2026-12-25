@@ -1,10 +1,11 @@
 namespace Jmodot.Core.Combat;
 
 using System.Collections.Generic;
+using Godot;
 
 /// <summary>
 /// Interface for entities that provide explicit combat-level exceptions.
-/// Hitboxes check this to skip hits against excepted targets.
+/// Hitboxes check this to skip hits against excepted targets, and carrying areas to leave them alone.
 /// </summary>
 /// <remarks>
 /// This solves the Area3D/PhysicsBody3D collision exception gap:
@@ -28,4 +29,7 @@ public interface ICombatExceptionProvider
     /// The hitbox checks if the target's instance ID is in this set before processing hits.
     /// </remarks>
     HashSet<ulong>? CombatExceptionIds { get; }
+
+    /// <summary>Whether <paramref name="target"/> is excepted at this moment.</summary>
+    bool Excepts(Node target) => CombatExceptionIds?.Contains(target.GetInstanceId()) == true;
 }
