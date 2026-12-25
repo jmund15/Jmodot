@@ -104,7 +104,9 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IReso
     /// manager, worded under the Target slot like this term's own resource warnings.
     /// </summary>
     public string[] GetAgentWarnings(Node agent)
-        => ConfigWarnings.AgentSlotWarnings("Target", Target, agent);
+        => Target == null
+            ? ConfigWarnings.PrimaryTargetPublisher(agent)
+            : ConfigWarnings.AgentSlotWarnings("Target", Target, agent);
 
     #region Effective Parameter Accessors
 

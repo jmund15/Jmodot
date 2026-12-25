@@ -37,6 +37,10 @@ using Strategies;
 [GlobalClass]
 public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 {
+    /// <summary>
+    ///     How a memory of something this sensor saw fades. Empty uses the perception manager's default.
+    ///     A decay on the seen thing's own identity wins over both.
+    /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
 
     [ExportGroup("Filtering")]
@@ -558,8 +562,6 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     private void EmitPercept(Node3D body, IIdentifiable identifiable, float confidence)
     {
-        if (_defaultDecayStrategy == null) { return; }
-
         var identity = identifiable.GetIdentity();
         if (!AdmitsIdentity(identity)) { return; }
         var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;
