@@ -39,11 +39,7 @@ public partial class MusicPlayer : Node
     public StringName Bus { get; set; } = "Music";
 
     /// <summary>The track that is heard now or is fading in, or null when none is asked for.</summary>
-    public MusicTrack? Current => _holds.Values
-        .OrderByDescending(request => request.Rank)
-        .ThenByDescending(request => request.Order)
-        .Select(request => request.Track)
-        .FirstOrDefault();
+    public MusicTrack? Current { get; private set; }
 
     /// <summary>
     /// Asks for <paramref name="track"/> until <paramref name="owner"/> releases it or leaves play. A second hold by one
@@ -84,11 +80,10 @@ public partial class MusicPlayer : Node
     /// <summary>Moves every fade on by <paramref name="realSeconds"/>.</summary>
     internal void Advance(double realSeconds)
     {
-        var winner = Current;
         for (int i = _voices.Count - 1; i >= 0; i--)
         {
             var voice = _voices[i];
-            bool heard = voice.Track == winner;
+            bool heard = voice.Track == Current;
             float seconds = heard ? voice.Track.FadeInSeconds : voice.Track.FadeOutSeconds;
             float target = heard ? 1f : 0f;
             // A fade of 0, or one that is not a number, jumps.
@@ -97,9 +92,7 @@ public partial class MusicPlayer : Node
             bool silent = !heard && voice.Level <= 0f;
             if (silent && !IsHeld(voice.Track))
             {
-                _voices.RemoveAt(i);
-                voice.Output.Stop();
-                voice.Output.QueueFree();
+                End(voice);
                 continue;
             }
             voice.Output.StreamPaused = silent;
@@ -114,6 +107,11 @@ public partial class MusicPlayer : Node
 
     private void OnHoldsChanged()
     {
+        Current = _holds.Values
+            .OrderByDescending(request => request.Rank)
+            .ThenByDescending(request => request.Order)
+            .Select(request => request.Track)
+            .FirstOrDefault();
         if (Current is { } winner && _voices.TrueForAll(voice => voice.Track != winner)) { _voices.Add(Start(winner)); }
         Advance(0.0);
     }
@@ -121,14 +119,23 @@ public partial class MusicPlayer : Node
     private MusicVoice Start(MusicTrack track)
     {
         var output = new AudioStreamPlayer { Stream = track.Stream, Bus = ResolveBus(), VolumeDb = Loudness(0f) };
+        var voice = new MusicVoice(track, output);
         AddChild(output);
-        // A file that is not set to loop ends while it is still wanted.
+        // A file that is not set to loop ends: while it is still wanted, or while it fades away.
         output.Finished += () =>
         {
             if (IsHeld(track)) { output.Play(); }
+            else { End(voice); }
         };
         output.Play();
-        return new MusicVoice(track, output);
+        return voice;
+    }
+
+    private void End(MusicVoice voice)
+    {
+        _voices.Remove(voice);
+        voice.Output.Stop();
+        voice.Output.QueueFree();
     }
 
     private StringName ResolveBus()
