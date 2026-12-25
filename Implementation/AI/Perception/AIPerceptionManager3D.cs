@@ -430,20 +430,27 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     /// <summary>
     ///     Finds the most prominent (highest confidence) active memory belonging to a specific category. This is a highly
-    ///     performant query.
+    ///     performant query. Among equally confident memories, the one nearest <paramref name="nearestTo"/> wins;
+    ///     without it, which of them is returned is unspecified.
     /// </summary>
-    public Perception3DInfo? GetBestMemoryForCategory(Category category)
+    public Perception3DInfo? GetBestMemoryForCategory(Category category, Vector3? nearestTo = null)
     {
         var memorySet = GetSensedByCategory(category);
 
         Perception3DInfo bestMatch = null;
         var maxConfidence = -1.0f;
+        var bestDistance = float.PositiveInfinity;
 
         foreach (var info in memorySet)
         {
-            if (info.IsActive && info.CurrentConfidence > maxConfidence)
+            if (!info.IsActive) { continue; }
+
+            var confidence = info.CurrentConfidence;
+            var distance = nearestTo?.DistanceSquaredTo(info.LastKnownPosition) ?? 0f;
+            if (confidence > maxConfidence || (confidence == maxConfidence && distance < bestDistance))
             {
-                maxConfidence = info.CurrentConfidence;
+                maxConfidence = confidence;
+                bestDistance = distance;
                 bestMatch = info;
             }
         }
@@ -454,7 +461,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     public IEnumerable<Perception3DInfo> GetSensedByCollLayer(int collLayer)
     {
         return this._memoryByTarget.Keys.OfType<CollisionObject3D>()
-            .Where(obj => obj.GetCollisionLayerValue(collLayer))
+            .Where(obj => IsInstanceValid(obj) && obj.GetCollisionLayerValue(collLayer))
             .Select(obj => this._memoryByTarget[obj]);
     }
 
