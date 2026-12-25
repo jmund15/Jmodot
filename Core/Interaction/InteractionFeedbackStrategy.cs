@@ -9,7 +9,7 @@ namespace Jmodot.Core.Interaction;
 /// target. Follows the Resource-Strategy precedent so designers swap strategies in the Inspector
 /// without code changes.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class InteractionFeedbackStrategy : Resource
 {
     /// <summary>Called once when the owning interactable becomes the active interaction target.</summary>

@@ -8,7 +8,7 @@ using Jmodot.Core.Shared.Attributes;
 /// A data container for configuring how a component provides itself to the blackboard.
 /// Use this as an [Export] property in components that implement IBlackboardProvider.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class BlackboardProvisionConfig : Resource
 {
     [Export]

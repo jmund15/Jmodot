@@ -8,7 +8,7 @@ using System.Collections.Generic;
 /// with a set of variants (like direction, style, etc.) to produce a final, playable animation name.
 /// This decouples the naming logic from the animation components entirely.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class AnimationNamingConvention : Resource
 {
     /// <summary>

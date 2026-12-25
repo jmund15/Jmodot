@@ -17,7 +17,7 @@ using Jmodot.Core.Shared.Attributes;
 /// the holder physically holds. Concrete verbs release via the grabbable, then stop the hold on
 /// <see cref="IGrabbable3D.PhysicalBody"/>.</para>
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class ReleaseVerb : Resource
 {
     /// <summary>The button that lets go of the held object in this way.</summary>
