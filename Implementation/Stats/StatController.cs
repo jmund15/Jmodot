@@ -50,11 +50,25 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     ///     Supports inheritance: if the archetype has a BaseStatSheet, those values are loaded first,
     ///     then the current sheet's values override them.
     /// </summary>
+    /// <remarks>
+    ///     Replaces everything the controller held: stats, modifiers, mechanics and context holds. Listeners stay.
+    ///     <see cref="OnStatChanged"/> is raised once per stat, after the whole chain has loaded.
+    /// </remarks>
     /// <param name="archetype">The data template used to define this entity's stats.</param>
     public void InitializeFromStatSheet(EntityStatSheet archetype)
     {
         ArgumentNullException.ThrowIfNull(archetype);
+
+        _stats.Clear();
+        _mechanicLibrary.Clear();
+        _activeContexts.Clear();
+        _archetype = archetype;
         InitializeFromStatSheet(archetype, new HashSet<EntityStatSheet>());
+
+        foreach (var stat in _stats)
+        {
+            OnStatChanged?.Invoke(stat.Key, stat.Value.GetValueAsVariant());
+        }
     }
 
     private void InitializeFromStatSheet(EntityStatSheet archetype, HashSet<EntityStatSheet> visited)
@@ -64,8 +78,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             throw new InvalidOperationException(
                 $"Circular stat sheet inheritance detected: '{archetype.ResourceName}' was already visited in the inheritance chain.");
         }
-
-        _archetype = archetype;
 
         // --- 0. Inheritance: Initialize from base sheet first (if present) ---
         // This creates the "prototype chain" - base values are loaded first,
@@ -86,13 +98,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             // Look up the specific strategy assigned in the archetype for this attribute.
             archetype.UniversalAttributeStrategies.TryGetValue(attribute, out var specificStrategy);
 
-            // If this attribute already exists (from base sheet), unsubscribe old handler first
-            if (_stats.TryGetValue(attribute, out var existingProp))
-            {
-                // Note: We can't easily unsubscribe lambdas, but replacing the property
-                // effectively orphans the old subscription (it will be GC'd)
-            }
-
             var prop = GetAttributeStrategy(attribute, baseValue, specificStrategy);
             _stats[attribute] = prop;
 
@@ -107,19 +112,6 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         foreach (var (mechanicType, mechanicData) in archetype.MechanicLibrary)
         {
             _mechanicLibrary[mechanicType] = mechanicData;
-        }
-
-        // --- 3. Post-Initialization Notification ---
-        // Only emit notifications at the top level (when recursion is complete)
-        // We check if this is the "leaf" archetype (the one originally passed in)
-        // by checking if _archetype matches. Since we set _archetype at the start,
-        // it will be the original archetype at this point.
-        if (_archetype == archetype)
-        {
-            foreach (var stat in this._stats)
-            {
-                OnStatChanged?.Invoke(stat.Key, stat.Value.GetValueAsVariant());
-            }
         }
     }
 
