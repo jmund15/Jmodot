@@ -90,6 +90,7 @@ public partial class State : Node, IState
 
     private List<StateMove> _moves = new();
     private bool _entering;
+    private bool _awaitsSettle;
     private bool _loggedNoNext;
     private (State? Next, bool Urgent)? _waitingFinish;
     private readonly HashSet<MoveRule> _loggedStops = new();
@@ -211,6 +212,7 @@ public partial class State : Node, IState
         _loggedStops.Clear();
         _loggedNoNext = false;
         _waitingFinish = null;
+        _awaitsSettle = false;
         _statContextRegistration.Apply();
         _quirkRegistration.Register();
         ClaimMovement();
@@ -247,10 +249,20 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// Template Method: Per-physics-frame processing. Do not override. Override OnProcessPhysics for custom logic; transitions are checked after this hook on the physics tick.
+    /// Template Method: Per-physics-frame processing, called on the state at the top of a machine. Do not override.
+    /// Every active state runs <see cref="OnProcessPhysics"/> and asks its moves; then each one still running that was
+    /// not entered on this tick runs <see cref="OnSettled"/>.
     /// </summary>
     public void ProcessPhysics(float delta)
     {
+        Advance(delta);
+        Settle(delta);
+    }
+
+    /// <summary>The first half of a tick: this state's own work and its moves.</summary>
+    internal void Advance(float delta)
+    {
+        _awaitsSettle = true;
         if (_waitingFinish is { } end)
         {
             Finish(end.Next, end.Urgent);
@@ -262,6 +274,18 @@ public partial class State : Node, IState
         {
             CheckFinished();
         }
+    }
+
+    /// <summary>
+    /// The second half of a tick, run once every state around this one has asked its moves. A state that was left or
+    /// entered since its first half gets none.
+    /// </summary>
+    internal virtual void Settle(float delta)
+    {
+        if (!_awaitsSettle || !IsActive) { return; }
+
+        _awaitsSettle = false;
+        OnSettled(delta);
     }
 
     /// <summary>
@@ -368,6 +392,14 @@ public partial class State : Node, IState
     /// Override to implement custom per-physics-frame logic.
     /// </summary>
     protected virtual void OnProcessPhysics(float delta)
+    {
+    }
+
+    /// <summary>
+    /// Override for work that must not happen on a tick that takes this state away, such as running a behavior tree.
+    /// It starts on the tick after the state is entered.
+    /// </summary>
+    protected virtual void OnSettled(float delta)
     {
     }
 

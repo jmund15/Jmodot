@@ -216,7 +216,13 @@ using Shared.GodotExceptions;
         protected override void OnProcessPhysics(float delta)
         {
             base.OnProcessPhysics(delta);
-            PrimarySubState?.ProcessPhysics(delta);
+            PrimarySubState?.Advance(delta);
+        }
+
+        internal override void Settle(float delta)
+        {
+            base.Settle(delta);
+            PrimarySubState?.Settle(delta);
         }
 
         // DEPRECATED
