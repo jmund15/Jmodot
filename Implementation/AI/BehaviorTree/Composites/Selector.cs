@@ -15,6 +15,6 @@ using Tasks;
 [GlobalClass, Tool]
 public partial class Selector : PrioritySelectorBase
 {
-    public override string? DescribeStarvationBy(BehaviorTask? child)
-        => AuthoredChildren().Count > 1 ? "a Selector branch with siblings, which this step would starve" : null;
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
+        => !canStop && AuthoredChildren().Count > 1 ? "a Selector branch with siblings, which this step would starve" : null;
 }

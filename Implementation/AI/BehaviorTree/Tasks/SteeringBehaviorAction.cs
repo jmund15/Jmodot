@@ -13,8 +13,8 @@ using GColl = Godot.Collections;
 
 /// <summary>
 /// A BehaviorAction that registers steering considerations on enter and unregisters
-/// them on exit. Returns Running indefinitely — duration control is delegated to
-/// BTConditions (TimeLimit, RandomTimeLimit, etc.).
+/// them on exit. Never ends itself: give the step a
+/// <see cref="BehaviorTask.TimeLimit"/>, or a check in <see cref="BehaviorTask.RunWhile"/>.
 ///
 /// This enables composable steering behaviors: attach wander considerations for wander,
 /// flee considerations for flee — same action class, different data.
@@ -38,6 +38,9 @@ public partial class SteeringBehaviorAction : BehaviorAction
     /// and released on exit. A conflicting concurrent claim is rejected+warned by the processor.</summary>
     [ExportGroup("Synthesis Override")]
     [Export] private SteeringSynthesisStrategy3D? _synthesisOverride;
+
+    /// <summary>Steering alone reaches nothing. A subclass that finishes says so.</summary>
+    public override bool EndsItself => false;
 
     private AISteeringProcessor3D? _cachedSteering;
 

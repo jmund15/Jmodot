@@ -170,7 +170,7 @@ public partial class State : Node, IState
 
     /// <summary>
     /// The rule of the move being asked for. Set before EmitSignal, cleared after.
-    /// Used by CompoundState to call OnTransitionCommitted on its conditions once the move is made.
+    /// Used by CompoundState to call OnUsed on its conditions once the move is made.
     /// Relies on Godot signals being synchronous — the handler runs inline before this is cleared.
     /// </summary>
     internal MoveRule? ActiveRule { get; set; }
@@ -188,6 +188,8 @@ public partial class State : Node, IState
         BB = bb;
 
         ReportUnusableRules();
+        for (var i = 0; i < Transitions.Count; i++) { ValidateMove(Transitions[i], $"Transitions[{i}]"); }
+        for (var i = 0; i < EntryRules.Count; i++) { ValidateMove(EntryRules[i], $"Entry Rules[{i}]"); }
         _moves = StateMoves.For(this);
 
         _statContextRegistration.Resolve(BB, ActiveStatContext);
@@ -204,8 +206,7 @@ public partial class State : Node, IState
     /// </summary>
     public void Enter()
     {
-        _entryMark = BB != null && BB.TryGet<Jmodot.Core.Combat.CombatLog>(BBDataSig.CombatLog, out var log) && log != null
-            ? log.Mark() : Jmodot.Core.Combat.CombatLogMark.Origin;
+        _entryMark = Jmodot.Core.Combat.CombatLog.MarkNow(BB);
         _loggedStops.Clear();
         _loggedNoNext = false;
         _waitingFinish = null;
@@ -416,6 +417,11 @@ public partial class State : Node, IState
 
     private bool IsStoppedByGuard(in StateMove move)
         => move.Rule is StateEntryRule rule && !rule.Beats(move.Target == this ? InnerGuard : GuardInForce);
+
+    private void ValidateMove(MoveRule move, string path)
+    {
+        if (move.IsValid()) { move.Validate(path, this, Agent); }
+    }
 
     private void ReportUnusableRules()
     {

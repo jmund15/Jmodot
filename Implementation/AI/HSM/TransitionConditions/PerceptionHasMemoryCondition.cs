@@ -3,7 +3,7 @@ namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Jmodot.Core.Shared;
 using System.Linq;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Identification;
 using Core.Shared.Attributes;
 using Implementation.AI.BB;
@@ -11,7 +11,7 @@ using Perception;
 using Shared;
 
 /// <summary>
-/// TransitionCondition that checks whether the AIPerceptionManager3D has active
+/// AICondition that checks whether the AIPerceptionManager3D has active
 /// memories for a given Category. Replaces BB bool flags (e.g., Critter_Threatened)
 /// for perception-driven critters.
 ///
@@ -19,7 +19,7 @@ using Shared;
 /// When Value=false: returns true if NO active memories exist (→ "safe, return to wander")
 /// </summary>
 [GlobalClass, Tool]
-public partial class PerceptionHasMemoryCondition : TransitionCondition
+public partial class PerceptionHasMemoryCondition : AICondition
 {
     [Export, RequiredExport] private Category _category = null!;
     [Export] public bool Value { get; private set; } = true;

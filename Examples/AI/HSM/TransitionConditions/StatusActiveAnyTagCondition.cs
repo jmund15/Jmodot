@@ -5,7 +5,7 @@ using Implementation.AI.BB;
 using Implementation.AI.HSM;
 using Implementation.Combat;
 using Jmodot.Core.AI.BB;
-using Jmodot.Core.AI.HSM;
+using Jmodot.Core.AI;
 using Jmodot.Core.Shared;
 using Jmodot.Core.Shared.Attributes;
 
@@ -14,7 +14,7 @@ using Jmodot.Core.Shared.Attributes;
 /// <see cref="BehaviorSuppressedState"/>, which reads the same set to end itself, so a new status is one row in it.
 /// </summary>
 [GlobalClass, Tool]
-public partial class StatusActiveAnyTagCondition : TransitionCondition
+public partial class StatusActiveAnyTagCondition : AICondition
 {
     /// <summary>The shared list of statuses that take over a creature's behavior. Any one of them on the body counts.</summary>
     [Export, RequiredExport("This check is never true.")] public SuppressionProfileSet Statuses { get; set; } = null!;

@@ -2,13 +2,13 @@ namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Input;
 using Implementation.AI.BB;
 using Jmodot.Core.Shared.Attributes;
 
 [GlobalClass, Tool]
-public partial class InputIntentVector2MagnitudeCondition : TransitionCondition
+public partial class InputIntentVector2MagnitudeCondition : AICondition
 {
     [Export, RequiredExport] private InputAction _requiredAction = null!;
     [Export] private float _requiredIntentMagnitude;

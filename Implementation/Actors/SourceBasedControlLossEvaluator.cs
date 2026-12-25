@@ -9,8 +9,8 @@ namespace Jmodot.Implementation.Actors;
 /// </summary>
 /// <remarks>
 /// Architectural intent: distinguish "captured by sustained environmental force"
-/// (CapturedState pipeline) from "transient combat impulse" (HitState/ReelingState/
-/// TumbleState pipeline) at the trigger boundary instead of the state-machine
+/// (CapturedState pipeline) from "transient combat impulse" (HitState
+/// pipeline) at the trigger boundary instead of the state-machine
 /// transition layer. Aligns with the IForceProvider3D abstraction's contract:
 /// providers represent sustained forces; impulses bypass it entirely.
 /// </remarks>

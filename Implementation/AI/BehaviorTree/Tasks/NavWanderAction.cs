@@ -39,6 +39,8 @@ public partial class NavWanderAction : SteeringBehaviorAction
     /// </summary>
     [Export] private bool _succeedOnReach = false;
 
+    public override bool EndsItself => _succeedOnReach;
+
     /// <summary>
     /// Optional composable waypoint selection strategy. When set, delegates target
     /// selection to the strategy instead of using default random sampling.

@@ -45,7 +45,7 @@ public partial class DebugBTComponent : DebugAIPanel
 
     public DebugBTComponent()
     {
-        PanelSize = new Vector2(350, 648);
+        PanelSize = new Vector2(560, 648);
     }
 
     public override void _Ready()
@@ -67,6 +67,16 @@ public partial class DebugBTComponent : DebugAIPanel
 
             _taskRunTime[runningTask] += (float)delta;
             item.SetText(1, _taskRunTime[runningTask].ToString("n2"));
+        }
+
+        foreach (var (task, item) in _taskToItem)
+        {
+            if (!task.IsValid()) { continue; }
+            var reason = task.WhyNotStarted ?? string.Empty;
+            if (item.GetText(2) == reason) { continue; }
+
+            item.SetText(2, reason);
+            item.SetTooltipText(2, reason);
         }
     }
 
@@ -198,18 +208,21 @@ public partial class DebugBTComponent : DebugAIPanel
         _treeUI = new Tree
         {
             Name = "BTTreeUI",
-            Columns = 2,
+            Columns = 3,
             CustomMinimumSize = EmbeddedMode ? Vector2.Zero : PanelSize,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
         _treeUI.SetColumnTitle(0, "Task Name");
         _treeUI.SetColumnTitle(1, "Time");
+        _treeUI.SetColumnTitle(2, "Why it did not start");
         _treeUI.SetColumnExpand(0, true);
         _treeUI.SetColumnExpandRatio(0, 4);
         _treeUI.SetColumnExpand(1, true);
         _treeUI.SetColumnExpandRatio(1, 1);
         _treeUI.SetColumnCustomMinimumWidth(1, 60);
+        _treeUI.SetColumnExpand(2, true);
+        _treeUI.SetColumnExpandRatio(2, 4);
 
         AddChild(_treeUI);
 
@@ -347,6 +360,8 @@ public partial class DebugBTComponent : DebugAIPanel
         if (!_taskToItem.TryGetValue(task, out var item)) { return string.Empty; }
         return item.GetText(1);
     }
+
+    internal string GetTaskReasonText(BehaviorTask task) => _taskToItem[task].GetText(2);
 
     internal float GetTaskRunTime(BehaviorTask task)
     {

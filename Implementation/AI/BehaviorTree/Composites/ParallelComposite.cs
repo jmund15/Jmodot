@@ -36,7 +36,7 @@ public partial class ParallelComposite : CompositeTask
     private BehaviorTask.TaskStatusChangedEventHandler?[] _childHandlers = [];
 
     // Every child runs at once, so a child that never finishes starves nobody.
-    public override string? DescribeStarvationBy(BehaviorTask? child) => null;
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop) => null;
 
     protected override void OnEnter()
     {

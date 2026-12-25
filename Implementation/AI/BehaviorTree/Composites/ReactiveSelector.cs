@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.BehaviorTree.Composites;
 
+using System.Linq;
 using Tasks;
 
 /// <summary>
@@ -16,12 +17,9 @@ using Tasks;
 /// enemy enters firing range, even if the approach action is still returning Running.
 /// </para>
 /// <para>
-/// Children intended as preemption targets MUST have one or more conditions in their
-/// <see cref="Tasks.BehaviorTask.Conditions"/> array. A child without conditions has
-/// <see cref="Tasks.BehaviorTask.ConditionsMet"/> = true unconditionally; if such a child is
-/// higher-priority than the running child, it will be selected on the very next tick — which
-/// is fine if that's the intent (always-prefer-this-branch-when-reachable) but surprising if
-/// the designer expected a guard.
+/// A child with no checks and no cooldown is always ready: above the running child, it takes over on the next
+/// tick. Give a child that should wait a <see cref="Tasks.BehaviorTask.StartWhen"/> or
+/// <see cref="Tasks.BehaviorTask.RunWhile"/> check, or a <see cref="Tasks.BehaviorTask.Cooldown"/>.
 /// </para>
 /// <para>
 /// Selector-vs-ReactiveSelector decision: choose <see cref="Selector"/> when long-running
@@ -35,8 +33,11 @@ public partial class ReactiveSelector : PrioritySelectorBase
 {
     protected override void OnTickStart() => TryReactivePreempt();
 
-    // A higher-priority sibling preempts the running child, so a child that never finishes starves nobody.
-    public override string? DescribeStarvationBy(BehaviorTask? child) => null;
+    // It breaks off the running child for the ones above it. The ones below wait for that child to fail.
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
+        => !canStop && AuthoredChildren().LastOrDefault() != child
+            ? "a ReactiveSelector branch with a later sibling, which this step would starve"
+            : null;
 
     /// <summary>
     /// Scans children with index &lt; _runningChildIdx (higher priority than the current).

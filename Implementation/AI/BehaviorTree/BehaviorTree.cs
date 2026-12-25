@@ -5,6 +5,7 @@ using System.Linq;
 using Composites;
 using Core.AI;
 using Core.AI.BB;
+using Core.Combat;
 using Debug;
 using HSM;
 using Shared;
@@ -49,6 +50,9 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
 
     public bool IsInitialized { get; private set; }
     public BehaviorTask RootTask { get; private set; } = null!; // Set in Init(), exception if missing
+
+    /// <summary>The moment this tree's state was entered, which its steps' Start When checks count from.</summary>
+    internal CombatLogMark StartedAt { get; private set; }
 
     private bool _enabled;
     public bool Enabled
@@ -203,6 +207,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
         }
 
         ResetDelivery();
+        StartedAt = CombatLog.MarkNow(Blackboard);
         Enabled = true;
         RootTask.TaskStatusChanged += OnRootTaskStatusChanged;
         RootTask.Enter();

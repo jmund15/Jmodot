@@ -8,14 +8,13 @@ using System.Linq;
 /// <summary>The wording every <see cref="IRowText"/> shares, so numbers, bands and empty slots read alike.</summary>
 public static class RowWords
 {
-    private static readonly string[] KindSuffixes = { "BTCondition", "Condition" };
+    private const string KindSuffix = "Condition";
 
     /// <summary>The words of a check with nothing to tell apart: its type name, spaced, without the kind it ends in.</summary>
     public static string OfType(Type type)
     {
         var name = type.Name;
-        var kind = KindSuffixes.FirstOrDefault(suffix => name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal));
-        if (kind != null) { name = name[..^kind.Length]; }
+        if (name.Length > KindSuffix.Length && name.EndsWith(KindSuffix, StringComparison.Ordinal)) { name = name[..^KindSuffix.Length]; }
 
         var spaced = name.Capitalize();
         return spaced.Length < 2 ? spaced : spaced[0] + spaced[1..].ToLowerInvariant();

@@ -18,8 +18,7 @@ using Shared.GodotExceptions;
 /// A BT leaf that steers the agent along exact, repeatedly re-picked directions. Rigid,
 /// self-clocked weaving — a feint, a sidestep shuffle, a strafing jitter.
 /// <para>
-/// Returns Running indefinitely — duration control is delegated to a wrapping BTCondition
-/// (<c>RandomTimeLimit</c>, <c>TimeLimit</c>) per the house convention (<see cref="SteeringBehaviorAction"/>).
+/// Never ends itself: give the step a <see cref="BehaviorTask.TimeLimit"/>.
 /// </para>
 /// <para>
 /// Dither is a hard locomotion <em>override</em>: it claims the steering processor's
@@ -118,6 +117,8 @@ public partial class DitherAction : BehaviorAction
 
         this.CommitDirection();
     }
+
+    public override bool EndsItself => false;
 
     protected override void OnProcessPhysics(float delta)
     {

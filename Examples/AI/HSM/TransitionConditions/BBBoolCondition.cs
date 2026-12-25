@@ -2,16 +2,15 @@ namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Implementation.Shared;
 using Jmodot.Core.Shared.Attributes;
 
 /// <summary>
-/// A transition condition that checks for a variable within the blackboard.
-/// If equal to the given value, the condition returns true
+/// True while a yes/no value on the blackboard equals <see cref="Value"/>.
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBBoolCondition : TransitionCondition
+public partial class BBBoolCondition : AICondition
 {
     public override string RowText => $"{RowWords.Key(BBSignature)} is {(Value ? "on" : "off")}";
 
@@ -22,12 +21,6 @@ public partial class BBBoolCondition : TransitionCondition
     [Export] public bool Value { get; private set; }
     public override bool Check(Node agent, IBlackboard bb)
     {
-        if (string.IsNullOrEmpty(BBSignature))
-        {
-            JmoLogger.Warning(this, "Can't check for transition condition, BBSignature is null or empty!");
-            return false;
-        }
-
         if (!bb.TryGet<bool>(BBSignature, out var bbVal))
         {
             JmoLogger.Warning(this, $"BB key '{BBSignature}' not found — defaulting to false.");
