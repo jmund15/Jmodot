@@ -161,8 +161,8 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         if (!NotifyGlobalListeners(attribute, newValue, round)) { return; }
 
         // 2. Invoke specific subscribers
-        if (!_subscriptions.TryGetValue(attribute, out var callbacks)) { return; }
-        foreach (Action<Variant> callback in callbacks.GetInvocationList())
+        _subscriptions.TryGetValue(attribute, out var callbacks);
+        foreach (var callback in Delegate.EnumerateInvocationList(callbacks))
         {
             callback(newValue);
             if (_noticeRounds[attribute] != round) { return; }
@@ -178,9 +178,9 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
     private bool NotifyGlobalListeners(Attribute attribute, Variant value, int round)
     {
-        foreach (var listener in OnStatChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
+        foreach (var listener in Delegate.EnumerateInvocationList(OnStatChanged))
         {
-            ((Action<Attribute, Variant>)listener)(attribute, value);
+            listener(attribute, value);
             if (_noticeRounds[attribute] != round) { return false; }
         }
         return true;

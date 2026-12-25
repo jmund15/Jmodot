@@ -196,7 +196,7 @@ public class ModifiableProperty<T> : IModifiableProperty
     private void Announce(Variant value)
     {
         var round = ++_noticeRound;
-        foreach (Action<Variant> listener in OnValueChanged.GetInvocationList())
+        foreach (var listener in Delegate.EnumerateInvocationList(OnValueChanged))
         {
             listener(value);
             if (round != _noticeRound) { return; }
