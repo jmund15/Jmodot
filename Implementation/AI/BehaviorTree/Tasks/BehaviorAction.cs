@@ -137,11 +137,10 @@ public abstract partial class BehaviorAction : BehaviorTask
     internal void AddMovementQuirkForTest(MovementQuirk3D quirk) => this.MovementQuirks.Add(quirk);
     internal void ClearMovementQuirksForTest() => this.MovementQuirks.Clear();
 
-    /// <summary>Copies the authored slot of <paramref name="replaced"/> (conditions, monitoring, gait opt-out, quirks) onto this task.</summary>
+    /// <summary>Copies the authored slot of <paramref name="replaced"/> (its checks and times, gait opt-out, quirks) onto this task.</summary>
     internal virtual void AdoptSlotFromForTest(BehaviorAction replaced)
     {
-        foreach (var condition in replaced.Conditions) { this.Conditions.Add(condition); }
-        this.MonitorConditions = replaced.MonitorConditions;
+        this.AdoptFieldsForTest(replaced);
         this.SuspendGait = replaced.SuspendGait;
         foreach (var quirk in replaced.MovementQuirks) { this.MovementQuirks.Add(quirk); }
     }

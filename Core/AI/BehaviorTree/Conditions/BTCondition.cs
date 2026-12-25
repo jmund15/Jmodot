@@ -13,30 +13,6 @@ using Implementation.Shared;
 [Tool]
 public abstract partial class BTCondition : Resource
 {
-    /// <summary>
-    /// If a running task is aborted by this condition, should the task return SUCCESS?
-    /// If false, the task will return FAILURE. This is useful for conditions like timers
-    /// or counters where reaching the limit is a success condition.
-    /// </summary>
-    [ExportGroup("Abort Behavior")]
-    [Export]
-    public bool SucceedOnAbort { get; private set; }
-
-    /// <summary>
-    /// If true, this condition's abort bypasses CanAbort() — unconditional termination.
-    /// Use for damage, death, or non-negotiable interrupts.
-    /// Mirrors HSM's StateTransition.Urgent flag.
-    /// </summary>
-    [Export]
-    public bool UrgentAbort { get; private set; }
-
-    /// <summary>
-    /// True when this condition ends its task by itself once a duration has passed. A host that
-    /// warns about a step which never ends asks this, so a new time-bounding condition costs no
-    /// edit there.
-    /// </summary>
-    public virtual bool EndsTaskByTime => false;
-
     protected BehaviorTask OwnerTask { get; private set; } = null!;
     protected Node Agent { get; private set; } = null!;
     protected IBlackboard BB { get; private set; } = null!;

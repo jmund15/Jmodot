@@ -14,8 +14,7 @@ using Implementation.Shared;
 /// magnitude occurred within the configured time window. Reads from CombatLog on
 /// the BB; pairs with CombatLogger on the entity to populate the log.
 /// <para>
-/// Typical use is a gate on AttackSequence.Conditions with Inverted=true and
-/// UrgentAbort=true so any hit aborts the in-flight attack. Threshold exports
+/// Typical use is an attack step's Run While with Inverted=true, so any hit ends the attack. Threshold exports
 /// (MinForce, MinDamage) make stability-style gating a pure data tweak.
 /// </para>
 /// <para>
@@ -49,8 +48,8 @@ public partial class RecentHitCondition : BTCondition
     public float MinDamage { get; set; }
 
     /// <summary>
-    /// Flips the entire result. Typical use on AttackSequence.Conditions sets this true
-    /// so the gate passes when NO recent hit (task continues) and fails on hit (aborts).
+    /// Flips the entire result. Set it on an attack step's Run While,
+    /// so the attack goes on while there is no recent hit and fails on one.
     /// </summary>
     [ExportGroup("Gate")]
     [Export] public bool Inverted { get; set; }

@@ -13,8 +13,8 @@ using GColl = Godot.Collections;
 
 /// <summary>
 /// A BehaviorAction that registers steering considerations on enter and unregisters
-/// them on exit. Returns Running indefinitely — duration control is delegated to
-/// BTConditions (TimeLimit, RandomTimeLimit, etc.).
+/// them on exit. Never ends itself: give the step a
+/// <see cref="BehaviorTask.TimeLimit"/>, or a check in <see cref="BehaviorTask.RunWhile"/>.
 ///
 /// This enables composable steering behaviors: attach wander considerations for wander,
 /// flee considerations for flee — same action class, different data.

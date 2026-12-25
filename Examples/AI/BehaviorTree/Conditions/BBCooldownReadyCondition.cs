@@ -7,9 +7,8 @@ using Godot;
 using Implementation.AI.BehaviorTree.Tasks;
 
 /// <summary>
-/// Gates its task on a <see cref="CooldownChannel"/> being elapsed. Stateless by construction —
-/// the timestamp lives on the agent's blackboard — so unlike <see cref="CooldownCondition"/> it
-/// survives tree re-inits, condition re-clones, and any non-Success exit of its parent task.
+/// Gates its task on a <see cref="CooldownChannel"/> being elapsed. For a cooldown
+/// several steps or systems share; a step's own rest is its <see cref="BehaviorTask.Cooldown"/>.
 /// </summary>
 /// <remarks>
 /// This condition never arms the cooldown; the system that performs the gated event calls

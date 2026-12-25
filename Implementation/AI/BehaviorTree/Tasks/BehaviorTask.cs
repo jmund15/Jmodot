@@ -7,11 +7,13 @@ using Core.AI.BehaviorTree.Conditions;
 using GColl = Godot.Collections;
 using Jmodot.Core.AI;
 using Jmodot.Core.AI.BB;
+using Jmodot.Core.Shared;
 using Shared;
+using Shared.GodotExceptions;
 
 /// <summary>
     /// The abstract base class for all nodes in a Behavior Tree.
-    /// It manages status, conditions, and the basic execution lifecycle (Enter, Exit, Process).
+    /// It manages status, checks, the time limit, the cooldown and the basic execution lifecycle (Enter, Exit, Process).
     /// </summary>
     [GlobalClass, Tool]
     public abstract partial class BehaviorTask : Node, IBehaviorTask
@@ -29,38 +31,54 @@ using Shared;
             {
                 if (_status == value) { return; }
                 _status = value;
+                // A parent can start this step again inside the signal, so its rest is in force first.
+                if (value == TaskStatus.Success) { StartRest(); }
                 EmitSignal(SignalName.TaskStatusChanged, (long)_status);
             }
         }
 
-        /// <summary>
-        /// Designer-facing condition configs. These are cloned during Init() into runtime instances.
-        /// Original configs are never touched at runtime — safe to share across tasks.
-        /// </summary>
-        [Export] public GColl.Array<BTCondition> Conditions { get; private set; } = new();
+        /// <summary>All must be true to start this step. Not looked at again.</summary>
+        [Export] public GColl.Array<BTCondition> StartWhen { get; private set; } = new();
 
-        /// <summary>
-        /// If true, this task will re-evaluate its conditions every physics tick while running.
-        /// If a condition fails, the task will abort.
-        /// Set to false for performance-critical tasks that only need a guard check on entry.
-        /// </summary>
-        [Export] public bool MonitorConditions { get; set; } = true;
+        /// <summary>All must be true to start. The step fails as soon as one turns false.</summary>
+        [Export] public GColl.Array<BTCondition> RunWhile { get; private set; } = new();
+
+        /// <summary>Seconds this step may run. 0 means no limit.</summary>
+        [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float TimeLimit { get; private set; }
+
+        /// <summary>Up to this many seconds more on top of Time Limit, rolled each time the step starts.</summary>
+        [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float RandomExtra { get; private set; }
+
+        /// <summary>Whether running out of time counts as the step failing or succeeding.</summary>
+        [Export] public TimeUpResult WhenTimeIsUp { get; private set; }
+
+        /// <summary>Seconds before this step can start again after it succeeds.</summary>
+        [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float Cooldown { get; private set; }
+
+        /// <summary>Every check authored on this step: Start When, then Run While.</summary>
+        public IEnumerable<BTCondition> AllChecks => StartWhen.Concat(RunWhile);
+
+        /// <summary>Whether time alone ends this step, so it can never run forever.</summary>
+        public bool HasTimeLimit => TimeLimit + RandomExtra > 0f;
 
         protected Node Agent { get; private set; } = null!;
         protected IBlackboard BB { get; private set; }  = null!;
         public string TaskName { get; private set; } = string.Empty;
 
-        /// <summary>
-        /// Runtime condition instances, cloned from [Export] Conditions during Init().
-        /// All lifecycle methods operate on these, never on the original configs.
-        /// </summary>
-        private readonly List<BTCondition> _activeConditions = new();
+        private readonly List<BTCondition> _startChecks = new();
+        private readonly List<BTCondition> _runChecks = new();
 
-        /// <summary>A Conditions slot left empty: the check its author meant is unknown, so the step never starts.</summary>
-        private bool _hasEmptyConditionSlot;
+        /// <summary>A check slot left empty: the check its author meant is unknown, so the step never starts.</summary>
+        private bool _hasEmptyCheckSlot;
 
-        /// <summary>The initialized runtime condition instances, for a task that reads a condition between ticks.</summary>
-        protected IReadOnlyList<BTCondition> RuntimeConditions => _activeConditions;
+        private double _startedAt;
+        private float _currentTimeLimit;
+        private IRng? _timeLimitRng;
+        private bool _warnedNoSeed;
+        private SceneTreeTimer? _rest;
+
+        /// <summary>The running Start When checks, for a step that reads one between ticks.</summary>
+        protected IReadOnlyList<BTCondition> StartChecks => _startChecks;
 
         [Signal]
         public delegate void TaskStatusChangedEventHandler(TaskStatus newStatus);
@@ -72,39 +90,98 @@ using Shared;
             this.Status = TaskStatus.Fresh;
             this.TaskName = Name;
 
-            // Clone condition configs into runtime instances.
-            // Original [Export] configs are never modified — safe to share.
-            _activeConditions.Clear();
-            foreach (var config in Conditions.Where(c => c.IsValid()))
+            RequireSeconds(nameof(TimeLimit), TimeLimit);
+            RequireSeconds(nameof(RandomExtra), RandomExtra);
+            RequireSeconds(nameof(Cooldown), Cooldown);
+            _rest = null;
+            _timeLimitRng = RandomExtra > 0f
+                ? EntityRngResolver.Resolve(BB, SeedKinds.RandomTimeLimit, Agent, this, this, ref _warnedNoSeed)
+                : null;
+
+            _hasEmptyCheckSlot = false;
+            CopyChecks(StartWhen, _startChecks, nameof(StartWhen));
+            CopyChecks(RunWhile, _runChecks, nameof(RunWhile));
+        }
+
+        private void RequireSeconds(string field, float seconds)
+        {
+            if (float.IsFinite(seconds) && seconds >= 0f) { return; }
+            throw new NodeConfigurationException($"Step '{Name}' has {field} {seconds}; it must be 0 or more seconds.", this);
+        }
+
+        private void CopyChecks(GColl.Array<BTCondition> authored, List<BTCondition> running, string slot)
+        {
+            running.Clear();
+            foreach (var config in authored.Where(c => c.IsValid()))
             {
                 var instance = (BTCondition)config.Duplicate(true);
-                instance.Init(this, agent, bb);
-                _activeConditions.Add(instance);
+                instance.Init(this, Agent, BB);
+                running.Add(instance);
             }
 
-            _hasEmptyConditionSlot = _activeConditions.Count < Conditions.Count;
-            if (_hasEmptyConditionSlot)
+            if (running.Count == authored.Count) { return; }
+            _hasEmptyCheckSlot = true;
+            JmoLogger.Error(this, $"Step '{Name}' has an empty {slot} slot, so it never starts.");
+        }
+
+        /// <summary>The rest goes on while the state this step sits in is not active.</summary>
+        private void StartRest()
+        {
+            if (!(Cooldown > 0f)) { return; }
+
+            var rest = GameClock.CreateTimer(Agent, Cooldown);
+            _rest = rest;
+            rest.Timeout += () =>
             {
-                JmoLogger.Error(this, $"Step '{Name}' has an empty Conditions slot, so it never starts.");
-            }
+                if (_rest == rest) { _rest = null; }
+            };
         }
 
     #region Test Helpers
 #if TOOLS
-        /// <summary>
-        /// Injects a condition directly as a runtime instance, bypassing clone.
-        /// For testing only. Call AFTER Init().
-        /// </summary>
-        internal void InjectRuntimeCondition(BTCondition condition)
+        /// <summary>Adds a check to the running step. Call after <see cref="Init"/>.</summary>
+        internal void InjectStartCheck(BTCondition check)
         {
-            condition.Init(this, Agent, BB);
-            _activeConditions.Add(condition);
+            check.Init(this, Agent, BB);
+            _startChecks.Add(check);
+        }
+
+        /// <summary>Adds a check to the running step. Call after <see cref="Init"/>.</summary>
+        internal void InjectRunCheck(BTCondition check)
+        {
+            check.Init(this, Agent, BB);
+            _runChecks.Add(check);
+        }
+
+        internal float CurrentTimeLimitForTest => _currentTimeLimit;
+
+        internal void SetTimes(float limit = 0f, float extra = 0f, float cooldown = 0f, TimeUpResult answer = TimeUpResult.Fail)
+        {
+            TimeLimit = limit;
+            RandomExtra = extra;
+            Cooldown = cooldown;
+            WhenTimeIsUp = answer;
+        }
+
+        /// <summary>Counts the running step's time limit again from now, with the times it holds now.</summary>
+        internal void RestartClockForTest()
+        {
+            if (RandomExtra <= 0f) { _timeLimitRng = null; }
+            StartClock();
+        }
+
+        /// <summary>Copies the checks, times and cooldown another step was authored with.</summary>
+        internal void AdoptFieldsForTest(BehaviorTask other)
+        {
+            StartWhen.AddRange(other.StartWhen);
+            RunWhile.AddRange(other.RunWhile);
+            SetTimes(other.TimeLimit, other.RandomExtra, other.Cooldown, other.WhenTimeIsUp);
         }
 #endif
     #endregion
 
         /// <summary>
-        /// Template Method: Enters the task. Checks conditions first.
+        /// Template Method: Enters the task. Asks <see cref="ConditionsMet"/> first.
         /// Do not override this. Override OnEnter() for custom logic.
         /// </summary>
         public void Enter()
@@ -118,10 +195,9 @@ using Shared;
                 return;
             }
 
-            foreach (var condition in _activeConditions)
-            {
-                condition.OnParentTaskEnter();
-            }
+            foreach (var check in _startChecks) { check.OnParentTaskEnter(); }
+            foreach (var check in _runChecks) { check.OnParentTaskEnter(); }
+            StartClock();
 
             OnEnter();
 
@@ -133,12 +209,7 @@ using Shared;
 
         /// <summary>
         /// Template Method: Unconditionally exits the task (called by parent composite).
-        /// Unlike condition-based abort, Exit() always fires — there is no negotiation.
         /// Do not override this. Override OnExit() for custom logic.
-        /// <para>
-        /// HSM contrast: equivalent to State.Exit(). Condition-based abort with CanAbort()
-        /// mirrors HSM's CanExit() / Urgent duality.
-        /// </para>
         /// </summary>
         public void Exit()
         {
@@ -147,17 +218,15 @@ using Shared;
                 OnExit();
                 _exitCalled = true;
             }
-            foreach (var condition in _activeConditions)
-            {
-                condition.OnParentTaskExit();
-            }
+            foreach (var check in _startChecks) { check.OnParentTaskExit(); }
+            foreach (var check in _runChecks) { check.OnParentTaskExit(); }
             Status = TaskStatus.Fresh;
         }
 
         /// <summary>
         /// Template Method: Per-frame processing.
         /// Do not override this. Override OnProcessFrame() for custom logic.
-        /// Condition monitoring and aborts run in <see cref="ProcessPhysics"/>, not here.
+        /// Run While and Time Limit are looked at in <see cref="ProcessPhysics"/>, not here.
         /// </summary>
         public void ProcessFrame(float delta)
         {
@@ -166,32 +235,25 @@ using Shared;
         }
 
         /// <summary>
-        /// Template Method: Per-physics-frame processing. Monitors conditions and aborts here,
-        /// so every abort decision lands on the physics tick.
+        /// Template Method: Per-physics-frame processing. Run While, then Time Limit, end the step here,
+        /// so every such end lands on the physics tick.
         /// Do not override this. Override OnProcessPhysics() for custom logic.
         /// </summary>
         public void ProcessPhysics(float delta)
         {
             if (Status != TaskStatus.Running) { return; }
 
-            if (MonitorConditions && !CheckAllConditions(out var failingCondition))
+            if (FirstClosed(_runChecks) is { } closed)
             {
-                bool isUrgent = failingCondition!.UrgentAbort;
+                JmoLogger.Debug(this, $"[BT] Step '{Name}' stopped: {closed.GetType().Name} turned false.");
+                End(TaskStatus.Failure);
+                return;
+            }
 
-                if (!isUrgent && !CanAbort())
-                {
-                    // Abort deferred — task continues processing to wind down
-                    OnProcessPhysics(delta);
-                    return;
-                }
-
-                JmoLogger.Debug(this, $"[BT] Task aborted: {failingCondition.ResourceName}");
-                if (!_exitCalled)
-                {
-                    OnExit();
-                    _exitCalled = true;
-                }
-                Status = failingCondition.SucceedOnAbort ? TaskStatus.Success : TaskStatus.Failure;
+            if (HasTimeLimit && GameClock.NowSeconds - _startedAt >= _currentTimeLimit)
+            {
+                JmoLogger.Debug(this, $"[BT] Step '{Name}' stopped: its {_currentTimeLimit:F2} s are up.");
+                End(WhenTimeIsUp == TimeUpResult.Succeed ? TaskStatus.Success : TaskStatus.Failure);
                 return;
             }
             OnProcessPhysics(delta);
@@ -217,51 +279,44 @@ using Shared;
         /// </summary>
         protected virtual void OnProcessPhysics(float delta) { }
 
-        /// <summary>
-        /// Called when a monitoring condition fails. Override to defer abort
-        /// (e.g., wait for animation/tween to finish). Default: true (immediate abort).
-        /// <para>
-        /// While deferred, OnProcessPhysics() continues each physics tick so the task can wind down.
-        /// The parent composite sees Running and waits. When CanAbort() returns true on a
-        /// later physics tick, the abort fires normally.
-        /// </para>
-        /// <para>
-        /// Contract: MUST eventually return true, or the tree stalls.
-        /// Bypassed by conditions with <see cref="BTCondition.UrgentAbort"/>=true.
-        /// </para>
-        /// <para>
-        /// HSM equivalent: State.CanExit(). UrgentAbort mirrors StateTransition.Urgent.
-        /// </para>
-        /// </summary>
-        protected virtual bool CanAbort() => true;
-
-        private bool CheckAllConditions(out BTCondition? failingCondition)
+        private void End(TaskStatus result)
         {
-            failingCondition = null;
-            foreach (var condition in _activeConditions)
+            if (!_exitCalled)
             {
-                if (condition.Check())
-                {
-                    continue;
-                }
-
-                failingCondition = condition;
-                return false;
+                OnExit();
+                _exitCalled = true;
             }
-            return true;
+            Status = result;
+        }
+
+        private void StartClock()
+        {
+            if (!HasTimeLimit) { return; }
+
+            _startedAt = GameClock.NowSeconds;
+            _currentTimeLimit = _timeLimitRng == null
+                ? TimeLimit
+                : JmoMath.RollInRange(TimeLimit, TimeLimit + RandomExtra, _timeLimitRng.GetRndFloat());
+        }
+
+        private static BTCondition? FirstClosed(List<BTCondition> checks)
+        {
+            foreach (var check in checks)
+            {
+                if (!check.Check()) { return check; }
+            }
+            return null;
         }
 
         /// <summary>
-        /// Returns true when all runtime conditions pass <see cref="BTCondition.Check"/> and no authored
-        /// Conditions slot is empty.
-        /// Side-effect-free: does NOT invoke <see cref="BTCondition.OnParentTaskEnter"/> or
-        /// alter task status. A task with no conditions returns true unconditionally.
+        /// Whether this step may start now: it is not resting, and every Start When and Run While check is true. An
+        /// empty slot counts as false. Asking changes nothing.
         /// <para>
-        /// Used by <see cref="Composites.ReactiveSelector"/> to poll whether a non-running
-        /// sibling is eligible for preemption without triggering its lifecycle.
+        /// <see cref="Composites.ReactiveSelector"/> asks it each tick to decide whether to switch to this step.
         /// </para>
         /// </summary>
-        public bool ConditionsMet() => !_hasEmptyConditionSlot && CheckAllConditions(out _);
+        public bool ConditionsMet()
+            => !_hasEmptyCheckSlot && _rest == null && FirstClosed(_startChecks) == null && FirstClosed(_runChecks) == null;
 
         public override string[] _GetConfigurationWarnings()
         {
@@ -273,14 +328,9 @@ using Shared;
                     warnings.Add($"Child '{child.Name}' is not a BehaviorTask. All children must derive from BehaviorTask.");
                 }
             }
-            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Conditions", Conditions));
+            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Start When", StartWhen));
+            warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Run While", RunWhile));
             warnings.AddRange(ConfigWarnings.RequiredExports(this));
             return warnings.ToArray();
         }
-
-        #region Test Helpers
-#if TOOLS
-        internal IReadOnlyList<BTCondition> _TestRuntimeConditions => _activeConditions;
-#endif
-        #endregion
     }

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Core.AI.BB;
 using Core.AI.BehaviorTree;
-using Core.AI.BehaviorTree.Conditions;
 using Core.AI.Navigation.Considerations;
 using Core.AI.Perception;
 using Core.AI;
@@ -193,7 +192,7 @@ public partial class MoveAction : SteeringBehaviorAction
     /// <summary>
     /// A never-ending goal starves other work when an ancestor composite holds it to completion;
     /// each composite says so through <see cref="CompositeTask.DescribeStarvationBy"/>. A time
-    /// condition on the step or an ancestor (or any SucceedOnAbort condition) ends it, so it does not warn.
+    /// limit on the step or an ancestor ends it, so it does not warn.
     /// </summary>
     private string? NeverEndingWarning()
     {
@@ -202,7 +201,7 @@ public partial class MoveAction : SteeringBehaviorAction
         Node branch = this;
         for (var node = (Node?)this; node != null; node = node.GetParent())
         {
-            if (node is BehaviorTask task && task.Conditions.Any(EndsTheStep)) { return null; }
+            if (node is BehaviorTask task && task.HasTimeLimit) { return null; }
 
             if (node is CompositeTask composite
                 && composite.DescribeStarvationBy(branch as BehaviorTask) is { } starvation)
@@ -218,9 +217,6 @@ public partial class MoveAction : SteeringBehaviorAction
     private string NeverEndingMessage(string where)
         => $"Goal '{GoalName()}' never ends itself and sits in {where}. Add a time limit to this step " +
            "or an ancestor, or use a goal that ends.";
-
-    private static bool EndsTheStep(BTCondition condition)
-        => condition.EndsTaskByTime || condition.SucceedOnAbort;
 
     #region Test Helpers
 #if TOOLS
