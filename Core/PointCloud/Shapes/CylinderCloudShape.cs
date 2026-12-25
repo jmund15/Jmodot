@@ -5,7 +5,7 @@ using Godot;
 
 /// <summary>
 /// A vertical cylinder. Scale.X is the radius and Scale.Y the half-height; flattened it is a circle of that
-/// radius, seen from above.
+/// radius on the XY plane (upright, not on the ground).
 /// </summary>
 [GlobalClass, Tool]
 public partial class CylinderCloudShape : PointCloudShapeStrategy
