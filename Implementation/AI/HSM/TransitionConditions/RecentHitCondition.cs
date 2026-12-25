@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using System;
@@ -7,7 +7,6 @@ using Core.AI.BB;
 using Core.Combat;
 using Core.Combat.Reactions;
 using Godot;
-using HSM.TransitionConditions;
 using Implementation.AI.BB;
 using Implementation.Shared;
 
@@ -27,9 +26,11 @@ using Implementation.Shared;
 [GlobalClass, Tool]
 public partial class RecentHitCondition : AICondition
 {
+    /// <summary>What counts as a hit. Damage counts only damage; Any also counts heals, statuses, stat changes and other effects that land.</summary>
     [ExportGroup("Filters")]
     [Export] public CombatResultType ResultType { get; set; } = CombatResultType.Damage;
 
+    /// <summary>How many seconds of combat time back a hit still counts. Bigger remembers a hit longer; smaller sees only one that just landed.</summary>
     [Export(PropertyHint.Range, "0.01,10,0.01")]
     public float WindowSeconds { get; set; } = 0.1f;
 

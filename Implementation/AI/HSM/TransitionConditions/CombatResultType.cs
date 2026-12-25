@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.HSM.TransitionConditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 /// <summary>
 /// Which kind of combat result a check looks for.

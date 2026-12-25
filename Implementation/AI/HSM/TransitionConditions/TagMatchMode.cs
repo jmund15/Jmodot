@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.HSM.TransitionConditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 /// <summary>
 /// Defines how multiple required tags should be matched against result tags.

@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.HSM.TransitionConditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using System.Collections.Generic;
 using System.Linq;

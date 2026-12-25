@@ -7,7 +7,7 @@ using Core.AI.Emotions;
 using Core.AI;
 using Core.Shared.Attributes;
 using Emotions;
-using Examples.AI.HSM.TransitionConditions;
+using Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Shared;
 
 /// <summary>

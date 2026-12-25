@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;

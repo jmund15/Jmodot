@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.HSM.TransitionConditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
@@ -13,6 +13,8 @@ public partial class InputIntentBoolCondition : AICondition
     public override string RowText
         => $"{RowWords.Slot(_requiredAction)} is {(_requiredIntent ? "" : "not ")}pressed";
 
+    /// <summary>The input this check reads, such as punch or cast. A creature that gives no such input never passes.</summary>
+    /// <summary>Ticked: passes while the input is on. Unticked: passes while it is off, which works only for an input the profile reads as held; a press or release input reports only the moment it happens.</summary>
     [Export, RequiredExport] private InputAction _requiredAction = null!;
     [Export] private bool _requiredIntent;
     public override bool Check(Node agent, IBlackboard bb)

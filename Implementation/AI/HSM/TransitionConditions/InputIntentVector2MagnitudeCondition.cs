@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.HSM.TransitionConditions;
+namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
 using Jmodot.Core.Shared;
 using Core.AI.BB;
@@ -10,6 +10,9 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class InputIntentVector2MagnitudeCondition : AICondition
 {
+    /// <summary>The two-axis input this check reads, such as movement. A creature that gives no such input never passes.</summary>
+    /// <summary>How far the input is pushed, to compare against: 0 is not at all, 1 is all the way.</summary>
+    /// <summary>How the push is compared with the magnitude above. Above 0 means any push at all.</summary>
     [Export, RequiredExport] private InputAction _requiredAction = null!;
     [Export] private float _requiredIntentMagnitude;
     [Export] private NumericalConditionType _numericalCondition;
