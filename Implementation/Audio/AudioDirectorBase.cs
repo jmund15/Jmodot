@@ -102,11 +102,11 @@ public partial class AudioDirectorBase : Node, IAudioDirector
     {
         foreach (var voice in _positionalVoices)
         {
-            voice?.StopAllStreams();
+            voice?.Stop();
         }
         foreach (var voice in _plainVoices)
         {
-            voice?.StopAllStreams();
+            voice?.Stop();
         }
         for (int i = 0; i < PositionalVoiceCount; i++)
         {
@@ -148,19 +148,15 @@ public partial class AudioDirectorBase : Node, IAudioDirector
             return;
         }
         var voice = positional ? _positionalVoices[handle.SlotIndex] : _plainVoices[handle.SlotIndex];
-        if (voice != null && voice.IsBusy)
+        if (voice == null)
         {
-            // Evicted by the allocator's steal path: stop its streams before reassignment, or a
-            // busy voice would accumulate streams up to its polyphony ceiling.
-            voice.StopAllStreams();
-        }
-        if (!(voice?.Play(profile, request.Position, bus, request.PitchScale) ?? false))
-        {
-            // PlayStream rejected the request (polyphony exhausted); return the slot so it is not
-            // leaked — ReleaseFinishedVoices only reclaims slots whose voice is IsBusy.
+            // Off the tree there are no voices; return the slot so it is not leaked, since
+            // ReleaseFinishedVoices only reclaims slots whose voice is IsBusy.
             if (positional) { _positionalAllocator.Release(handle); }
             else { _plainAllocator.Release(handle); }
+            return;
         }
+        voice.Play(profile, request.Position, bus, request.PitchScale);
     }
 
     public override void _EnterTree()
@@ -168,7 +164,7 @@ public partial class AudioDirectorBase : Node, IAudioDirector
         base._EnterTree();
         for (int i = 0; i < PositionalVoiceCount; i++)
         {
-            var node = new AudioStreamPlayer3D { MaxPolyphony = 4 };
+            var node = new AudioStreamPlayer3D();
             AddChild(node);
             _positionalVoices[i] = new VoiceChannel(node, null);
         }
@@ -247,117 +243,58 @@ public partial class AudioDirectorBase : Node, IAudioDirector
     internal void _TestPlayOnVoice(SoundProfile profile, int voiceIndex)
         => _positionalVoices[voiceIndex]?.Play(profile, Vector3.Zero, profile.Bus, 1f);
 
-    internal int _TestVoiceLastStreamId(int voiceIndex)
-        => _positionalVoices[voiceIndex]?._TestActiveStreamId() ?? -1;
-
-    internal bool _TestVoiceIsStreamPlaying(int voiceIndex, int streamId)
-        => _positionalVoices[voiceIndex]?._TestIsStreamPlaying(streamId) ?? false;
 #endif
     #endregion
 
     /// <summary>
-    /// The thin node adapter that maps a <see cref="VoiceHandle"/> back to a live voice node and
-    /// feeds stream-finish state back to the director. Each voice runs an
-    /// <see cref="AudioStreamPolyphonic"/> with polyphony 4 (the authoritative per-voice gate);
-    /// a voice returns to the free list when its stream ends.
+    /// The thin node adapter that maps a <see cref="VoiceHandle"/> back to a live voice node. A voice
+    /// plays one sound at a time, on the player itself, and returns to the free list when that sound ends.
     /// </summary>
     private sealed class VoiceChannel
     {
         private readonly AudioStreamPlayer3D? _positional;
         private readonly AudioStreamPlayer? _plain;
-        private readonly AudioStreamPolyphonic _polyphonic;
-        private AudioStreamPlaybackPolyphonic? _playback;
-        private int _activeStreamId = -1;
-        private bool _warnedInvalidId;
 
         public VoiceChannel(AudioStreamPlayer3D? positional, AudioStreamPlayer? plain)
         {
             _positional = positional;
             _plain = plain;
-            _polyphonic = new AudioStreamPolyphonic { Polyphony = 4 };
-            if (positional != null)
-            {
-                positional.Stream = _polyphonic;
-                positional.MaxPolyphony = 4;
-                positional.Playing = true;
-            }
-            else
-            {
-                plain!.Stream = _polyphonic;
-                plain!.Playing = true;
-            }
         }
 
         public bool IsBusy { get; set; }
 
-        public bool Play(SoundProfile profile, Vector3 position, StringName bus, float pitchScale)
+        /// <summary>Plays the profile's sound, cutting off whatever this voice was playing.</summary>
+        public void Play(SoundProfile profile, Vector3 position, StringName bus, float pitchScale)
         {
-            if (_playback == null)
-            {
-                _playback = (AudioStreamPlaybackPolyphonic)(_positional != null
-                    ? _positional.GetStreamPlayback()
-                    : _plain!.GetStreamPlayback());
-            }
             if (_positional != null)
             {
+                _positional.Stop();
                 _positional.Position = position;
+                _positional.Stream = profile.Streams;
+                _positional.VolumeDb = profile.VolumeDb;
+                _positional.PitchScale = pitchScale;
+                _positional.Bus = bus;
+                _positional.Play();
             }
-            int streamId = (int)_playback.PlayStream(profile.Streams!, 0, profile.VolumeDb, pitchScale,
-                AudioServer.PlaybackType.Default, bus);
-            if (streamId == -1)
+            else
             {
-                WarnOnceInvalidId();
-                return false;
+                _plain!.Stop();
+                _plain.Stream = profile.Streams;
+                _plain.VolumeDb = profile.VolumeDb;
+                _plain.PitchScale = pitchScale;
+                _plain.Bus = bus;
+                _plain.Play();
             }
-            _activeStreamId = streamId;
             IsBusy = true;
-            return true;
         }
 
-        private void WarnOnceInvalidId()
-        {
-            if (_warnedInvalidId)
-            {
-                return;
-            }
-            _warnedInvalidId = true;
-            JmoLogger.Warning(this, "Voice polyphony exhausted; request dropped.");
-        }
+        public bool IsStreamActive() => _positional?.Playing ?? _plain!.Playing;
 
-        public bool IsStreamActive()
+        public void Stop()
         {
-            if (_playback == null)
-            {
-                return false;
-            }
-            // A polyphonic player's Playing stays true until stopped, so stream activity must be
-            // observed per-stream: a slot id reports playing only while its stream is live.
-            for (int id = 0; id < _polyphonic.Polyphony; id++)
-            {
-                if (_playback.IsStreamPlaying(id))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        public void StopAllStreams()
-        {
-            if (_playback != null && _activeStreamId != -1)
-            {
-                _playback.StopStream(_activeStreamId);
-            }
-            _activeStreamId = -1;
+            _positional?.Stop();
+            _plain?.Stop();
             IsBusy = false;
         }
-
-        #region Test Helpers
-#if TOOLS
-        internal int _TestActiveStreamId() => _activeStreamId;
-
-        internal bool _TestIsStreamPlaying(int streamId) => _playback?.IsStreamPlaying(streamId) ?? false;
-#endif
-        #endregion
     }
 }
