@@ -110,20 +110,26 @@ public partial class Identity : Resource
     /// reachable category declares a strategy, leaving the sensor's own default in force.
     /// </summary>
     /// <remarks>
-    /// Memoized: this runs per-percept on the perception hot path, and the answer is a pure function
-    /// of <see cref="Categories"/> and their (immutable) parent chains.
+    /// Memoized because this runs per-percept on the perception hot path. The memo is dropped on the same
+    /// changes as <see cref="HasCategory"/>'s.
     /// </remarks>
     public MemoryDecayStrategy? ResolvePerceptionDecay()
     {
-        if (_decayResolved) { return _resolvedDecay; }
+        int count = Categories?.Count ?? 0;
+        int version = Category.HierarchyVersion;
+        if (_decayResolved && _decayCount == count && _decayVersion == version) { return _resolvedDecay; }
 
         _resolvedDecay = ComputePerceptionDecay();
         _decayResolved = true;
+        _decayCount = count;
+        _decayVersion = version;
         return _resolvedDecay;
     }
 
     private MemoryDecayStrategy? _resolvedDecay;
     private bool _decayResolved;
+    private int _decayCount;
+    private int _decayVersion;
 
     private MemoryDecayStrategy? ComputePerceptionDecay()
     {
