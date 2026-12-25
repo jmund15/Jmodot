@@ -59,7 +59,7 @@ internal sealed class RoomDraw
 
     /// <summary>
     ///     Draws a room for one of <paramref name="doors" />, adds it and joins it there; with no door on offer it adds the
-    ///     floor's first room. Null when no pair is allowed. <paramref name="forced" /> is a room chosen for this place: it
+    ///     floor's first room, and nothing once the floor has one. Null when no pair is allowed. <paramref name="forced" /> is a room chosen for this place: it
     ///     skips the rules and the door minimum, but its door must fit. <paramref name="nextRoom" /> is a room that comes
     ///     right after this one: the room and the door it is entered by leave it a door to join, unless no pair can, and
     ///     then it is that next room which finds none. <paramref name="locked" /> gates the new edge.
@@ -68,6 +68,11 @@ internal sealed class RoomDraw
         IReadOnlyList<PortSlot> doors, RoomRules rules, EdgeProvenance madeBy, RefusedPairs? refused = null,
         INodeTemplate? forced = null, INodeTemplate? nextRoom = null, bool locked = false)
     {
+        if (doors.Count == 0 && this._graph.NodeCount > 0)
+        {
+            return null; // only the floor's first room joins nothing
+        }
+
         int ordinal = this.Ordinal++;
         var id = new StringName($"{rules.Stream}{GraphGenerator.Sep}{ordinal}");
 

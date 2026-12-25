@@ -18,8 +18,11 @@ internal sealed class PinnedNeighborPass
     private readonly PartialGraph _graph;
     private readonly ILayoutSession _layout;
 
-    internal PinnedNeighborPass(RoomDraw draw, PartialGraph graph, ILayoutSession layout)
+    private readonly int _budgetMax;
+
+    internal PinnedNeighborPass(RoomDraw draw, PartialGraph graph, ILayoutSession layout, int budgetMax)
     {
+        this._budgetMax = budgetMax;
         this._draw = draw;
         this._graph = graph;
         this._layout = layout;
@@ -37,7 +40,10 @@ internal sealed class PinnedNeighborPass
         {
             foreach (INodeTemplate neighbor in pin.RequiredNeighborTemplates)
             {
-                if (this.AttachBeside(mainPath.Rooms[index], neighbor, index, rules) is { } why)
+                string? why = this._graph.NodeCount >= this._budgetMax
+                    ? $"would pass NodeBudget.Max ({this._budgetMax})"
+                    : this.AttachBeside(mainPath.Rooms[index], neighbor, index, rules);
+                if (why != null)
                 {
                     cause = new Violation(
                         ViolationKind.PinUnsatisfiable, Severity.Fatal,

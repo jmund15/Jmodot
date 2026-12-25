@@ -335,7 +335,7 @@ internal static class GraphGenerator
 
             // Required set-piece flanks attach before any decoration pass can consume the pinned
             // room's spare doors — loops and branches then plan around the committed neighbors.
-            if (!new PinnedNeighborPass(this._draw, this._g, this._layout).Attach(this._mainPath, out cause))
+            if (!new PinnedNeighborPass(this._draw, this._g, this._layout, this.BudgetMax).Attach(this._mainPath, out cause))
             {
                 return false;
             }
