@@ -489,12 +489,13 @@ public partial class State : Node, IState
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
+        var rootOfOpenPart = Owner == null && ConfigWarnings.IsPartOpenedAlone(this);
 
         if (FaceTarget != FaceTargetMode.Face && FaceTargetKey != null && !FaceTargetKey.IsEmpty)
         {
             warnings.Add("Face Target Key is ignored unless Face Target is Face.");
         }
-        if (FaceTarget == FaceTargetMode.Face)
+        if (FaceTarget == FaceTargetMode.Face && !ConfigWarnings.IsPartOpenedAlone(this))
         {
             if (!ConfigWarnings.TryFindEntitySibling<Animation.AnimationClaimResolver>(this, out var resolver)
                 || resolver == null)
@@ -507,7 +508,7 @@ public partial class State : Node, IState
             }
         }
 
-        if (EntryRules.Count > 0 && GetParent() is not CompoundState)
+        if (EntryRules.Count > 0 && GetParent() is not CompoundState && !rootOfOpenPart)
         {
             warnings.Add("Entry Rules are never asked here: this state has no CompoundState parent, so there is no sibling to take over from.");
         }
@@ -528,6 +529,8 @@ public partial class State : Node, IState
             // The State node, unlike the resource, has a scene context and can validate the path.
             if (!HasNode(path))
             {
+                if (rootOfOpenPart) { continue; }
+
                 warnings.Add($"{slot} has an invalid TargetStatePath: '{path}'. The node was not found.");
             }
             else if (GetNode(path) is not State)

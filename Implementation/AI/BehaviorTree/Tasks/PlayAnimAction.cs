@@ -118,12 +118,10 @@ public partial class PlayAnimAction : BehaviorAction, IAnimatedState
                 + "Author a clip, or delete the action.");
         }
 
-        if (!ConfigWarnings.TryFindEntitySibling<AnimationClaimResolver>(this, out _))
-        {
-            warnings.Add(
-                "This entity mounts no AnimationClaimResolver, so this action's claim is never pushed and "
-                + "the clip it waits on never plays. Add a resolver under the entity's Visuals node.");
-        }
+        var noResolver = ConfigWarnings.RequireEntitySibling<AnimationClaimResolver>(this,
+            "This entity mounts no AnimationClaimResolver, so this action's claim is never pushed and "
+            + "the clip it waits on never plays. Add a resolver under the entity's Visuals node.");
+        if (noResolver != null) { warnings.Add(noResolver); }
 
         if (!this.Clip.IsEmpty && ConfigWarnings.TryFindEntitySibling<IAnimationOrchestrator>(this, out var orchestrator) && orchestrator != null
             && !orchestrator.HasAnimationBase(this.Clip))

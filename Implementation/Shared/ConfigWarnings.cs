@@ -72,10 +72,19 @@ public static class ConfigWarnings
     /// stops at the first one owning a blackboard child, which is the entity root the initializer runs over.
     /// So <paramref name="self"/> may be that root or any node under it.
     /// </remarks>
-    public static string? RequireEntitySibling<T>(Node self, string warning) where T : Node
+    public static string? RequireEntitySibling<T>(Node self, string warning) where T : class
     {
-        return TryFindEntitySibling<T>(self, out _) ? null : warning;
+        return IsPartOpenedAlone(self) || TryFindEntitySibling<T>(self, out _) ? null : warning;
     }
+
+    /// <summary>
+    /// Whether the editor has a part of an entity open, such as a state saved as its own scene. What the rest
+    /// of the entity holds is not there to check, so it is checked where the part is used.
+    /// </summary>
+    public static bool IsPartOpenedAlone(Node self)
+        => self.IsInsideTree() && self.GetTree().EditedSceneRoot is { } edited
+           && (edited == self || edited.IsAncestorOf(self))
+           && !EntityScopes(self).Any(IsEntityRoot);
 
     /// <summary>
     /// The warning for a goal, check or attack that reads the main target while nothing on the entity of
@@ -85,7 +94,8 @@ public static class ConfigWarnings
     /// </summary>
     public static string[] PrimaryTargetPublisher(Node self)
     {
-        if (EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
+        if (IsPartOpenedAlone(self)
+            || EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
         {
             return System.Array.Empty<string>();
         }
