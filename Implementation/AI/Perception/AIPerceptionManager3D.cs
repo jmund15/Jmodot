@@ -136,6 +136,17 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         }
     }
 
+    // A target that is freed or queued for deletion may never get an exit report from the sensors holding it.
+    private void LoseEverySense(Node3D target)
+    {
+        foreach (var contribution in this._sensorContributions[target].Values)
+        {
+            if (!contribution.SensingActive) { continue; }
+            contribution.SensingActive = false;
+            contribution.ExitTime = GameClock.NowSeconds;
+        }
+    }
+
     private const float ConfidenceEpsilon = 0.001f;
 
     private void OnPerceptUpdated(IAISensor3D sensor, Percept3D percept)
@@ -190,7 +201,6 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         List<IAISensor3D>? deadKeys = null;
         bool sensing = false;
-        double lastReport = double.MinValue;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
@@ -198,9 +208,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
                 continue;
             }
-            if (!kvp.Value.SensingActive) { continue; }
-            sensing = true;
-            lastReport = System.Math.Max(lastReport, kvp.Value.LastUpdateTime);
+            if (kvp.Value.SensingActive) { sensing = true; }
         }
 
         if (deadKeys != null)
@@ -223,17 +231,18 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         var fusedConfidence = PerceptionFusion.FuseConfidence(contributions.Values, this._fusionMode);
         var best = PerceptionFusion.SelectBestContribution(contributions.Values);
-        if (best == null) { return; }
+        var newest = PerceptionFusion.SelectNewestContribution(contributions.Values);
+        if (best == null || newest == null) { return; }
 
         var fusedPercept = new Percept3D(
             target: target,
-            position: best.Position,
-            velocity: best.Velocity,
+            position: newest.Position,
+            velocity: newest.Velocity,
             identity: identity,
             confidence: fusedConfidence,
             decayStrategy: best.DecayStrategy,
             // Fusing again is not a new sighting: a reader that asks how old the memory is means the last sensor report.
-            timestamp: lastReport
+            timestamp: newest.LastUpdateTime
         );
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))
@@ -338,6 +347,8 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             {
                 continue;
             }
+
+            if (!target.IsValid()) { this.LoseEverySense(target); }
 
             this.RefuseAndPush(target, info.Identity);
         }
