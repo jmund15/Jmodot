@@ -18,6 +18,7 @@ using Jmodot.Implementation.Combat.Effects;
 [GlobalClass, Tool]
 public partial class KnockbackEffectFactory : CombatEffectFactory
 {
+    /// <summary>The push this gives the target: its strength, direction and falloff.</summary>
     [Export, RequiredExport] private KnockbackEffect _effect = null!;
 
     public override ICombatEffect Create(IStatProvider? stats = null, EffectCreationSeed? seed = null)

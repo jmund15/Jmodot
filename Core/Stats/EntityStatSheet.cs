@@ -22,11 +22,13 @@ public partial class EntityStatSheet : Resource
 
     [ExportGroup("Universal Attributes")]
     // The dictionary holds the raw base value.
+    /// <summary>The stats a creature or spell starts with, each with its base value. A value here replaces the base sheet's value for the same stat.</summary>
     [Export]
     public GColl.Dictionary<Attribute, Variant> UniversalAttributes { get; private set; } = new();
 
     // a separate dictionary to explicitly assign strategies.
     // we can't export templatized interfaces/resources, so for now the user just has to ensure that they're importing a valid Calulation Strategy
+    /// <summary>A special way of adding up one stat's modifiers. A stat left out uses the normal way for its kind of value.</summary>
     [Export]
     public GColl.Dictionary<Attribute, Resource> UniversalAttributeStrategies { get; private set; } = new();
 

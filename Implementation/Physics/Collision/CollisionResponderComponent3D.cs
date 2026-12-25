@@ -26,7 +26,9 @@ using Jmodot.Implementation.Combat;
 [GlobalClass]
 public partial class CollisionResponderComponent3D : Node3D, IComponent, IPoolResetable, ICollisionResponder
 {
+    /// <summary>What this object does on contact: bounce, pass through, slide or be destroyed.</summary>
     [Export, RequiredExport] public CollisionResponseConfig Config { get; set; } = null!;
+    /// <summary>The object's hitbox, so the pierce settings can stop it hitting ignored layers. Empty leaves the hitbox as it is.</summary>
     [Export] public HitboxComponent3D? Hitbox { get; set; }
 
     private readonly CollisionResponderCore _core = new();

@@ -64,10 +64,14 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
     #endregion
 
     #region Configuration
+    /// <summary>On: hits everything inside again and again, such as a flame. Off: hits each target once per attack.</summary>
     [ExportGroup("Hit Behavior")]
     [Export] public bool IsContinuous { get; set; } = false;
+    /// <summary>Seconds between repeat hits while continuous. Smaller hurts more often.</summary>
     [Export] public float ContinuousTickInterval { get; set; } = 0.1f;
+    /// <summary>What a hit does when the attack is started without effects of its own.</summary>
     [Export] public GCol.Array<CombatEffectFactory> DefaultEffects { get; set; } = new();
+    /// <summary>On: starts attacking with the default effects as soon as it enters the scene.</summary>
     [Export] public bool AutoStartWithDefault { get; set; } = false;
 
     /// <summary>

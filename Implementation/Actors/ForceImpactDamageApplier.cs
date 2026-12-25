@@ -47,6 +47,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class ForceImpactDamageApplier : Node, IComponent
 {
+    /// <summary>How hard a crash has to be to hurt and how much it hurts.</summary>
     [Export, RequiredExport] public ImpactDamageProfile DamageProfile { get; set; } = null!;
 
     /// <summary>

@@ -13,6 +13,7 @@ using Shared;
 [GlobalClass]
 public partial class SuffixNamingConvention : AnimationNamingConvention
 {
+    /// <summary>The text placed before each variant in a clip name, as in run_down.</summary>
     [Export] public string Separator { get; set; } = "_";
 
     public override StringName GetFullAnimationName(StringName baseName, IEnumerable<string> variants)

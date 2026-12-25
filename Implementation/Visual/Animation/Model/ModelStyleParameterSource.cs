@@ -14,7 +14,9 @@ using Jmodot.Core.Visual.Animation.Model;
 [GlobalClass]
 public partial class ModelStyleParameterSource : ModelAnimParameterSource
 {
+    /// <summary>The AnimationTree parameter the current style is written to. Empty writes nothing.</summary>
     [Export] public StringName ParameterName { get; set; }
+    /// <summary>The parameter value for each style name. The first entry is the starting style.</summary>
     [Export] public Dictionary<string, Variant> StyleMappings { get; set; } = new();
 
     private Variant _currentValue;

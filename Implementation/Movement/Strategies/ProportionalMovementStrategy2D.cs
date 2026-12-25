@@ -23,8 +23,10 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class ProportionalMovementStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets how much speed input adds each second. Top speed settles at acceleration divided by friction.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _accelerationAttr = null!;
+    /// <summary>The stat that sets drag, which grows with speed. Bigger means a lower top speed and a quicker stop.</summary>
     [Export, RequiredExport] private Attribute _frictionAttr = null!;
 
     /// <summary>
