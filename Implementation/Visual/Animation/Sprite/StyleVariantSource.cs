@@ -28,4 +28,8 @@ public partial class StyleVariantSource : AnimVariantSource
     }
     // Read here, not in a constructor: the exported options are not loaded yet there.
     public override string GetAnimVariant() => _chosen ?? (_styleOptions.Count > 0 ? _styleOptions[0] : "");
+
+    /// <inheritdoc />
+    public override System.Collections.Generic.IReadOnlyList<string> PossibleVariants(StringName baseName)
+        => System.Linq.Enumerable.ToArray(_styleOptions);
 }

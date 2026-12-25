@@ -13,7 +13,7 @@ public partial class FlashEffect : VisualEffect
     /// <summary>
     /// The color to flash to. Default is white for a "hit flash" effect.
     /// </summary>
-    [Export] public Color FlashColor { get; set; } //= Colors.White;
+    [Export] public Color FlashColor { get; set; } = Colors.White;
 
     /// <summary>
     /// Number of complete flash cycles (on-off pairs) during the effect duration.

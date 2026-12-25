@@ -75,28 +75,17 @@ public interface IAnimationOrchestrator : IAnimComponent
     /// player watches and what the mechanic is counting stay in step.
     /// </summary>
     /// <remarks>
-    /// <para>PRECONDITION: the target animator's speed register has no per-frame writer. This is an
-    /// ABSOLUTE fit, and <see cref="IAnimComponent.SetSpeedScale" /> is a single shared register —
-    /// on a rig where a velocity- or time-driven speed profile also writes it every frame, the fit is
-    /// overwritten the next frame with no signal. Use it on a dedicated overlay orchestrator, or on a
-    /// rig whose profile is inactive for the duration.</para>
-    /// <para>The scale lands on the animator and PERSISTS past this clip, exactly as
-    /// <see cref="IAnimComponent.SetSpeedScale" /> does; a caller that later wants authored tempo
-    /// restores it. Fitted once, against the clip this call actually resolved: a direction change
-    /// mid-clip keeps the scale, so directional variants of one base name are assumed to share a
-    /// length (every clip set authored from one sheet row-pair does).</para>
-    /// <para>Any <paramref name="seconds" /> that is not finite and positive — zero, negative, NaN,
-    /// or infinity — falls back to authored tempo, as does a base name that resolves to nothing.
-    /// Infinity is the one that reads safe and is not: it divides to a scale of ZERO, which pins the
-    /// animator on its first frame for that clip and every clip after it.</para>
+    /// <para>The fit belongs to this clip and ends with it: when the clip finishes or is stopped, or another
+    /// clip is asked for. While it holds, <see cref="IAnimComponent.GetSpeedScale" /> answers with the fitted
+    /// speed, and a speed given to <see cref="IAnimComponent.SetSpeedScale" /> is kept and not applied, so a
+    /// speed writer cannot break the fit; the next clip plays at that speed. A frozen animator stands still
+    /// either way.</para>
+    /// <para>Fitted once, against the clip this call resolved: a direction change mid-clip keeps the speed,
+    /// so directional variants of one base name are assumed to share a length.</para>
+    /// <para>Any <paramref name="seconds" /> that is not finite and positive plays the clip at authored tempo.
+    /// A base name that resolves to nothing fits nothing.</para>
     /// </remarks>
-    void StartAnimOverDuration(StringName baseName, float seconds)
-    {
-        this.StartAnim(baseName);
-        var length = this.IsPlaying() ? this.GetCurrAnimationLength() : 0f;
-        var fits = float.IsFinite(seconds) && seconds > 0f && length > 0f;
-        this.SetSpeedScale(fits ? length / seconds : 1f);
-    }
+    void StartAnimOverDuration(StringName baseName, float seconds);
 
     /// <summary>
     /// The name that was asked for behind a resolved clip name: the inverse of the art variant and the

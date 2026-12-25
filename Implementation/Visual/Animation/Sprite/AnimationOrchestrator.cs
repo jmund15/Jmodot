@@ -38,7 +38,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <summary>The directions the entity can face. Empty never changes which way it faces.</summary>
     [Export] public DirectionSet3D? DirectionSet { get; set; }
 
-    /// <summary>The word added to a clip name for each direction, such as down.</summary>
+    /// <summary>The word added to a clip name for each direction, such as down. A direction takes the nearest entry.</summary>
     [Export]
     public Dictionary<Vector3, string> DirectionLabels { get; set; } = new()
     {
@@ -70,6 +70,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
     private IAnimComponent _targetAnimator = null!;
     private float _requestedSpeed = 1f;
+    // Set while the standing clip is fitted to a time window; it wins over the requested speed.
+    private float? _fittedSpeed;
     private bool _frozen;
 
     /// <summary>
@@ -113,6 +115,15 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// </remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
 
+    public override void _EnterTree()
+    {
+        // Taken on entering the tree, so a sibling that is ready first can ask what is playing.
+        if (_targetAnimator == null && _targetAnimatorNode is IAnimComponent animator)
+        {
+            _targetAnimator = animator;
+        }
+    }
+
     public override void _Ready()
     {
         if (Engine.IsEditorHint())
@@ -121,7 +132,6 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         }
         this.ValidateRequiredExports();
         OwnVariantSources();
-        _targetAnimator = _targetAnimatorNode as IAnimComponent;
         if (_targetAnimator == null)
         {
             JmoLogger.Error(this, $"Orchestrator '{Name}': Target is not an IAnimComponent.");
@@ -260,7 +270,12 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         => DirectionalResolutionApplied.Invoke(animator, resolvedName, request);
 
     private void OnTargetAnimStarted(StringName n) => AnimStarted.Invoke(n);
-    private void OnTargetAnimFinished(StringName n) => AnimFinished.Invoke(n);
+    private void OnTargetAnimFinished(StringName n)
+    {
+        // Before the listeners run, so a fit one of them starts is not ended here.
+        if (_fittedSpeed != null && GetBaseAnimName(n) == BaseAnimName) { EndFit(); }
+        AnimFinished.Invoke(n);
+    }
     private void OnTargetAnimStopped(StringName n) => AnimStopped.Invoke(n);
 
     /// <summary>
@@ -273,9 +288,10 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
 
         var closestDir = DirectionSet.GetClosestDirection(direction);
         if (closestDir.IsZeroApprox()) { return; } // DirectionSet not yet initialized or empty
-        if (!DirectionLabels.TryGetValue(closestDir, out var newLabel))
+        var newLabel = FindNearestLabel(closestDir);
+        if (newLabel == null)
         {
-            JmoLogger.Error(this, $"Direction Set '{DirectionSet.ResourceName}' does not contain direction '{closestDir}");
+            JmoLogger.Error(this, $"Direction Labels is empty, so direction '{closestDir}' has no name.");
             return;
         }
 
@@ -305,12 +321,50 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         }
     }
 
+    // Nearest, not exact: a hand-typed key differs from the set's vector in its last digits.
+    private string? FindNearestLabel(Vector3 direction)
+    {
+        string? nearest = null;
+        var best = float.MinValue;
+        foreach (var (key, label) in DirectionLabels)
+        {
+            var dot = key.Normalized().Dot(direction);
+            if (dot > best)
+            {
+                best = dot;
+                nearest = label;
+            }
+        }
+
+        return nearest;
+    }
+
     /// <summary>
     /// Sets the base state (e.g., "run", "attack"). Triggers a hard reset of the animation.
     /// </summary>
     public void StartAnim(StringName baseName)
     {
         UpdateAnim(baseName, AnimUpdateMode.Reset);
+    }
+
+    /// <inheritdoc />
+    public void StartAnimOverDuration(StringName baseName, float seconds)
+    {
+        StartAnim(baseName);
+        if (!HasAnimationBase(baseName)) { return; }
+
+        var length = IsPlaying() ? GetCurrAnimationLength() : 0f;
+        var fits = float.IsFinite(seconds) && seconds > 0f && length > 0f;
+        _fittedSpeed = fits ? length / seconds : 1f;
+        ApplyEffectiveSpeed();
+    }
+
+    private void EndFit()
+    {
+        if (_fittedSpeed == null) { return; }
+
+        _fittedSpeed = null;
+        ApplyEffectiveSpeed();
     }
 
     public void UpdateAnim(StringName baseName, AnimUpdateMode mode = AnimUpdateMode.MaintainTime)
@@ -324,6 +378,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         BaseAnimName = baseName;
         if (stemChanged || mode == AnimUpdateMode.Reset)
         {
+            EndFit();
             _variedAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
             _requestedNameByVaried[_variedAnimName] = baseName;
         }
@@ -482,17 +537,10 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private StringName? FindClip(StringName baseName)
     {
         if (baseName == BaseAnimName && ResolveClip(_variedAnimName) is { } standing) { return standing; }
-        if (ResolveClip(baseName) is { } plain) { return plain; }
 
-        var convention = ActiveNamingConvention();
-        foreach (var source in VariantSources)
+        foreach (var name in AnimationBaseNameComposer.PossibleNames(baseName, VariantSources, ActiveNamingConvention()))
         {
-            if (source == null) { continue; }
-
-            foreach (var label in source.PossibleVariants(baseName))
-            {
-                if (ResolveClip(convention.GetFullAnimationName(baseName, new[] { label })) is { } varied) { return varied; }
-            }
+            if (ResolveClip(name) is { } clip) { return clip; }
         }
 
         return null;
@@ -513,8 +561,20 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     /// <inheritdoc />
     public StringName GetBaseAnimName(StringName finalName)
     {
+        // The standing clip itself first, so a request whose own name ends in a direction word is not cut.
+        if (finalName == _variedAnimName && _requestedNameByVaried.TryGetValue(finalName, out var standing))
+        {
+            return standing;
+        }
+
         var varied = DirectionalClipResolver.StripDirectionLabel(finalName, DirectionLabels, DirectionSuffixSeparator);
-        return _requestedNameByVaried.TryGetValue(varied, out var requested) ? requested : varied;
+        if (_requestedNameByVaried.TryGetValue(varied, out var requested)
+            || _requestedNameByVaried.TryGetValue(finalName, out requested))
+        {
+            return requested;
+        }
+
+        return AnimationBaseNameComposer.FindBaseName(varied, VariantSources, ActiveNamingConvention()) ?? varied;
     }
 
     // --- IAnimComponent Pass-through ---
@@ -530,6 +590,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void StopAnim()
     {
         _stemAnimName = null;
+        EndFit();
         _targetAnimator.StopAnim();
     }
 
@@ -554,7 +615,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         _frozen = frozen;
         ApplyEffectiveSpeed();
     }
-    public float GetSpeedScale() => _requestedSpeed;
+    public float GetSpeedScale() => _fittedSpeed ?? _requestedSpeed;
     public void SetSpeedScale(float speedScale)
     {
         _requestedSpeed = speedScale;
@@ -563,9 +624,9 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void ApplyEffectiveSpeed()
     {
         if (_targetAnimator == null || !GodotObject.IsInstanceValid(_targetAnimator.GetUnderlyingNode())) { return; }
-        _targetAnimator.SetSpeedScale(_frozen ? 0f : _requestedSpeed);
+        _targetAnimator.SetSpeedScale(_frozen ? 0f : _fittedSpeed ?? _requestedSpeed);
     }
-    public string[] GetAnimationList() => _targetAnimator.GetAnimationList();
+    public string[] GetAnimationList() => _targetAnimator?.GetAnimationList() ?? [];
 
     public bool IsAnimationLooping(StringName baseName)
         => _targetAnimator.IsAnimationLooping(FindClip(baseName) ?? baseName);
@@ -573,7 +634,26 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public Node GetUnderlyingNode() => this;
 
     public override string[] _GetConfigurationWarnings()
-        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this), .. UnlabelledDirections()];
+
+    private System.Collections.Generic.IEnumerable<string> UnlabelledDirections()
+    {
+        if (DirectionSet == null) { yield break; }
+
+        foreach (var direction in DirectionSet.Directions)
+        {
+            var labelled = false;
+            foreach (var key in DirectionLabels.Keys)
+            {
+                labelled |= key.Normalized().DistanceTo(direction) < 0.01f;
+            }
+
+            if (!labelled)
+            {
+                yield return $"Direction {direction} has no label in Direction Labels, so it takes the nearest one.";
+            }
+        }
+    }
 
     #region Test Helpers
 #if TOOLS

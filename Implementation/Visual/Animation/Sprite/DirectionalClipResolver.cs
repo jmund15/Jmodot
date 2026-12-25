@@ -73,6 +73,21 @@ public static class DirectionalClipResolver
     }
 
     /// <summary>
+    /// <paramref name="name"/> without its last <paramref name="separator"/>-led part: "hurt_1_down" gives "hurt_1".
+    /// Returns it unchanged when it has no such part.
+    /// </summary>
+    public static string CutLastPart(string name, string separator)
+    {
+        if (string.IsNullOrEmpty(separator))
+        {
+            return name;
+        }
+
+        var at = name.LastIndexOf(separator, StringComparison.Ordinal);
+        return at > 0 ? name[..at] : name;
+    }
+
+    /// <summary>
     /// The undirected base name behind a resolved clip name — the inverse of
     /// <see cref="BuildFinalName"/>. A consumer that keys on the LOGICAL animation a request named
     /// (an anim-mapped sound profile) reads this, so mounting a direction set does not silently
@@ -126,7 +141,7 @@ public static class DirectionalClipResolver
         var bestDot = float.MinValue;
         foreach (var kvp in directionLabels)
         {
-            var candidate = new StringName($"{baseName}{separator}{kvp.Value}");
+            var candidate = BuildFinalName(baseName, kvp.Value, separator);
             if (!hasAnimation(candidate))
             {
                 continue;
