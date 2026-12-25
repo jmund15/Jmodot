@@ -1,6 +1,7 @@
 namespace Jmodot.Core.Combat.EffectDefinitions;
 
 using Godot.Collections;
+using Jmodot.Implementation.Shared;
 using Stats;
 
 /// <summary>
@@ -23,6 +24,8 @@ public partial class ModifiedFloatDefinition : BaseFloatValueDefinition
     /// Applied sequentially in order. Empty array = static value (just BaseAmount).
     /// </summary>
     [Export] public Array<AttributeOperand> Modifiers { get; set; } = new();
+
+    private bool _warnedMissingStat;
 
     public ModifiedFloatDefinition() { }
 
@@ -80,7 +83,16 @@ public partial class ModifiedFloatDefinition : BaseFloatValueDefinition
                 continue;
             }
 
-            var statVal = stats.GetStatValue<float>(modifier.Attribute);
+            var statVal = stats.GetStatValue(modifier.Attribute, float.NaN);
+            if (float.IsNaN(statVal))
+            {
+                if (!_warnedMissingStat)
+                {
+                    _warnedMissingStat = true;
+                    JmoLogger.Warning(this, $"Modifier attribute '{modifier.Attribute.AttributeName}' has no number on these stats; the modifier is skipped.");
+                }
+                continue;
+            }
 
             result = modifier.Operation switch
             {
