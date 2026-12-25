@@ -68,6 +68,13 @@ public class CombatLog
         return (float)peak;
     }
 
+    /// <summary>Forgets every logged result. <see cref="CombatTimeElapsed"/> keeps running, so marks taken earlier stay ordered.</summary>
+    public void Clear()
+    {
+        _resultsByFrame.Clear();
+        _resultsByCombatTime.Clear();
+    }
+
     public void UpdateCombatTime(float combatDelta)
     {
         CombatTimeElapsed += combatDelta;

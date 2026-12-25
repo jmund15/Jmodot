@@ -4,6 +4,7 @@ using AI.BB;
 using Core.Combat.Reactions;
 using Godot;
 using Jmodot.Core.Components;
+using Jmodot.Core.Pooling;
 using Jmodot.Core.AI.BB;
 using Jmodot.Implementation.Combat;
 using Jmodot.Core.Combat;
@@ -18,7 +19,7 @@ using Status;
 /// Listens to the Combatant and pushes results into the Blackboard's Event Log.
 /// </summary>
 [GlobalClass]
-public partial class CombatLogger : Node, IComponent, IBlackboardProvider
+public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPoolResetable
 {
     private CombatantComponent? _combatant;
     private readonly List<IEntityBodyGraph> _graphs = new();
@@ -143,6 +144,13 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider
     {
         if (!IsInitialized) { return; }
         _log.UpdateCombatTime((float)delta);
+    }
+
+    public void OnPoolReset()
+    {
+        Teardown();
+        _log?.Clear();
+        IsInitialized = false;
     }
 
     // Released on deletion, never on tree exit: a move exits the tree too.
