@@ -142,7 +142,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
         FollowStat(_stats);
 
         // Apply initial size
-        var currentSize = _stats.GetStatValue<float>(SizeAttribute, 1.0f);
+        var currentSize = NumberStat.Read(_stats, SizeAttribute, 1.0f);
         ApplyScale(currentSize);
 
         IsInitialized = true;
@@ -181,7 +181,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     public void SetRuntimeScaleMultiplier(float multiplier)
     {
         _runtimeScaleMultiplier = Mathf.Clamp(multiplier, MIN_RUNTIME_MULTIPLIER, MaxSize);
-        var currentSize = _stats?.GetStatValue<float>(SizeAttribute, 1.0f) ?? 1.0f;
+        var currentSize = _stats != null ? NumberStat.Read(_stats, SizeAttribute, 1.0f) : 1.0f;
 
         JmoLogger.Debug(this,
             $"[POOL:DIAG] ESC.SetRuntimeScaleMultiplier mult={_runtimeScaleMultiplier:F3} statSize={currentSize:F3} " +
@@ -194,7 +194,7 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
 
     private void OnSizeChanged(Variant newValue)
     {
-        if (newValue.VariantType == Variant.Type.Float)
+        if (newValue.VariantType is Variant.Type.Float or Variant.Type.Int)
         {
             ApplyScale(newValue.AsSingle());
         }
