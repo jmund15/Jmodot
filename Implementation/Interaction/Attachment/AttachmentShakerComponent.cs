@@ -54,6 +54,8 @@ public partial class AttachmentShakerComponent : Node, IComponent, IBlackboardPr
     /// <inheritdoc />
     public (StringName Key, object Value)? Provision => (BBDataSig.AttachmentShaker, this);
 
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
+
     /// <summary>The body lunged, swung or thrust along <paramref name="direction"/>: one rider may lose its hold.</summary>
     public void ShakeByAttack(Vector3 direction) => this.Shake(this.AttackForce, direction, instigator: null, maxSheds: 1);
 

@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.AI.Navigation.Goals;
 using System.Collections.Generic;
 using Core.AI.BB;
 using Core.AI.Navigation.Considerations;
+using Core.Shared.Attributes;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Shared;
@@ -21,7 +22,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     /// How this step picks points to walk to. Required: with no strategy the step never picks, so
     /// the Inspector flags the empty slot.
     /// </summary>
-    [Export] public WaypointSelectionStrategy? Strategy { get; private set; }
+    [Export, RequiredExport] public WaypointSelectionStrategy? Strategy { get; private set; }
 
     /// <summary>Metres from the picked point at which it counts as reached.</summary>
     [Export(PropertyHint.Range, "0.5,10.0,0.1")] public float ReachDistance { get; private set; } = 1.5f;
@@ -30,7 +31,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     /// On: reaching the point succeeds the step. Off: pick another point and keep walking; a
     /// condition or the state ends the step.
     /// </summary>
-    [Export] public bool SucceedOnReach { get; private set; }
+    [Export] public bool SucceedOnReach { get; private set; } = true;
 
     /// <summary>
     /// Seconds to wait after a pick fails before trying again, so a bad zone does not spam a pick
@@ -45,6 +46,7 @@ public partial class WaypointGoal3D : MovementGoal3D
     [Export(PropertyHint.Range, "0.0,60.0,0.1")] public float RepickInterval { get; private set; }
 
     public override bool EndsItself => SucceedOnReach;
+    public override bool CanFail => false;
 
     private bool HasValidReachDistance => ReachDistance > 0f && float.IsFinite(ReachDistance);
     private bool HasValidPickRetryDelay => PickRetryDelay >= 0f && float.IsFinite(PickRetryDelay);
@@ -143,22 +145,12 @@ public partial class WaypointGoal3D : MovementGoal3D
         rt.PendingFirstTarget = false;
     }
 
-    public override string[] GetResourceConfigurationWarnings()
+    public override string[] GetAgentAdvice(Node agent)
     {
-        var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Strategy", Strategy, required: true));
-        if (!HasValidReachDistance)
-        {
-            warnings.Add($"Reach Distance ({ReachDistance}) must be a positive, finite number of metres.");
-        }
-        if (!HasValidPickRetryDelay)
-        {
-            warnings.Add($"Pick Retry Delay ({PickRetryDelay}) must be zero or a positive, finite number of seconds.");
-        }
-        if (!HasValidRepickInterval)
-        {
-            warnings.Add($"Repick Interval ({RepickInterval}) must be zero or a positive, finite number of seconds.");
-        }
+        var warnings = new List<string>(base.GetAgentAdvice(agent));
+        var missing = ConfigWarnings.RequireEntitySibling<AINavigator3D>(agent,
+            "Walking to waypoints needs an AINavigator3D on this entity. Without one the step picks no point.");
+        if (missing != null) { warnings.Add(missing); }
         return warnings.ToArray();
     }
 

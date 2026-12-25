@@ -16,9 +16,4 @@
         <PackageReference Include="Tracy-CSharp" Version="0.11.1" />
     </ItemGroup>
 
-    <ItemGroup>
-      <Folder Include="Implementation\AI\BehaviorTree\Conditions\" />
-      <Folder Include="Implementation\Visual\Model\" />
-    </ItemGroup>
-
 </Project>

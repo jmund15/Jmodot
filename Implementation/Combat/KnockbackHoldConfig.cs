@@ -29,51 +29,19 @@ public partial class KnockbackHoldConfig : Resource, IResourceConfigurationWarni
     [Export(PropertyHint.Range, "0.01,2,0.01,or_greater,suffix:s")] public float MaxSeconds { get => _maxSeconds; set { _maxSeconds = value; EmitChanged(); } }
     private float _maxSeconds = 0.2f;
     /// <summary>A true blackboard bool prevents or ends the pause. Empty disables suppression; committed attacks may freeze.</summary>
-    [Export] public StringName SuppressWhileFlagKey { get => _suppressWhileFlagKey; set { _suppressWhileFlagKey = value; EmitChanged(); } }
+    [Export, BBKey] public StringName SuppressWhileFlagKey { get => _suppressWhileFlagKey; set { _suppressWhileFlagKey = value; EmitChanged(); } }
     private StringName _suppressWhileFlagKey = "";
 
     public string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = Validate();
-        if (SuppressWhileFlagKey.IsEmpty)
-        {
-            warnings.Add("SuppressWhileFlagKey is empty: suppression is disabled; committed attacks may freeze.");
-        }
-        return warnings.ToArray();
-    }
+        => SuppressWhileFlagKey.IsEmpty
+            ? new[] { "Suppress While Flag Key is empty: suppression is disabled; committed attacks may freeze." }
+            : System.Array.Empty<string>();
 
-    /// <summary>The same rules as <see cref="Validate"/>, without building its warning strings: read on every resolved push.</summary>
+    /// <summary>Whether a push may pause on these values: read on every resolved push.</summary>
     internal bool IsValid => float.IsFinite(ImpulseWeight) && ImpulseWeight is >= 0f and <= 1f
         && float.IsFinite(ImpulseReference) && ImpulseReference > 0f
         && float.IsFinite(SpeedChangeReference) && SpeedChangeReference > 0f
         && float.IsFinite(DeadZone) && DeadZone is >= 0f and < 1f
         && Shape != null
         && float.IsFinite(MaxSeconds) && MaxSeconds > 0f;
-
-    private System.Collections.Generic.List<string> Validate()
-    {
-        var warnings = new System.Collections.Generic.List<string>();
-        if (!float.IsFinite(ImpulseWeight) || ImpulseWeight < 0f || ImpulseWeight > 1f)
-        {
-            warnings.Add("ImpulseWeight must be finite and in [0, 1].");
-        }
-        if (!float.IsFinite(ImpulseReference) || !(ImpulseReference > 0f))
-        {
-            warnings.Add("ImpulseReference must be finite and positive (N·s).");
-        }
-        if (!float.IsFinite(SpeedChangeReference) || !(SpeedChangeReference > 0f))
-        {
-            warnings.Add("SpeedChangeReference must be finite and positive (m/s).");
-        }
-        if (!float.IsFinite(DeadZone) || DeadZone < 0f || DeadZone >= 1f)
-        {
-            warnings.Add("DeadZone must be finite, at least 0 and less than 1.");
-        }
-        if (Shape == null) { warnings.Add("Shape is required to map strength to pause duration."); }
-        if (!float.IsFinite(MaxSeconds) || !(MaxSeconds > 0f))
-        {
-            warnings.Add("MaxSeconds must be finite and positive (real seconds).");
-        }
-        return warnings;
-    }
 }

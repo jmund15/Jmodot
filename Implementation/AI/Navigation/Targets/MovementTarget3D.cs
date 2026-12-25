@@ -32,6 +32,8 @@ public abstract partial class MovementTarget3D : Resource, IResourceConfiguratio
     /// </summary>
     public virtual string[] GetAgentWarnings(Node agent) => Array.Empty<string>();
 
+    public virtual string[] GetAgentAdvice(Node agent) => Array.Empty<string>();
+
     public virtual string[] GetResourceConfigurationWarnings() => Array.Empty<string>();
 
     /// <summary>Resolves <paramref name="target"/>, or the primary target when it is unset.</summary>

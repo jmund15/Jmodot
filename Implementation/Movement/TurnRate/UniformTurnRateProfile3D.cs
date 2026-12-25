@@ -12,6 +12,7 @@ using Jmodot.Core.Stats;
 [GlobalClass, Tool]
 public partial class UniformTurnRateProfile3D : TurnRateProfile3D
 {
+    /// <summary>How fast it can turn, in degrees per second, at any speed. Bigger turns more sharply.</summary>
     [Export(PropertyHint.Range, "0, 720, 1")]
     private float _maxTurnRateDegrees = 180f;
 

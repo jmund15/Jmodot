@@ -46,11 +46,14 @@ public partial class EntitySizeController : Node, IComponent, IPoolResetable
     private const float MIN_RUNTIME_MULTIPLIER = 0.01f;
 
     // --- REQUIRED: Size Attribute ---
+    /// <summary>The stat that sets how big the entity is: 1 is its authored size.</summary>
     [Export, RequiredExport]
     public StatAttribute SizeAttribute { get; set; } = null!;
 
     // --- Configurable Size Bounds ---
+    /// <summary>Smallest the entity can get, as a multiple of its authored size.</summary>
     [Export] public float MinSize { get; set; } = DEFAULT_MIN_SIZE;
+    /// <summary>Biggest the entity can get, as a multiple of its authored size.</summary>
     [Export] public float MaxSize { get; set; } = DEFAULT_MAX_SIZE;
 
     /// <summary>

@@ -107,8 +107,7 @@ public sealed class CollisionResponderCore : ICollisionResponder
 
     /// <summary>
     /// Convenience overload: unpacks an authored <see cref="CollisionResponseConfig"/> plus a
-    /// runtime-resolved stat provider into the field-by-field <c>Initialize</c>. The pierce/slide
-    /// strategy casts mirror the config's <c>CollisionPhysicsStrategy?</c> export type.
+    /// runtime-resolved stat provider into the field-by-field <c>Initialize</c>.
     /// </summary>
     public void Initialize(CollisionResponseConfig config, IStatProvider? statProvider)
     {
@@ -119,8 +118,8 @@ public sealed class CollisionResponderCore : ICollisionResponder
             config.GroundCategory,
             config.WallCategory,
             config.BounceStrategy,
-            config.PierceStrategy as PiercePhysicsStrategy,
-            config.SlideStrategy as SlidePhysicsStrategy,
+            config.PierceStrategy,
+            config.SlideStrategy,
             config.ExemptLayers,
             config.GravityScaleAttribute,
             config.PostBounceGravityMultiplier,

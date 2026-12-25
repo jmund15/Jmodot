@@ -18,7 +18,9 @@ public partial class ParallelComposite : CompositeTask
         RequireAll
     }
 
+    /// <summary>Whether one child succeeding, or all of them, makes this step succeed.</summary>
     [Export] public Policy SuccessPolicy { get; private set; } = Policy.RequireOne;
+    /// <summary>Whether one child failing, or all of them, makes this step fail.</summary>
     [Export] public Policy FailurePolicy { get; private set; } = Policy.RequireOne;
 
     /// <summary>
@@ -36,7 +38,7 @@ public partial class ParallelComposite : CompositeTask
     private BehaviorTask.TaskStatusChangedEventHandler?[] _childHandlers = [];
 
     // Every child runs at once, so a child that never finishes starves nobody.
-    public override string? DescribeStarvationBy(BehaviorTask? child) => null;
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop) => null;
 
     protected override void OnEnter()
     {

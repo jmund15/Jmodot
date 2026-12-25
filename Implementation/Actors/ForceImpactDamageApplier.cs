@@ -47,6 +47,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class ForceImpactDamageApplier : Node, IComponent
 {
+    /// <summary>How hard a crash has to be to hurt and how much it hurts.</summary>
     [Export, RequiredExport] public ImpactDamageProfile DamageProfile { get; set; } = null!;
 
     /// <summary>
@@ -253,12 +254,9 @@ public partial class ForceImpactDamageApplier : Node, IComponent
         var climbsLeft = TargetStatProviderMaxClimb;
         for (var n = collider; n != null && climbsLeft-- > 0; n = n.GetParent())
         {
-            if (!n.TryGetFirstChildOfInterface<IBlackboard>(out var bb, includeSubChildren: false) || bb == null)
-            {
-                continue;
-            }
-
-            if (bb.TryGet(BBDataSig.Stats, out IStatProvider? stats) && stats != null)
+            if (ConfigWarnings.IsEntityRoot(n)
+                && n.TryGetFirstChildOfInterface<IBlackboard>(out var bb) && bb != null
+                && bb.TryGet(BBDataSig.Stats, out IStatProvider? stats) && stats != null)
             {
                 return stats;
             }
@@ -278,7 +276,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
             warnings.Add(missingDetector);
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }
 
@@ -288,6 +286,7 @@ public partial class ForceImpactDamageApplier : Node, IComponent
 #if TOOLS
     internal void SetRequireExternalCauseForTesting(bool value) => RequireExternalCause = value;
     internal void SetMassForTesting(BaseFloatValueDefinition? value) => Mass = value;
+    internal void SetAbsorptionForTesting(BaseFloatValueDefinition? value) => Absorption = value;
 #endif
     #endregion
 }

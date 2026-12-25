@@ -1,14 +1,15 @@
 namespace Jmodot.Implementation.AI.HSM;
 
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Combat;
 using Implementation.Combat.Status;
 using Implementation.Visual.Effects;
-using Jmodot.Core.Actors;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
-using Jmodot.Core.Movement.Strategies;
+using Jmodot.Implementation.Movement.Strategies;
 using Jmodot.Core.Visual.Animation.Sprite;
 using Shared;
 using GColl = Godot.Collections;
@@ -23,9 +24,8 @@ using GColl = Godot.Collections;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Entity wires ONCE: drop a BehaviorSuppressedState node into the HSM and
-/// author the per-tag ProfileMap. New behavior-altering statuses are pure data
-/// additions thereafter (new tag + new profile .tres + map entry).
+/// A new behavior-altering status is one row in <see cref="SharedDefaults"/>. That set starts the state (through
+/// <see cref="Implementation.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>), gives it a profile and ends it.
 /// </para>
 /// <para>
 /// For unique mechanics (button-mash escape, intensity scaling), subclass
@@ -34,9 +34,12 @@ using GColl = Godot.Collections;
 /// does this status uniquely behave?" in the polymorphic Profile family.
 /// </para>
 /// <para>
-/// Transitions in/out of this state are wired via
-/// <see cref="Examples.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>
-/// (entry: any trigger tag active; exit: same condition with Inverted=true).
+/// The state ends itself once none of its statuses is active, and goes to the start state of its compound. It asks
+/// after every rule and transition, so a death on the thaw tick still wins.
+/// </para>
+/// <para>
+/// <see cref="BBDataSig.BehaviorSuppressed"/> is true exactly while this state runs, so a check can refuse a move
+/// during it without refusing one while the status waits for a guard.
 /// </para>
 /// </remarks>
 [GlobalClass, Tool]
@@ -88,18 +91,30 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     [Export] public SuppressionProfileSet? SharedDefaults { get; set; }
 
     private BehaviorAlterationProfile? _activeProfile;
-    private StringName? _movementClaimKey;
-    private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
-    private IMovementProcessor3D? _pushedProcessor;
     private VisualEffectController? _visualController;
     private bool _visualPlayed;
     private IAnimationOrchestrator? _animationOrchestrator;
     private bool _animationStarted;
 
+    /// <summary>The body moves as the active status's profile says.</summary>
+    protected override bool OffersMovementOverride => false;
+
+    protected override void OnInit()
+    {
+        base.OnInit();
+        BB.Set(BBDataSig.BehaviorSuppressed, false);
+    }
+
+    protected override BaseMovementStrategy3D? PickMovementStrategy()
+    {
+        _activeProfile = ResolveActiveProfile();
+        return _activeProfile?.MovementStrategyOverride;
+    }
+
     protected override void OnEnter()
     {
         base.OnEnter();
-        _activeProfile = ResolveActiveProfile();
+        BB.Set(BBDataSig.BehaviorSuppressed, true);
         if (_activeProfile == null) { return; }
 
         ApplyDefaults(_activeProfile);
@@ -114,6 +129,7 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     protected override void OnExit()
     {
+        BB.Set(BBDataSig.BehaviorSuppressed, false);
         if (_activeProfile != null)
         {
             var profile = _activeProfile;
@@ -129,6 +145,30 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
             RestoreDefaults(profile);
         }
         base.OnExit();
+    }
+
+    protected override void CheckFinished()
+    {
+        if (!IsSuppressed()) { Finish(); }
+    }
+
+    private bool IsSuppressed()
+        => BB.TryGet<StatusEffectComponent>(BBDataSig.StatusEffects, out var statuses) && statuses != null
+           && (SharedDefaults?.IsAnyActive(statuses) == true || ProfileMap.Keys.Any(tag => tag != null && statuses.HasTag(tag)));
+
+    public override string[] _GetConfigurationWarnings()
+    {
+        var warnings = new List<string>();
+        if (SharedDefaults == null)
+        {
+            warnings.Add("Shared Defaults is empty, so no shared status starts, shapes or ends this state. Assign the project's suppression profile set.");
+        }
+        else
+        {
+            warnings.AddRange(ProfileMap.Keys.Where(tag => tag != null && !SharedDefaults.Defaults.ContainsKey(tag))
+                .Select(tag => $"Profile Map lists the status '{tag.TagId}', which Shared Defaults lacks, so that status never starts this state. Add it to the shared set."));
+        }
+        return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
     }
 
     private BehaviorAlterationProfile? ResolveActiveProfile()
@@ -171,19 +211,6 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     private void ApplyDefaults(BehaviorAlterationProfile profile)
     {
-        if (profile.MovementStrategyOverride != null)
-        {
-            if (BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null)
-            {
-                processor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)profile.MovementStrategyOverride);
-                _pushedProcessor = processor;
-            }
-            else
-            {
-                JmoLogger.Error(this, "BehaviorSuppressedState has MovementStrategyOverride but BB.MovementProcessor is not registered.");
-            }
-        }
-
         if (profile.PersistentVisualEffect != null)
         {
             _visualController = ResolveVisualController();
@@ -207,9 +234,6 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
 
     private void RestoreDefaults(BehaviorAlterationProfile profile)
     {
-        _pushedProcessor?.ReleaseStrategyOverride(MovementClaimKey);
-        _pushedProcessor = null;
-
         if (_visualPlayed && profile.PersistentVisualEffect != null && _visualController != null
             && GodotObject.IsInstanceValid(_visualController))
         {

@@ -16,9 +16,9 @@ using GCol = Godot.Collections;
 /// point. There is no counterpart for this dialog: <c>CreateDialog</c> is unbound, no plugin hook
 /// fires when it opens, and the description it shows comes from <c>EditorHelp::get_doc_data()</c>,
 /// which C# never populates. So the dialogs are found by walking the editor's control tree once,
-/// after the editor has built its docks — plugins are enabled after that, and a rebuild re-enters
-/// this plugin, so a single pass covers both cases. Dialogs constructed lazily by a dock opened
-/// later are missed; they degrade to the engine's own empty description, never to an error.
+/// after the editor has built its docks — plugins are enabled after that, and after a rebuild the
+/// host installs again (<see cref="ReloadSafeEditorPlugin"/>), so a single pass covers both cases.
+/// Dialogs constructed lazily by a dock opened later are missed; they degrade to the engine's own empty description, never to an error.
 ///
 /// The surface is authored rather than inferred because the two differ in risk, not just in looks —
 /// see <see cref="ICreateDialogDocSurface"/>. Switching the setting re-applies live.

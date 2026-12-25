@@ -28,6 +28,7 @@ public partial class RigidBodyMassController3D : Node, IComponent, IPoolResetabl
 {
     private const float EngineDefaultMass = 1f;
 
+    /// <summary>The stat that sets the body's mass. Heavier is harder to push.</summary>
     [Export, RequiredExport]
     public StatAttribute MassAttribute { get; set; } = null!;
 
@@ -138,14 +139,14 @@ public partial class RigidBodyMassController3D : Node, IComponent, IPoolResetabl
         var parent = GetParent();
         if (parent is RigidBody3D)
         {
-            return ConfigWarnings.RequiredExports(this);
+            return ConfigWarnings.SetupFaults(this);
         }
 
         return
         [
             $"RigidBodyMassController3D's parent must be a RigidBody3D, got " +
             $"{(parent == null ? "null" : parent.GetType().Name)}.",
-            .. ConfigWarnings.RequiredExports(this),
+            .. ConfigWarnings.SetupFaults(this),
         ];
     }
 

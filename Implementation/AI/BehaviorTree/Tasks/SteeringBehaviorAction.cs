@@ -13,8 +13,8 @@ using GColl = Godot.Collections;
 
 /// <summary>
 /// A BehaviorAction that registers steering considerations on enter and unregisters
-/// them on exit. Returns Running indefinitely — duration control is delegated to
-/// BTConditions (TimeLimit, RandomTimeLimit, etc.).
+/// them on exit. Never ends itself: give the step a
+/// <see cref="BehaviorTask.TimeLimit"/>, or a check in <see cref="BehaviorTask.RunWhile"/>.
 ///
 /// This enables composable steering behaviors: attach wander considerations for wander,
 /// flee considerations for flee — same action class, different data.
@@ -31,6 +31,10 @@ public partial class SteeringBehaviorAction : BehaviorAction
     /// <summary>The authored style terms, read-only. Their runtime registrations belong to the processor.</summary>
     protected IReadOnlyList<BaseAIConsideration3D> Considerations => _considerations;
 
+    /// <summary>
+    /// Replaces how strongly the creature follows its navigation path while this step runs. Empty keeps its usual
+    /// pull.
+    /// </summary>
     [ExportGroup("Navigation Path Override")]
     [Export] private NavigationPath3DConsideration? _navPathOverride;
 
@@ -39,15 +43,8 @@ public partial class SteeringBehaviorAction : BehaviorAction
     [ExportGroup("Synthesis Override")]
     [Export] private SteeringSynthesisStrategy3D? _synthesisOverride;
 
-    public override string[] _GetConfigurationWarnings()
-    {
-        // The editor has no Init'ed agent, so the action itself stands in for the entity walk.
-        var agentForWarnings = (Node?)Agent ?? this;
-        return base._GetConfigurationWarnings()
-            .Concat(ConfigWarnings.ResourceSlotWarnings("Considerations", _considerations))
-            .Concat(ConfigWarnings.AgentSlotWarnings("Considerations", _considerations, agentForWarnings))
-            .ToArray();
-    }
+    /// <summary>Steering alone reaches nothing. A subclass that finishes says so.</summary>
+    public override bool EndsItself => false;
 
     private AISteeringProcessor3D? _cachedSteering;
 

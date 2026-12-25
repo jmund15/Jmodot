@@ -21,7 +21,9 @@ using Jmodot.Core.Shared.Attributes;
 [GlobalClass, Tool]
 public partial class SlotKey : Resource
 {
+    /// <summary>The name that tells slots apart. Two slots on one character must not share it.</summary>
     [Export, RequiredExport] public StringName Id { get; set; } = null!;
+    /// <summary>A readable name shown next to the Id in log messages.</summary>
     [Export] public string DisplayName { get; set; } = "";
 
     public override bool Equals(object? obj)

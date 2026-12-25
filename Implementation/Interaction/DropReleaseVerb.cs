@@ -7,7 +7,7 @@ using Jmodot.Core.Interaction;
 /// Release verb that drops the held item at rest in place. Requires the held grabbable to be
 /// <see cref="IDroppable3D"/>.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class DropReleaseVerb : ReleaseVerb
 {
     public override bool CanRelease(IGrabbable3D grabbable) => grabbable is IDroppable3D;

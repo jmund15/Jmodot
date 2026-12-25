@@ -80,6 +80,8 @@ public partial class SoundEffectComponent : Node, IComponent
 
     public Node GetUnderlyingNode() => this;
 
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
+
     private void Subscribe()
     {
         if (_animationOrchestrator != null)

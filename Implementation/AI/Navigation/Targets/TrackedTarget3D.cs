@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Targets;
 
+using Jmodot.Core.Shared.Attributes;
 using System;
 using Core.AI.BB;
 using Core.AI.Perception;
@@ -20,7 +21,7 @@ public partial class TrackedTarget3D : MovementTarget3D
     /// Blackboard key holding the <see cref="Perception3DInfo"/> of one target. Defaults to the
     /// primary-target memory; an explicitly empty key is a configuration fault.
     /// </summary>
-    [Export] public StringName Key { get; private set; } = Jmodot.Implementation.AI.BB.BBDataSig.PrimaryTargetMemory;
+    [Export, BBKey] public StringName Key { get; private set; } = Jmodot.Implementation.AI.BB.BBDataSig.PrimaryTargetMemory;
 
     public override void Resolve(Vector3 agentPosition, IBlackboard bb,
         AIPerceptionManager3D? memory, TargetSample sample)
@@ -57,6 +58,11 @@ public partial class TrackedTarget3D : MovementTarget3D
                 "until a memory appears.");
         }
     }
+
+    public override string[] GetAgentAdvice(Node agent)
+        => Key == Jmodot.Implementation.AI.BB.BBDataSig.PrimaryTargetMemory
+            ? ConfigWarnings.PrimaryTargetPublisher(agent)
+            : Array.Empty<string>();
 
     public override string[] GetResourceConfigurationWarnings()
         => Key == null || Key.IsEmpty

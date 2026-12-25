@@ -32,7 +32,7 @@ namespace Jmodot.Implementation.Combat;
 ///   for <see cref="Stability"/> / <see cref="Mass"/>. ConstantFloatDefinition users sidestep this.
 /// - BBDataSig.CombatLog (CombatLog) — receives a <see cref="KnockbackAppliedResult"/> entry every
 ///   time <see cref="ApplyKnockback"/> succeeds, so HSM transition conditions
-///   (<see cref="Jmodot.Examples.AI.HSM.TransitionConditions.KnockbackCondition"/>) can gate launch/stagger/ragdoll states off post-resistance
+///   (<see cref="Jmodot.Implementation.AI.HSM.TransitionConditions.KnockbackCondition"/>) can gate launch/stagger/ragdoll states off post-resistance
 ///   velocity-delta magnitude. Soft dep — null is acceptable; consumers without HSM
 ///   routing simply skip the audit-log write.
 /// - BBDataSig.HealthComponent (IHealth) — a dead entity starts no hold; death during a hold
@@ -521,14 +521,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	#region CONFIGURATION_WARNINGS
 
 	public override string[] _GetConfigurationWarnings()
-	{
-		var warnings = new List<string>();
-		warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Hold", Hold, required: false));
-		// Dependencies are retrieved from Blackboard at runtime; no scene-time validation needed.
-		if (RepeatFactor is <= 0f or > 1f) { warnings.Add("RepeatFactor must be in (0, 1]."); }
-		if (PopMaxSpeed < 0f) { warnings.Add("PopMaxSpeed must be >= 0."); }
-		return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
-	}
+		=> ConfigWarnings.SetupFaults(this).Concat(base._GetConfigurationWarnings() ?? []).ToArray();
 
 	#endregion
 

@@ -11,6 +11,7 @@ using Implementation.Shared.GodotExceptions;
 [GlobalClass, Tool]
 public partial class Attribute : Resource
 {
+    /// <summary>The name of this stat, as log messages and tools show it.</summary>
     [Export] public string AttributeName { get; private set; } = "Unnamed Attribute";
 
     /// <summary>Display group for authoring tools; free text, blank renders as an "Other" bucket.</summary>

@@ -11,13 +11,16 @@ using Jmodot.Implementation.Combat;
 [GlobalClass, Tool]
 public partial class PiercePhysicsStrategy : CollisionPhysicsStrategy
 {
+    /// <summary>Layers the body flies through while its hitbox still hits them.</summary>
     [ExportGroup("Collision Layers")]
     [Export(PropertyHint.Layers3DPhysics)]
     public uint PassThroughLayers { get; set; } = 0;
 
+    /// <summary>Layers this neither bumps into nor hits.</summary>
     [Export(PropertyHint.Layers3DPhysics)]
     public uint IgnoredLayers { get; set; } = 0;
 
+    /// <summary>The speed stat that each pierce cuts by the response's Velocity Retention. Empty leaves speed alone.</summary>
     [ExportGroup("Speed")]
     [Export] public Attribute? SpeedAttribute { get; set; }
 

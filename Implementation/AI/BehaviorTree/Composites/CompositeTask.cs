@@ -36,7 +36,22 @@ public abstract partial class CompositeTask : BehaviorTask
     /// cannot silently skip the never-ending-step warning. It reads the authored scene children, so
     /// it answers in the editor, before Init.
     /// </summary>
-    public abstract string? DescribeStarvationBy(BehaviorTask? child);
+    /// <param name="child">The child that never finishes, or holds the step that does not.</param>
+    /// <param name="canStop">Whether a Run While check on it can still make it fail.</param>
+    public abstract string? DescribeStarvationBy(BehaviorTask child, bool canStop);
+
+    /// <summary>
+    /// The answer a child that only its time limit ends must give for the steps after it to run. Null when either does.
+    /// </summary>
+    public virtual TimeUpResult? TimeUpResultFor(BehaviorTask child) => null;
+
+    /// <summary>Whether this composite can succeed while <paramref name="child"/> never does.</summary>
+    public virtual bool SucceedsWithout(BehaviorTask child) => AuthoredChildren().Count > 1;
+
+    /// <summary>True, because a step inside can fail.</summary>
+    public override bool CanFailEarly => true;
+
+    protected bool HasStepAfter(BehaviorTask child) => AuthoredChildren().LastOrDefault() != child;
 
     /// <summary>The tasks authored directly under this composite; unlike <see cref="ChildTasks"/> they exist before Init.</summary>
     protected List<BehaviorTask> AuthoredChildren()
@@ -45,7 +60,7 @@ public abstract partial class CompositeTask : BehaviorTask
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        if (!_childTasks.Any())
+        if (AuthoredChildren().Count == 0)
         {
             warnings.Add("Composite Task must have at least one child BehaviorTask.");
         }

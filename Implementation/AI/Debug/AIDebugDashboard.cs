@@ -26,7 +26,9 @@ public partial class AIDebugDashboard : Node
 {
     #region Exports
 
+    /// <summary>The screen corner the debug panel opens in.</summary>
     [Export] public DebugAIPanel.DebugViewPosition InitialAnchor { get; set; } = DebugAIPanel.DebugViewPosition.TopRight;
+    /// <summary>The debug panel's size when it opens, in pixels.</summary>
     [Export] public Vector2 InitialSize { get; set; } = new(400, 500);
 
     /// <summary>

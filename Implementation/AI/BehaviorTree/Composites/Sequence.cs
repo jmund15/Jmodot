@@ -13,14 +13,12 @@ public partial class Sequence : CompositeTask
 {
     private int _runningChildIdx = -1;
 
-    public override string? DescribeStarvationBy(BehaviorTask? child)
-    {
-        var siblings = AuthoredChildren();
-        var index = child == null ? -1 : siblings.IndexOf(child);
-        return index >= 0 && index < siblings.Count - 1
-            ? "a Sequence branch with a later sibling, which this step would starve"
-            : null;
-    }
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
+        => HasStepAfter(child) ? "a Sequence branch with a later sibling, which this step would starve" : null;
+
+    public override TimeUpResult? TimeUpResultFor(BehaviorTask child) => HasStepAfter(child) ? TimeUpResult.Succeed : null;
+
+    public override bool SucceedsWithout(BehaviorTask child) => false;
 
     protected override void OnEnter()
     {

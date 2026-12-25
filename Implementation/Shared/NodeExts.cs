@@ -23,7 +23,7 @@ public static class NodeExts
 {
     #region VALIDATION_EXTENSIONS
 
-    public static bool IsValid<T>(this T node) where T : GodotObject
+    public static bool IsValid<T>([NotNullWhen(true)] this T? node) where T : GodotObject
     {
         return node is not null
                && GodotObject.IsInstanceValid(node)
@@ -105,13 +105,13 @@ public static class NodeExts
     /// </example>
     public static void ValidateRequiredExports(this Node node)
     {
-        foreach (var member in RequiredExportMembers.For(node.GetType()))
+        foreach (var member in ExportMembers.RequiredOf(node.GetType()))
         {
             if (member.GetValue(node) == null)
             {
                 var ownerName = node.Owner?.Name ?? "[no owner]";
                 throw new NodeConfigurationException(
-                    $"Required export '{member.Name}' must be assigned in the Inspector for scene owner {ownerName}.", node);
+                    $"{ConfigWarnings.EmptyRequired(member.Name)} (scene owner {ownerName})", node);
             }
         }
     }

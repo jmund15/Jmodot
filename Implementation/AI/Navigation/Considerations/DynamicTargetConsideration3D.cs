@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Considerations;
 
+using Jmodot.Core.Shared.Attributes;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +34,7 @@ public enum TargetResponseMode
 /// lives in <see cref="TargetResponseScoring3D"/>, so goals score through the same owners.
 /// </summary>
 [GlobalClass, Tool]
-public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IResourceConfigurationWarnings, IAgentConfigurationWarnings
+public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IAgentConfigurationWarnings
 {
     #region Exports
 
@@ -58,7 +59,7 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IReso
     /// (default) = never suppressed. Mirrors <c>ZoneBoundaryConsideration3D._boundaryZoneKey</c>'s
     /// Vector4-BB convention.
     /// </summary>
-    [Export] private StringName? _suppressWhileZoneKey;
+    [Export, BBKey] private StringName? _suppressWhileZoneKey;
 
     /// <summary>
     /// How much target velocity affects the response DIRECTION.
@@ -90,21 +91,25 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IReso
 
     public override AIConsiderationRuntime? CreateRuntime(IBlackboard? blackboard) => new TargetRuntime();
 
+    protected override Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
+        AIConsiderationRuntime? runtime)
+    {
+        var sample = NarrowRuntime<TargetRuntime>(runtime)?.Sample;
+        if (sample is not { State: TargetSampleState.Resolved, HasMembers: true }) { return null; }
+
+        return sample.Members
+            .Select(member => member.Position)
+            .MinBy(position => position.DistanceSquaredTo(context3D.AgentPosition));
+    }
+
     private static readonly Func<TargetMember, Vector3, float, Vector3> ChaseResponse =
         (_, toTarget, _) => toTarget.Normalized();
 
     private static readonly Func<TargetMember, Vector3, float, Vector3> AvoidResponse =
         (_, toTarget, _) => -toTarget.Normalized();
 
-    public string[] GetResourceConfigurationWarnings()
-        => ConfigWarnings.ResourceSlotWarnings("Target", Target, required: false);
-
-    /// <summary>
-    /// The entity faults of the target this term reacts to, such as a category with no perception
-    /// manager, worded under the Target slot like this term's own resource warnings.
-    /// </summary>
-    public string[] GetAgentWarnings(Node agent)
-        => ConfigWarnings.AgentSlotWarnings("Target", Target, agent);
+    public string[] GetAgentAdvice(Node agent)
+        => Target == null ? ConfigWarnings.PrimaryTargetPublisher(agent) : Array.Empty<string>();
 
     #region Effective Parameter Accessors
 

@@ -1,20 +1,21 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Affinities;
 using BB;
 using Core.AI.Affinities;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Shared.Attributes;
-using Examples.AI.HSM.TransitionConditions;
+using Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Shared;
 
 /// <summary>
 ///     HSM transition condition that evaluates an agent's affinity value against a threshold.
-///     Example: Transition to "Flee" state when Fear > 0.7
+///     An agent without the affinity never passes. Example: Transition to "Flee" state when Fear > 0.7
 /// </summary>
 [GlobalClass, Tool]
-public partial class AffinityCondition : TransitionCondition
+public partial class AffinityCondition : AICondition
 {
     /// <summary>
     /// The affinity to check. Drag an Affinity resource here.
@@ -34,6 +35,9 @@ public partial class AffinityCondition : TransitionCondition
     [Export]
     public NumericalConditionType Comparison { get; set; } = NumericalConditionType.GreaterThan;
 
+    public override string RowText
+        => $"{RowWords.Slot(TargetAffinity)} affinity {Comparison.InWords()} {RowWords.Number(Threshold)}";
+
     public override bool Check(Node agent, IBlackboard bb)
     {
         if (this.TargetAffinity == null)
@@ -48,7 +52,7 @@ public partial class AffinityCondition : TransitionCondition
             return false;
         }
 
-        float value = affinities.GetAffinity(this.TargetAffinity) ?? 0f;
-        return this.Comparison.CalculateFloatCondition(value, this.Threshold);
+        return affinities.TryGetAffinity(this.TargetAffinity, out float value)
+            && this.Comparison.CalculateFloatCondition(value, this.Threshold);
     }
 }

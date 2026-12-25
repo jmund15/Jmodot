@@ -10,6 +10,7 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public partial class ConstConsideration : UtilityConsideration
 {
+    /// <summary>The score, always. Higher makes this choice more likely to win.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")]
     public float ConstValue { get; set; } = 0.5f;
 

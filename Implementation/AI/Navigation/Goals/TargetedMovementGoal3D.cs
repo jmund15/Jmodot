@@ -55,13 +55,12 @@ public abstract partial class TargetedMovementGoal3D : MovementGoal3D
         return sample;
     }
 
-    public override string[] GetAgentWarnings(Node agent)
-        => Target?.GetAgentWarnings(agent) ?? Array.Empty<string>();
+    public override string[] GetAgentAdvice(Node agent)
+        => Target == null ? ConfigWarnings.PrimaryTargetPublisher(agent) : System.Array.Empty<string>();
 
     public override string[] GetResourceConfigurationWarnings()
     {
         var warnings = new List<string>();
-        warnings.AddRange(ConfigWarnings.ResourceSlotWarnings("Target", Target, required: false));
         if (!AcceptsSetTarget && Target?.Geometry == TargetSampleGeometry.Set)
         {
             warnings.Add("Target resolves a set of members, but this goal steers at one member. " +

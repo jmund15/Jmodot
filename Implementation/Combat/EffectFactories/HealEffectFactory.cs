@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Combat.EffectFactories;
 
 using Core.Combat;
 using Core.Combat.EffectDefinitions;
+using Core.Shared;
 using Core.Shared.Attributes;
 using Shared.GodotExceptions;
 using Core.Stats;
@@ -12,8 +13,10 @@ using Effects;
 /// or both added together.
 /// </summary>
 [GlobalClass, Tool]
-public partial class HealEffectFactory : CombatEffectFactory
+public partial class HealEffectFactory : CombatEffectFactory, IResourceConfigurationWarnings
 {
+    private const string NoAmount = "'Heal Percent' and 'Flat Amount' are both empty. Fill at least one, or this heals nothing.";
+
     /// <summary>Share of the target's max health to restore; 0.1 is a tenth. Empty adds nothing.</summary>
     [Export]
     public BaseFloatValueDefinition? HealPercent { get; private set; }
@@ -26,12 +29,14 @@ public partial class HealEffectFactory : CombatEffectFactory
     {
         if (HealPercent == null && FlatAmount == null)
         {
-            throw new ResourceConfigurationException(
-                "HealEffectFactory needs HealPercent or FlatAmount; with neither it heals nothing.", this);
+            throw new ResourceConfigurationException(NoAmount, this);
         }
 
         float percent = HealPercent?.ResolveFloatValue(stats) ?? 0f;
         float flat = FlatAmount?.ResolveFloatValue(stats) ?? 0f;
         return new HealEffect(percent, TargetVisualEffect, flat);
     }
+
+    public string[] GetResourceConfigurationWarnings()
+        => HealPercent == null && FlatAmount == null ? [NoAmount] : [];
 }

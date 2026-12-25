@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using System.Linq;
 using Core.Identification;
@@ -34,27 +35,33 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
     /// Blackboard key holding the threat's position, read when there is no category to query. Name it only where
     /// something writes it.
     /// </summary>
-    [Export] private StringName _threatPositionKey = new("");
+    [Export, BBKey] private StringName _threatPositionKey = new("");
 
     public string[] GetResourceConfigurationWarnings() => _threatCategory == null && _threatPositionKey.IsEmpty
         ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }
         : System.Array.Empty<string>();
 
+    /// <summary>How far around the creature to look for cover, in metres.</summary>
     [Export(PropertyHint.Range, "5.0, 25.0, 0.5")]
     private float _searchRadius = 12.0f;
 
+    /// <summary>How far behind the obstacle to stand, in metres.</summary>
     [Export(PropertyHint.Range, "0.5, 3.0, 0.1")]
     private float _coverOffset = 1.5f;
 
+    /// <summary>The physics layers that count as cover and block sight.</summary>
     [Export(PropertyHint.Layers3DPhysics)]
     private uint _obstacleMask = 64;
 
+    /// <summary>How far a hiding place may be from walkable ground, in metres. Farther ones are skipped.</summary>
     [Export(PropertyHint.Range, "1.0, 10.0, 0.5")]
     private float _maxSnapDistance = 3.0f;
 
+    /// <summary>The most nearby obstacles considered, nearest first.</summary>
     [Export(PropertyHint.Range, "1, 12, 1")]
     private int _maxObstacles = 8;
 
+    /// <summary>How far to run straight away from the threat when there is no cover, in metres.</summary>
     [Export(PropertyHint.Range, "3.0, 20.0, 0.5")]
     private float _fallbackFleeDistance = 8.0f;
 

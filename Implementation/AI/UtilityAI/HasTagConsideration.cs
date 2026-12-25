@@ -1,6 +1,7 @@
 // --- HasTagConsideration.cs ---
 namespace Jmodot.Implementation.AI.UtilityAI;
 
+using Jmodot.Core.Shared.Attributes;
 using Godot;
 using Jmodot.Core.AI.BB;
 
@@ -12,11 +13,12 @@ using Jmodot.Core.AI.BB;
 [GlobalClass, Tool]
 public partial class HasTagConsideration : UtilityConsideration
 {
+    /// <summary>Scores 1 while the current tag is this one, otherwise 0.</summary>
     [Export]
     public StringName RequiredTag { get; set; } = new("");
 
     /// <summary>Blackboard key the active tag is read from (up the parent chain, or locally as a fallback).</summary>
-    [Export]
+    [Export, BBKey]
     private StringName _tagSourceKey = new("ActiveTag");
 
     protected override float CalculateBaseScore(IBlackboard blackboard)

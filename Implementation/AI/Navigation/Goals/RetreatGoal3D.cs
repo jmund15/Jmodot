@@ -56,16 +56,6 @@ public partial class RetreatGoal3D : SteeredGoal3D
             ? ZeroScores(directions)
             : Aggregate(directions, sample, ctx.AgentPosition, AwayResponse, runtime);
 
-    public override string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        if (!IsSafeDistanceUsable)
-        {
-            warnings.Add($"SafeDistance must be a finite distance greater than 0 (it is {SafeDistance}).");
-        }
-        return warnings.ToArray();
-    }
-
     private bool IsSafeDistanceUsable => float.IsFinite(SafeDistance) && SafeDistance > 0f;
 
     private void FailOnce(TargetSample sample, string value)

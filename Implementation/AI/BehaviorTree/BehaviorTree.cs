@@ -5,6 +5,7 @@ using System.Linq;
 using Composites;
 using Core.AI;
 using Core.AI.BB;
+using Core.Combat;
 using Debug;
 using HSM;
 using Shared;
@@ -12,71 +13,20 @@ using Shared.GodotExceptions;
 using Tasks;
 
 /// <summary>
-/// The root controller for a Behavior Tree. It manages the lifecycle (initialization, entering, exiting)
-/// and the continuous "ticking" of its root task. It serves as the entry point for executing
-/// a tree of behaviors, either driven by an external system (like a BTState) or running independently.
+/// A tree of steps, run by the state above it. The state enters and exits the tree; the tree ticks its root step and
+/// reports each end through <see cref="TreeFinishedLoop"/>. An ended tree stays stopped until its state calls
+/// <see cref="StartOver"/> or leaves.
 /// </summary>
 [GlobalClass, Tool]
 public partial class BehaviorTree : Node, IDebugPanelProvider
 {
     #region EXPORTS & PROPERTIES
 
-    /// <summary>
-    /// The agent (Node) that this behavior tree will control.
-    /// </summary>
-    [Export] public Node AgentNode { get; private set; }
+    /// <summary>The creature the steps act on. Set by <see cref="Init"/>.</summary>
+    public Node AgentNode { get; private set; } = null!;
 
-    /// <summary>
-    /// The Blackboard resource used for data sharing among tasks. Must implement IBlackboard.
-    /// </summary>
-    [Export] private Node _blackboardNode;
-    public IBlackboard Blackboard { get; private set; }
-
-    /// <summary>
-    /// If true, this tree will attempt to initialize and run itself in _Ready.
-    /// Useful for testing or for agents whose entire logic is contained within a single tree.
-    /// Requires AgentNode and Blackboard to be set in the editor.
-    /// </summary>
-    [Export] public bool SelfSufficient { get; private set; }
-
-    /// <summary>
-    /// Governs the tree's behavior when its root task reaches a terminal status (Success or Failure).
-    /// </summary>
-    public enum RestartPolicy
-    {
-        /// <summary>
-        /// Default. Re-Enter the root immediately on terminal status. Fires <see cref="TreeReset"/>.
-        /// Suited to ambient/looping behavior trees (idle wander, perception scans).
-        /// </summary>
-        AlwaysRestart,
-
-        /// <summary>
-        /// Hold the root at its terminal status. The tree stays Enabled, but no further processing
-        /// happens until an external system calls <see cref="Exit"/> + <see cref="Enter"/> to re-arm.
-        /// Suited to BTs whose lifecycle is owned by an HSM state — completion is a meaningful signal,
-        /// not a trigger to loop. Removes the indefinite-action workaround codified in
-        /// Memory:Critter_AI_Architecture.
-        /// </summary>
-        HoldTerminal,
-
-        /// <summary>
-        /// Disable the tree on terminal status (fires <see cref="TreeDisabled"/>) after exiting the
-        /// root task to allow OnExit cleanup. The tree is dormant until <see cref="Enter"/> is called
-        /// manually. Suited to one-shot composable sequences (a craft combo, a one-time scripted move).
-        /// <para>
-        /// Callers that need the terminal status MUST read it from the <see cref="TreeFinishedLoop"/>
-        /// signal payload — <c>RootTask.Status</c> is reset to <see cref="TaskStatus.Fresh"/> by the
-        /// Exit() call so the root task's resources (subscriptions, BB keys, timers) are cleaned up.
-        /// </para>
-        /// </summary>
-        OneShot,
-    }
-
-    /// <summary>
-    /// Determines what happens when the root task reaches a terminal (Success/Failure) status.
-    /// Default <see cref="RestartPolicy.AlwaysRestart"/> preserves pre-existing behavior.
-    /// </summary>
-    [Export] public RestartPolicy Policy { get; private set; } = RestartPolicy.AlwaysRestart;
+    /// <summary>The creature's blackboard. Set by <see cref="Init"/>.</summary>
+    public IBlackboard Blackboard { get; private set; } = null!;
 
     /// <summary>
     /// If true, a debug overlay will be instantiated to visualize the tree's activity at runtime.
@@ -84,6 +34,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
     [ExportGroup("Debugging")]
     [Export] private bool _enableDebugView = false;
 
+    /// <summary>The screen corner the debug panel opens in.</summary>
     [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopLeft;
 
     private const int MaxDeliveriesPerFrame = 8;
@@ -100,6 +51,9 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
 
     public bool IsInitialized { get; private set; }
     public BehaviorTask RootTask { get; private set; } = null!; // Set in Init(), exception if missing
+
+    /// <summary>The moment this tree's state was entered, which its steps' Start When checks count from.</summary>
+    internal CombatLogMark StartedAt { get; private set; }
 
     private bool _enabled;
     public bool Enabled
@@ -177,25 +131,6 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
 
     #region LIFECYCLE & PROCESSING
 
-    public override void _Ready()
-    {
-        if (Engine.IsEditorHint() || !SelfSufficient) { return; }
-
-        if (!AgentNode.IsValid())
-        {
-            JmoLogger.Error(this, "SelfSufficient tree cannot start: AgentNode is not set.");
-            return;
-        }
-        if (_blackboardNode is not IBlackboard bb)
-        {
-            JmoLogger.Error(this, "SelfSufficient tree cannot start: Blackboard is not set or does not implement IBlackboard.");
-            return;
-        }
-
-        Init(AgentNode, bb);
-        Enter();
-    }
-
     public override void _Process(double delta)
     {
         if (Engine.IsEditorHint() || !Enabled || !IsInitialized) { return; }
@@ -233,17 +168,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
         RootTask = rootTask;
         RootTask.Init(AgentNode, Blackboard);
 
-        // Walk up to find the entity root and check for dashboard presence
-        bool dashboardPresent = false;
-        var entityRoot = GetParent()?.GetParent(); // BT → BTState → CompoundState → Entity (or BT → Entity)
-        if (GetParent() is BTState)
-        {
-            entityRoot = GetParent()?.GetParent()?.GetParent(); // BT → BTState → CompoundState → Entity
-        }
-        if (entityRoot != null)
-        {
-            dashboardPresent = entityRoot.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
-        }
+        bool dashboardPresent = AgentNode.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
         if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
         {
             var debugComponent = new DebugBTComponent();
@@ -273,6 +198,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
         }
 
         ResetDelivery();
+        StartedAt = CombatLog.MarkNow(Blackboard);
         Enabled = true;
         RootTask.TaskStatusChanged += OnRootTaskStatusChanged;
         RootTask.Enter();
@@ -425,41 +351,20 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
         }
 
         EmitSignal(SignalName.TreeFinishedLoop, (long)newStatus);
+    }
 
-        // Tree was already disabled (e.g., external Exit() raced with terminal status) — nothing to do.
+    /// <summary>
+    /// Runs an ended tree again from its root while its state stays. A root that ends at once each time is paced:
+    /// a few ends per frame, then one, so it cannot hold the frame.
+    /// </summary>
+    public void StartOver()
+    {
         if (!Enabled) { return; }
+        if (TryClaimLogSlot(ref _nextRestartLogAt)) { JmoLogger.Debug(this, "[BT] The tree starts over."); }
 
-        switch (Policy)
-        {
-            case RestartPolicy.AlwaysRestart:
-                if (TryClaimLogSlot(ref _nextRestartLogAt))
-                {
-                    JmoLogger.Info(this, "[BT] Resetting and restarting tree...");
-                }
-
-                EmitSignal(SignalName.TreeReset);
-                RootTask.Exit();  // Ensure a clean exit before re-entering.
-                RootTask.Enter();
-                break;
-
-            case RestartPolicy.HoldTerminal:
-                // Tree stays Enabled but root holds its terminal status. External system
-                // (typically an HSM transition or owning state) calls Exit+Enter to re-arm.
-                // Subscription stays armed — nothing else can change the root's status spontaneously.
-                break;
-
-            case RestartPolicy.OneShot:
-                // Unsubscribe BEFORE Exit so the implicit Status = Fresh in BehaviorTask.Exit
-                // does not re-enter this handler. Then Exit the root so OnExit cleanup fires
-                // (signal unsubscribes, BB key clears, timer cancels — anything the root or its
-                // descendants registered in their OnEnter cascade). Finally disable the tree
-                // (fires TreeDisabled via the Enabled setter). Terminal status was already
-                // emitted via TreeFinishedLoop above — callers read it from there.
-                RootTask.TaskStatusChanged -= OnRootTaskStatusChanged;
-                RootTask.Exit();
-                Enabled = false;
-                break;
-        }
+        EmitSignal(SignalName.TreeReset);
+        RootTask.Exit();
+        RootTask.Enter();
     }
 
     public override string[] _GetConfigurationWarnings()
@@ -476,26 +381,8 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
             warnings.Add("BehaviorTree should only have one BehaviorTask child (the root task).");
         }
 
-        if (SelfSufficient)
-        {
-            if (AgentNode == null) { warnings.Add("SelfSufficient is true, but AgentNode is not assigned."); }
-            if (_blackboardNode == null) { warnings.Add("SelfSufficient is true, but Blackboard is not assigned."); }
-            else if (_blackboardNode is not IBlackboard) { warnings.Add("The assigned Blackboard node must implement the IBlackboard interface."); }
-        }
-
         return warnings.ToArray();
     }
 
-    #endregion
-
-    #region Test Helpers
-#if TOOLS
-    /// <summary>
-    /// Sets <see cref="Policy"/> directly for unit tests, bypassing the Inspector-only
-    /// private setter. Logic-Domain tests cover each policy's terminal behavior; this
-    /// helper avoids reflection in those tests.
-    /// </summary>
-    internal void SetPolicyForTesting(RestartPolicy policy) => Policy = policy;
-#endif
     #endregion
 }

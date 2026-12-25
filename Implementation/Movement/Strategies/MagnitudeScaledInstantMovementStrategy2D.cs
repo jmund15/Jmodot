@@ -30,8 +30,10 @@ using Core.Stats;
 [GlobalClass, Tool]
 public partial class MagnitudeScaledInstantMovementStrategy2D : BaseMovementStrategy2D
 {
+    /// <summary>The stat that sets the speed at the lightest push of the stick.</summary>
     [ExportGroup("Stat Bindings")]
     [Export, RequiredExport] private Attribute _minSpeedAttr = null!;
+    /// <summary>The stat that sets the speed at a full push of the stick.</summary>
     [Export, RequiredExport] private Attribute _maxSpeedAttr = null!;
 
     /// <summary>

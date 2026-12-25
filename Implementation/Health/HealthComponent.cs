@@ -40,6 +40,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
 
     #region Dependencies & Configuration
 
+    /// <summary>Maximum health: a fixed number or one worked out from stats.</summary>
     [ExportGroup("Stat System Integration")]
     [Export, RequiredExport]
     private BaseFloatValueDefinition _maxHealthDefinition = null!;

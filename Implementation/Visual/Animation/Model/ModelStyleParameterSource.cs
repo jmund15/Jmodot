@@ -11,10 +11,12 @@ using Jmodot.Core.Visual.Animation.Model;
 /// parameter value in the AnimationTree. This is useful for driving blend nodes or booleans
 /// that switch between different animation sets (e.g., idle with rifle vs. idle without).
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class ModelStyleParameterSource : ModelAnimParameterSource
 {
+    /// <summary>The AnimationTree parameter the current style is written to. Empty writes nothing.</summary>
     [Export] public StringName ParameterName { get; set; }
+    /// <summary>The parameter value for each style name. The first entry is the starting style.</summary>
     [Export] public Dictionary<string, Variant> StyleMappings { get; set; } = new();
 
     private Variant _currentValue;

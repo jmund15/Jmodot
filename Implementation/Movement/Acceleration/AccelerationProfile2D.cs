@@ -29,6 +29,7 @@ using Jmodot.Core.Stats;
 [GlobalClass, Tool]
 public partial class AccelerationProfile2D : Resource
 {
+    /// <summary>How fast speed changes toward the wanted speed, per second. Bigger feels snappier; smaller feels heavier.</summary>
     [ExportGroup("Value Definitions")]
     [Export, RequiredExport] private BaseFloatValueDefinition _rate = null!;
 

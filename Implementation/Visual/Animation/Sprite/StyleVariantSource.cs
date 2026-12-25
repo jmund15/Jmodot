@@ -8,9 +8,10 @@ using Core.Visual.Animation.Sprite;
 /// A resource that provides a simple string-based variant for animation,
 /// ideal for representing equipment styles (e.g., "sword", "bow") or character states.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class StyleVariantSource : AnimVariantSource
 {
+    /// <summary>The style names that may be chosen. The first one is the starting style.</summary>
     [Export] private Array<string> _styleOptions = new();
 
     private string _currentVariant = "";

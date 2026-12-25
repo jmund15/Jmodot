@@ -23,6 +23,7 @@ public sealed partial class CustomAnimationSuffixes : AnimationDirectionSuffixes
         this.DirectionSuffixes = suffixes.ToList();
     }
 
+    /// <summary>The name endings, one per sheet row, in row order.</summary>
     [Export]
     private Array<string> CustomSuffixes
     {

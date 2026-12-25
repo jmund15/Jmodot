@@ -7,7 +7,7 @@ using Godot;
 /// These are data-driven Resources that are responsible for updating specific
 /// parameters on an IAnim3DController (like an AnimationTree) based on game state.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public abstract partial class ModelAnimParameterSource : Resource
 {
     /// <summary>

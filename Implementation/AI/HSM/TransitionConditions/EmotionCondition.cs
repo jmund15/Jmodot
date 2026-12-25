@@ -1,12 +1,13 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using BB;
 using Core.AI.BB;
 using Core.AI.Emotions;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Shared.Attributes;
 using Emotions;
-using Examples.AI.HSM.TransitionConditions;
+using Jmodot.Implementation.AI.HSM.TransitionConditions;
 using Shared;
 
 /// <summary>
@@ -16,7 +17,7 @@ using Shared;
 ///     instead of <see cref="Affinities.AIAffinitiesComponent"/>.
 /// </summary>
 [GlobalClass, Tool]
-public partial class EmotionCondition : TransitionCondition
+public partial class EmotionCondition : AICondition
 {
     /// <summary>The emotion type to check intensity for.</summary>
     [Export, RequiredExport]
@@ -29,6 +30,9 @@ public partial class EmotionCondition : TransitionCondition
     /// <summary>How to compare the emotion intensity to the threshold.</summary>
     [Export]
     public NumericalConditionType Comparison { get; set; } = NumericalConditionType.GreaterThan;
+
+    public override string RowText
+        => $"{RowWords.Slot(TargetEmotion)} {Comparison.InWords()} {RowWords.Number(Threshold)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

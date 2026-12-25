@@ -1,6 +1,8 @@
 namespace Jmodot.Implementation.AI.HSM;
 
+using System.Linq;
 using Godot;
+using Implementation.Combat;
 using Implementation.Combat.Status;
 using Jmodot.Core.Combat;
 using GColl = Godot.Collections;
@@ -16,8 +18,8 @@ using GColl = Godot.Collections;
 /// <c>ProfileMap</c> wins first (including an explicit null value, which resolves to that
 /// state's <c>DefaultProfile</c>); only when the active tag has no ProfileMap entry does
 /// the state consult this shared table. Introducing a new suppressing status for every
-/// entity at once is then a single edit here. Godot's Inspector cannot edit
-/// <c>Dictionary&lt;Resource, Resource&gt;</c> — author entries directly in .tres/.tscn text.
+/// entity at once is then a single edit here, made in the Inspector: fill New Key and New Value under
+/// <see cref="Defaults"/> and press Add Key/Value Pair.
 /// </remarks>
 [GlobalClass, Tool]
 public partial class SuppressionProfileSet : Resource
@@ -27,4 +29,10 @@ public partial class SuppressionProfileSet : Resource
     /// when the active tag has no entry in the entity's own ProfileMap.
     /// </summary>
     [Export] public GColl.Dictionary<CombatTag, BehaviorAlterationProfile> Defaults { get; set; } = new();
+
+    /// <summary>
+    /// Whether a status listed here is on the body now. The one question that starts and ends a suppressed state,
+    /// so a status added to this set does both.
+    /// </summary>
+    public bool IsAnyActive(StatusEffectComponent statuses) => Defaults.Keys.Any(tag => tag != null && statuses.HasTag(tag));
 }

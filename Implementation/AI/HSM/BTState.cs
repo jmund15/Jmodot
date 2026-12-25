@@ -2,63 +2,29 @@ namespace Jmodot.Implementation.AI.HSM;
 
 using System.Collections.Generic;
 using System.Linq;
-using BB;
 using BehaviorTree;
-using Core.Actors;
 using Core.AI;
 using Core.AI.BB;
-using Jmodot.Core.Movement.Strategies;
-using Jmodot.Implementation.Movement.Strategies;
 using Shared;
 using Shared.GodotExceptions;
 
-/// <summary>
-    /// A specialized state that acts as a bridge between the State Machine and a Behavior Tree.
-    /// When this state is entered, it activates a child BehaviorTree node. It transitions to
-    /// other states based on the success or failure of the Behavior Tree's execution.
+    /// <summary>
+    /// A state run by a behavior tree: the <see cref="BehaviorTree"/> child runs while the state does. When the tree
+    /// ends it starts over in place, unless the state says where to go next.
     /// </summary>
     [GlobalClass, Tool]
     public partial class BTState : State
     {
-        /// <summary>
-        /// The state to transition to when the Behavior Tree completes with a SUCCESS status.
-        /// </summary>
+        /// <summary>Where to go when the tree succeeds. Empty means the tree starts over and this state stays.</summary>
         [Export(PropertyHint.NodeType, "State")]
-        protected State _onTreeSuccessState;
+        public State? OnSuccessGoTo { get; private set; }
 
-        /// <summary>
-        /// The state to transition to when the Behavior Tree completes with a FAILURE status.
-        /// </summary>
+        /// <summary>Where to go when the tree fails. Empty means the tree starts over and this state stays.</summary>
         [Export(PropertyHint.NodeType, "State")]
-        protected State _onTreeFailureState;
-
-        /// <summary>
-        /// When true, CanExit() returns false while the BT is actively running (Enabled=true).
-        /// Prevents declarative transitions from interrupting the BT before its timer/logic completes.
-        /// The BT's own terminal status (Success/Failure) remains the authoritative exit mechanism.
-        /// </summary>
-        [Export] protected bool LockUntilTreeComplete;
-
-        /// <summary>
-        /// Optional movement strategy applied while this BTState is active.
-        /// Claimed on the movement processor's strategy-override slot on enter and released on exit.
-        /// Resolves the processor from <c>BB[BBDataSig.MovementProcessor]</c> in OnInit (fail-fast on missing).
-        /// </summary>
-        [ExportGroup("Movement Override")]
-        [Export] protected BaseMovementStrategy3D? MovementStrategyOverride;
-
-        /// <summary>
-        /// True while this state claims the movement processor's single strategy-override slot.
-        /// Read by <see cref="Jmodot.Implementation.Movement.Strategies.MovementOverrideNesting"/> so a
-        /// descendant that also claims the slot can warn at authoring time instead of silently
-        /// having its claim rejected.
-        /// </summary>
-        public bool ClaimsMovementOverride => MovementStrategyOverride != null;
+        public State? OnFailureGoTo { get; private set; }
 
         private BehaviorTree _tree = null!; // Set in OnInit, exception thrown if missing
-        private IMovementProcessor3D? _movementProcessor;
-        private StringName? _movementClaimKey;
-        private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
+        private State? _next;
 
         protected override void OnInit()
         {
@@ -70,26 +36,13 @@ using Shared.GodotExceptions;
             _tree = tree;
             _tree.Init(Agent, BB);
             _tree.TreeFinishedLoop += OnTreeFinishLoop;
-
-            if (MovementStrategyOverride != null)
-            {
-                if (!BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out _movementProcessor) || _movementProcessor == null)
-                {
-                    throw new NodeConfigurationException(
-                        $"BTState '{Name}' has MovementStrategyOverride but BB.MovementProcessor is not registered.", this);
-                }
-            }
         }
 
         protected override void OnEnter()
         {
             base.OnEnter();
 
-            if (MovementStrategyOverride != null && _movementProcessor != null)
-            {
-                _movementProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)MovementStrategyOverride);
-            }
-
+            _next = null;
             _tree.Enter();
         }
 
@@ -97,48 +50,27 @@ using Shared.GodotExceptions;
         {
             base.OnExit();
 
-            if (MovementStrategyOverride != null && _movementProcessor != null)
-            {
-                _movementProcessor.ReleaseStrategyOverride(MovementClaimKey);
-            }
-
             _tree.Exit();
         }
 
         private void OnTreeFinishLoop(TaskStatus treeStatus)
         {
             JmoLogger.Debug(this, $"[BT] BehaviorTree finished loop with status: {treeStatus}");
-            switch (treeStatus)
+            _next = treeStatus == TaskStatus.Success ? OnSuccessGoTo : OnFailureGoTo;
+            if (!_next.IsValid())
             {
-                case TaskStatus.Failure:
-                    if (!_onTreeFailureState.IsValid())
-                    {
-                        JmoLogger.Warning(this, "Tree failed, but OnTreeFailureState is not set. The BT will restart in this state.");
-                        return;
-                    }
-                    EmitSignal(SignalName.TransitionState, this, _onTreeFailureState, false, true);
-                    break;
-                case TaskStatus.Success:
-                    if (!_onTreeSuccessState.IsValid())
-                    {
-                        JmoLogger.Warning(this, "Tree succeeded, but OnTreeSuccessState is not set. The BT will restart in this state.");
-                        return;
-                    }
-                    EmitSignal(SignalName.TransitionState, this, _onTreeSuccessState, false, true);
-                    break;
-                case TaskStatus.Running or TaskStatus.Fresh:
-                    JmoLogger.Error(this, "TreeFinishedLoop signal was emitted with a non-terminal status. This indicates a logic error in the BehaviorTree.");
-                    break;
+                _next = null;
+                _tree.StartOver();
+                return;
             }
+
+            Finish(_next);
         }
 
-        public override bool CanExit(State newState)
+        // A leave that was refused or had to wait is asked again; the ended tree stays stopped meanwhile.
+        protected override void CheckFinished()
         {
-            if (LockUntilTreeComplete && _tree.Enabled)
-            {
-                return false;
-            }
-            return base.CanExit(newState);
+            if (_next != null) { Finish(_next); }
         }
 
         public override string[] _GetConfigurationWarnings()
@@ -150,34 +82,27 @@ using Shared.GodotExceptions;
                 warnings.Add("BTState must contain a child of type BehaviorTree.");
             }
 
-            if (_onTreeSuccessState == null)
-            {
-                warnings.Add("OnTreeSuccessState is not assigned. The state machine will remain in this state upon BT success.");
-            }
-            else if (Engine.IsEditorHint() && _onTreeSuccessState.GetParent() != GetParent())
-            {
-                // A common configuration error is pointing to a state in a different FSM.
-                // A valid target state should almost always be a sibling.
-                warnings.Add("OnTreeSuccessState is not a sibling of this BTState. Ensure it belongs to the same CompoundState.");
-            }
-
-            if (_onTreeFailureState == null)
-            {
-                warnings.Add("OnTreeFailureState is not assigned. The state machine will remain in this state upon BT failure.");
-            }
-            else if (Engine.IsEditorHint() && _onTreeFailureState.GetParent() != GetParent())
-            {
-                warnings.Add("OnTreeFailureState is not a sibling of this BTState. Ensure it belongs to the same CompoundState.");
-            }
+            WarnUnreachable(OnSuccessGoTo, nameof(OnSuccessGoTo));
+            WarnUnreachable(OnFailureGoTo, nameof(OnFailureGoTo));
 
             // Concatenate warnings from the base State class.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
+
+            void WarnUnreachable(State? target, string field)
+            {
+                if (target == null || IsCommittableTarget(target, canPropagateUp: true)) { return; }
+                warnings.Add($"{field.Capitalize()} names '{target.Name}', which no state around this one holds, so the move never "
+                    + "happens. Pick a state beside this one or beside a state around it.");
+            }
         }
 
         #region Test Helpers
 #if TOOLS
-        internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
-        internal void SetLockUntilTreeComplete(bool value) => LockUntilTreeComplete = value;
+        internal void SetGoTo(State? onSuccess, State? onFailure)
+        {
+            OnSuccessGoTo = onSuccess;
+            OnFailureGoTo = onFailure;
+        }
 #endif
         #endregion
     }

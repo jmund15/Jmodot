@@ -28,9 +28,11 @@ public enum ConsiderationOperator
 [GlobalClass, Tool]
 public partial class CompositeConsideration : UtilityConsideration
 {
+    /// <summary>The scores being combined. With none, this scores 0.</summary>
     [Export]
     protected Godot.Collections.Array<UtilityConsideration> Considerations = new();
 
+    /// <summary>How the scores become one, such as the average, the highest or their product.</summary>
     [Export]
     protected ConsiderationOperator Operator = ConsiderationOperator.Average;
 

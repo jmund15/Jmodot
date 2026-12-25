@@ -5,12 +5,16 @@ using System.Linq;
 using BB;
 using Core.AI.BB;
 using Core.Shared;
+using Core.Shared.Attributes;
 using Core.AI.BehaviorTree;
 using Core.AI.HSM;
 using Core.Stats;
 
+using Core.Actors;
 using Core.Movement.Quirks;
+using Core.Movement.Strategies;
 using Movement.Quirks;
+using Movement.Strategies;
 using Stats;
 
 using GColl = Godot.Collections;
@@ -36,8 +40,25 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// A list of potential transitions from this state. On each physics tick,
-    /// the state checks these transitions in order and executes the first one whose conditions are met.
+    /// When this state takes over from its siblings. The first rule that passes wins. Siblings higher in the scene
+    /// tree are asked first.
+    /// </summary>
+    [Export] public GColl.Array<StateEntryRule> EntryRules { get; private set; } = new();
+
+    /// <summary>
+    /// How hard it is to break into this state. Open: any rule. Steady: Strong and Unstoppable rules. Locked:
+    /// Unstoppable rules only. Final: nothing. A status such as freeze still lands on the body, and takes over once
+    /// a lower guard lets it.
+    /// </summary>
+    [Export] public StateGuard Guard { get; private set; }
+
+    /// <summary>What can interrupt this state, worked out from the entry rules around it and its Guard.</summary>
+    [Export(PropertyHint.MultilineText)]
+    public string Takeovers { get => StateMoves.Describe(this); private set { } }
+
+    /// <summary>
+    /// Moves only this state makes, asked in order after the entry rules of its siblings. The first one whose
+    /// conditions pass happens.
     /// </summary>
     [Export]
     protected GColl.Array<StateTransition> Transitions { get; private set; } = new();
@@ -50,18 +71,58 @@ public partial class State : Node, IState
     public IEnumerable<StateTransition> Routes
         => Transitions.Where(t => t != null && t.TargetStatePath != null && !t.TargetStatePath.IsEmpty);
 
-    /// <summary>True when some transition in <see cref="Routes"/> satisfies <paramref name="predicate"/>.</summary>
-    public bool HasRoute(Func<StateTransition, bool> predicate) => Routes.Any(predicate);
+    /// <summary>
+    /// True when a rule that can move the machine out of this state satisfies <paramref name="predicate"/>: one of
+    /// <see cref="Routes"/>, or an entry rule of another state that beats the guard.
+    /// </summary>
+    public bool HasRoute(Func<MoveRule, bool> predicate)
+        => Routes.Any(predicate)
+           || StateMoves.EntriesAgainstGuard(this).Any(entry => entry.Beats && entry.Move.Target != this && predicate(entry.Move.Rule));
 
-    protected List<StateTransition> UniqueTransitions { get; private set; } = new();
+    /// <summary>
+    /// The highest guard among this state and the states active inside it, read now. An entry rule takes over when
+    /// its strength is above it.
+    /// </summary>
+    public StateGuard GuardInForce => StateMoves.Higher(Guard, InnerGuard);
+
+    /// <summary>The highest guard among the states active inside this one.</summary>
+    protected virtual StateGuard InnerGuard => StateGuard.Open;
+
+    private List<StateMove> _moves = new();
+    private bool _entering;
+    private bool _loggedNoNext;
+    private (State? Next, bool Urgent)? _waitingFinish;
+    private readonly HashSet<MoveRule> _loggedStops = new();
     private Jmodot.Core.Combat.CombatLogMark _entryMark;
-    private Dictionary<StateTransition, State> _resolvedTransitions = new();
 
     /// <summary>
     /// Optional stat context applied while this state is active.
     /// Modifiers defined on the context are applied on enter and removed on exit.
     /// </summary>
     [Export] protected StatContext? ActiveStatContext;
+
+    /// <summary>How the body moves while this state runs. Empty keeps the way it moves otherwise.</summary>
+    [ExportGroup("Movement Override")]
+    [Export] public BaseMovementStrategy3D? MovementStrategyOverride { get; private set; }
+
+    /// <summary>
+    /// Whether this state takes the movement processor's one strategy-override slot. A step below it that also takes
+    /// the slot is refused, which <see cref="MovementOverrideNesting"/> warns about.
+    /// </summary>
+    public bool ClaimsMovementOverride => OffersMovementOverride && MovementStrategyOverride != null;
+
+    /// <summary>
+    /// False on a state that moves the body in a way of its own, so the inspector hides
+    /// <see cref="MovementStrategyOverride"/>.
+    /// </summary>
+    protected virtual bool OffersMovementOverride => true;
+
+    /// <summary>
+    /// The strategy this state holds from enter to exit; null holds none. Asked once per entry, before
+    /// <see cref="OnEnter"/>, so nothing the state starts there can take the slot first.
+    /// </summary>
+    protected virtual BaseMovementStrategy3D? PickMovementStrategy()
+        => OffersMovementOverride ? MovementStrategyOverride : null;
 
     /// <summary>
     /// Movement quirks active over this state's subtree. Invalid entries appear as configuration
@@ -79,7 +140,7 @@ public partial class State : Node, IState
     [Export] public FaceTargetMode FaceTarget { get; private set; }
 
     /// <summary>Optional target-memory key override. Empty means the primary target; ignored unless Face Target is Face.</summary>
-    [Export] public StringName? FaceTargetKey { get; private set; }
+    [Export, BBKey] public StringName? FaceTargetKey { get; private set; }
 
     /// <summary>This state's own facing key; null unless Face Target is Face.</summary>
     public StringName? ResolvedFaceTargetKey => FaceTarget != FaceTargetMode.Face ? null
@@ -99,6 +160,9 @@ public partial class State : Node, IState
 
     private MovementQuirkRegistration _quirkRegistration;
     private StatContextRegistration _statContextRegistration;
+    private IMovementProcessor3D? _claimedProcessor;
+    private StringName? _movementClaimKey;
+    private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
     public IBlackboard BB { get; protected set; }
     public Node Agent { get; protected set; }
@@ -106,55 +170,32 @@ public partial class State : Node, IState
     public bool IsActive { get; protected set; }
 
     /// <summary>
-    /// The transition currently being evaluated. Set before EmitSignal, cleared after.
-    /// Used by CompoundState to call OnTransitionCommitted on conditions after a successful commit.
+    /// The rule of the move being asked for. Set before EmitSignal, cleared after.
+    /// Used by CompoundState to call OnUsed on its conditions once the move is made.
     /// Relies on Godot signals being synchronous — the handler runs inline before this is cleared.
     /// </summary>
-    internal StateTransition? ActiveTransition { get; set; }
+    internal MoveRule? ActiveRule { get; set; }
+
+    /// <summary>
+    /// Whether the move this state asked for last was made. The compound that makes the move sets it, and each
+    /// compound that handed the move up copies it down. <see cref="IsActive"/> cannot answer this: a state that
+    /// restarted itself is active again.
+    /// </summary>
+    internal bool MoveCommitted { get; set; }
 
     public void Init(Node agent, IBlackboard bb)
     {
         Agent = agent;
         BB = bb;
 
-        // OLD
-        // manually deep duplicate every transition (and therefore condition)
-        // otherwise instantiated scenes will share the same resource, which will cripple transition logic
-        // transition.ResourceLocalToScene = true;
-        // foreach (var condition in transition.Conditions)
-        // {
-        //     condition.ResourceLocalToScene = true;
-        // }
-        //var dupedTransition = (StateTransition)transition.DuplicateDeep(Resource.DeepDuplicateMode.Internal); // TODO: ensure this is the correct duplicate mode! may need 'All'
-        // foreach (var condition in dupedTransition.Conditions.Where(c => c.IsValid()))
-        // {
-        //     condition.Init(agent, bb);
-        // }
-        // UniqueTransitions.Add(dupedTransition!);
-
-        // --- IMPORTANT ---
-        // Transitions are now stateless resources, so we don't need to duplicate them.
-        // We just add them to the UniqueTransitions list (or just use Transitions directly if UniqueTransitions is redundant).
-        // For now, let's populate UniqueTransitions to keep the rest of the code working.
-        foreach (var transition in Transitions.Where(t => t.IsValid()))
-        {
-            UniqueTransitions.Add(transition);
-        }
-
-        foreach (var t in Transitions) {
-            var target = GetNodeOrNull<State>(t.TargetStatePath);
-            if (target != null)
-            {
-                _resolvedTransitions[t] = target;
-            }
-            else
-            {
-                JmoLogger.Error(this, $"Transition '{t.ResourceName}'s NodePath {t.TargetStatePath}) was not found!");
-            }
-        }
+        ReportUnusableRules();
+        for (var i = 0; i < Transitions.Count; i++) { ValidateMove(Transitions[i], $"Transitions[{i}]"); }
+        for (var i = 0; i < EntryRules.Count; i++) { ValidateMove(EntryRules[i], $"Entry Rules[{i}]"); }
+        _moves = StateMoves.For(this);
 
         _statContextRegistration.Resolve(BB, ActiveStatContext);
         _quirkRegistration.Resolve(BB, MovementQuirks, this);
+        RequireProcessorForOverride();
 
         OnInit();
 
@@ -166,12 +207,17 @@ public partial class State : Node, IState
     /// </summary>
     public void Enter()
     {
-        _entryMark = BB != null && BB.TryGet<Jmodot.Core.Combat.CombatLog>(BBDataSig.CombatLog, out var log) && log != null
-            ? log.Mark() : Jmodot.Core.Combat.CombatLogMark.Origin;
+        _entryMark = Jmodot.Core.Combat.CombatLog.MarkNow(BB);
+        _loggedStops.Clear();
+        _loggedNoNext = false;
+        _waitingFinish = null;
         _statContextRegistration.Apply();
         _quirkRegistration.Register();
+        ClaimMovement();
 
-        OnEnter();
+        _entering = true;
+        try { OnEnter(); }
+        finally { _entering = false; }
         IsActive = true;
     }
 
@@ -181,9 +227,11 @@ public partial class State : Node, IState
     public void Exit()
     {
         IsActive = false;
+        _waitingFinish = null;
 
         _statContextRegistration.Remove();
         _quirkRegistration.Release();
+        ReleaseMovement();
 
         OnExit();
     }
@@ -193,6 +241,8 @@ public partial class State : Node, IState
     /// </summary>
     public void ProcessFrame(float delta)
     {
+        if (_waitingFinish != null) { return; }
+
         OnProcessFrame(delta);
     }
 
@@ -201,11 +251,53 @@ public partial class State : Node, IState
     /// </summary>
     public void ProcessPhysics(float delta)
     {
-        OnProcessPhysics(delta);
-        if (IsActive)
+        if (_waitingFinish is { } end)
         {
-            CheckTransitions();
+            Finish(end.Next, end.Urgent);
+            if (MoveCommitted || !IsActive) { return; }
         }
+
+        OnProcessPhysics(delta);
+        if (IsActive && !AskMoves())
+        {
+            CheckFinished();
+        }
+    }
+
+    /// <summary>
+    /// Ends this state: it goes to <paramref name="next"/>, or to the start state of its compound when
+    /// <paramref name="next"/> is empty. A target outside the compound is handed up. A refused end leaves the state
+    /// running, so call it again on a later tick. Called from <see cref="OnEnter"/>, it waits for the first physics
+    /// tick, because a state cannot leave before it has fully entered.
+    /// </summary>
+    /// <param name="next">Where to go. Empty means the compound's <see cref="CompoundState.StartState"/>.</param>
+    /// <param name="urgent">Leave even when <see cref="CanExit"/> refuses.</param>
+    protected void Finish(State? next = null, bool urgent = false)
+    {
+        if (_entering)
+        {
+            _waitingFinish = (next, urgent);
+            return;
+        }
+
+        MoveCommitted = false;
+        var target = next.IsValid() ? next : (GetParent() as CompoundState)?.StartState;
+        if (target == null)
+        {
+            if (!_loggedNoNext) { JmoLogger.Error(this, $"'{Name}' is done but has no next state, and nothing around it names a start state."); }
+            _loggedNoNext = true;
+            return;
+        }
+
+        EmitSignal(SignalName.TransitionState, this, target, urgent, true);
+    }
+
+    /// <summary>
+    /// Asked on each physics tick on which no move was made, after every rule and transition. A state that ends
+    /// itself on a fact an interrupt can share a tick with calls <see cref="Finish"/> here, so the interrupt wins.
+    /// </summary>
+    protected virtual void CheckFinished()
+    {
     }
 
     // DEPRECATED
@@ -216,6 +308,35 @@ public partial class State : Node, IState
     // {
     //     OnHandleInput(@event);
     // }
+
+    private void RequireProcessorForOverride()
+    {
+        if (!ClaimsMovementOverride || BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null) { return; }
+
+        throw new NodeConfigurationException(
+            $"'{Name}' sets a Movement Strategy Override, but this entity has no movement processor to hold it.", this);
+    }
+
+    private void ClaimMovement()
+    {
+        if (PickMovementStrategy() is not { } strategy) { return; }
+        if (!BB.TryGet(BBDataSig.MovementProcessor, out _claimedProcessor) || _claimedProcessor == null)
+        {
+            JmoLogger.Error(this, $"'{Name}' cannot change how the body moves: this entity has no movement processor.");
+            return;
+        }
+        _claimedProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)strategy);
+    }
+
+    // Released on the processor that was claimed, because the blackboard may name another by now, or a freed one.
+    private void ReleaseMovement()
+    {
+        if (_claimedProcessor != null && !(_claimedProcessor is GodotObject node && !GodotObject.IsInstanceValid(node)))
+        {
+            _claimedProcessor.ReleaseStrategyOverride(MovementClaimKey);
+        }
+        _claimedProcessor = null;
+    }
 
     /// <summary>
     /// Hook for custom initialization logic. Called by Init().
@@ -260,49 +381,78 @@ public partial class State : Node, IState
     }
 
     /// <summary>
-    /// Iterates through the exported transitions, resolves their NodePaths,
-    /// and triggers the first one whose conditions are met.
+    /// Asks this state's moves in order and stops at the first one that is made. A move the running state refuses
+    /// is passed over, so an urgent move behind it is still asked on the same tick.
     /// </summary>
-    private void CheckTransitions()
+    /// <returns>True when a move was made.</returns>
+    private bool AskMoves()
     {
-        foreach (var transition in UniqueTransitions)
+        foreach (var move in _moves)
         {
-            if (!transition.IsValid())
+            var stopped = IsStoppedByGuard(move);
+            if (stopped && _loggedStops.Contains(move.Rule)) { continue; }
+            if (!move.Rule.AreConditionsMet(Agent, BB, _entryMark)) { continue; }
+
+            if (stopped)
             {
+                _loggedStops.Add(move.Rule);
+                JmoLogger.Debug(this, $"[HSM] The guard of '{Name}' stops '{move.Target.Name}' from taking over.");
                 continue;
             }
 
-            // A transition with an empty path is invalid.
-            if (transition.TargetStatePath == null || transition.TargetStatePath.IsEmpty)
+            if (!move.Target.IsValid())
             {
+                JmoLogger.Error(this, $"'{Name}' cannot make a move: its target state was freed.");
                 continue;
             }
 
-            // A transition with no conditions is not checked automatically.
-            // It must be triggered manually by emitting the TransitionState signal from state logic.
-            if (transition.Conditions.Count == 0)
+            // The compound reads the rule while the signal runs, and Godot signals run their handlers inline.
+            ActiveRule = move.Rule;
+            MoveCommitted = false;
+            EmitSignal(SignalName.TransitionState, this, move.Target, move.Rule.Urgent, move.Propagates);
+            ActiveRule = null;
+            if (MoveCommitted) { return true; }
+        }
+        return false;
+    }
+
+    private bool IsStoppedByGuard(in StateMove move)
+        => move.Rule is StateEntryRule rule && !rule.Beats(move.Target == this ? InnerGuard : GuardInForce);
+
+    private void ValidateMove(MoveRule move, string path)
+    {
+        if (move.IsValid()) { move.Validate(path, this, Agent); }
+    }
+
+    private void ReportUnusableRules()
+    {
+        if (Transitions.Any(t => !t.IsValid()))
+        {
+            JmoLogger.Error(this, $"State '{Name}' has an empty Transitions slot; that move can never happen.");
+        }
+        if (EntryRules.Any(rule => !rule.IsValid()))
+        {
+            JmoLogger.Error(this, $"State '{Name}' has an empty Entry Rules slot; that rule can never take over.");
+        }
+        foreach (var t in Transitions.Where(t => t.IsValid()))
+        {
+            if (t.TargetStatePath == null || t.TargetStatePath.IsEmpty || GetNodeOrNull<State>(t.TargetStatePath) == null)
             {
-                continue;
+                JmoLogger.Error(this, $"Transition '{t.ResourceName}' of '{Name}' finds no state at '{t.TargetStatePath}'.");
             }
+        }
+    }
 
-            bool conditionsMet = transition.AreConditionsMet(Agent, BB, _entryMark);
-
-            if (conditionsMet && _resolvedTransitions.TryGetValue(transition, out State targetState))
-            {
-                if (!targetState.IsValid())
-                {
-                    JmoLogger.Error(this, $"Transition condition met, but NodePath '{transition.TargetStatePath}' did not resolve to a valid State node.");
-                    continue;
-                }
-
-                // Store the active transition so CompoundState can call OnTransitionCommitted
-                // on its conditions after a successful commit. Cleared after EmitSignal returns
-                // (Godot signals are synchronous — handler runs inline).
-                ActiveTransition = transition;
-                EmitSignal(SignalName.TransitionState, this, targetState, transition.Urgent, transition.CanPropagateUp);
-                ActiveTransition = null;
-                return;
-            }
+    public override void _ValidateProperty(GColl.Dictionary property)
+    {
+        var name = property["name"].AsStringName();
+        if (name == PropertyName.MovementStrategyOverride && !OffersMovementOverride)
+        {
+            property["usage"] = (long)PropertyUsageFlags.NoEditor;
+        }
+        if (name == PropertyName.Takeovers)
+        {
+            property["usage"] = (long)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly | PropertyUsageFlags.ScriptVariable);
         }
     }
 
@@ -323,19 +473,29 @@ public partial class State : Node, IState
     internal void SetMovementQuirksForTest(GColl.Array<MovementQuirk3D> quirks) => MovementQuirks = quirks;
 
     internal void _TestAddTransition(StateTransition transition) => Transitions.Add(transition);
+    internal void _TestAddEntryRule(StateEntryRule rule) => EntryRules.Add(rule);
+    internal void _TestSetGuard(StateGuard guard) => Guard = guard;
+
+    /// <summary>Forgets every move, so only the test moves this state on. Call it after Init.</summary>
+    internal void _TestClearMoves() => _moves.Clear();
+
+    /// <summary>Test seam: of this state's own transitions, keeps only those to <paramref name="target"/>. Entry rules stay.</summary>
+    internal void _TestKeepOnlyTransitionsTo(State target)
+        => _moves.RemoveAll(move => move.Rule is StateTransition && move.Target != target);
+    internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
 #endif
     #endregion
 
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>();
-        warnings.AddRange(ConfigWarnings.QuirkSlotWarnings(MovementQuirks));
+        var rootOfOpenPart = Owner == null && ConfigWarnings.IsPartOpenedAlone(this);
 
         if (FaceTarget != FaceTargetMode.Face && FaceTargetKey != null && !FaceTargetKey.IsEmpty)
         {
             warnings.Add("Face Target Key is ignored unless Face Target is Face.");
         }
-        if (FaceTarget == FaceTargetMode.Face)
+        if (FaceTarget == FaceTargetMode.Face && !ConfigWarnings.IsPartOpenedAlone(this))
         {
             if (!ConfigWarnings.TryFindEntitySibling<Animation.AnimationClaimResolver>(this, out var resolver)
                 || resolver == null)
@@ -348,62 +508,48 @@ public partial class State : Node, IState
             }
         }
 
+        if (EntryRules.Count > 0 && GetParent() is not CompoundState && !rootOfOpenPart)
+        {
+            warnings.Add("Entry Rules are never asked here: this state has no CompoundState parent, so there is no sibling to take over from.");
+        }
+
         for (int i = 0; i < Transitions.Count; i++)
         {
             var transition = Transitions[i];
-            if (transition == null)
-            {
-                warnings.Add($"Transition at index {i} is not assigned.");
-                continue;
-            }
+            if (transition == null) { continue; }
 
-            // Conditions are Resources, and Godot never calls _GetConfigurationWarnings on a
-            // Resource, so this node lends them its own rung. Matched on the interface rather than
-            // a concrete condition type: a type test here would silently skip every sibling
-            // condition that later needs validation. Placed ahead of the path checks because those
-            // `continue` out, and a transition with a bad path still has authorable conditions.
-            foreach (var condition in transition.Conditions)
-            {
-                if (condition is IResourceConfigurationWarnings validated)
-                {
-                    // Prefixed with the transition's identity: a state can hold several transitions
-                    // and several conditions each, so an unattributed "'BB Signature' cannot be
-                    // empty." does not tell the author which resource to open.
-                    warnings.AddRange(validated.GetResourceConfigurationWarnings()
-                        .Select(w => $"Transition '{transition.ResourceName}' (index {i}): {w}"));
-                }
-            }
-
+            var slot = ConfigWarnings.SlotPath(this, nameof(Transitions), i, transition);
             var path = transition.TargetStatePath;
             if (path == null || path.IsEmpty)
             {
-                // This is already warned about in the resource, but good to have here too.
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) has no TargetStatePath assigned.");
+                warnings.Add($"{slot} has no TargetStatePath assigned.");
                 continue;
             }
 
             // The State node, unlike the resource, has a scene context and can validate the path.
             if (!HasNode(path))
             {
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) has an invalid TargetStatePath: '{path}'. The node was not found.");
+                if (rootOfOpenPart) { continue; }
+
+                warnings.Add($"{slot} has an invalid TargetStatePath: '{path}'. The node was not found.");
             }
             else if (GetNode(path) is not State)
             {
-                warnings.Add($"Transition '{transition.ResourceName}' (index {i}) points to a node ('{path}') that is not a valid State.");
+                warnings.Add($"{slot} points to a node ('{path}') that is not a valid State.");
             }
             else if (!IsCommittableTarget(GetNode(path), transition.CanPropagateUp))
             {
                 warnings.Add(transition.CanPropagateUp
-                    ? $"Transition '{transition.ResourceName}' (index {i}) targets '{path}', which no ancestor " +
+                    ? $"{slot} targets '{path}', which no ancestor " +
                       "CompoundState holds as a direct child. CanPropagateUp forwards the transition upward, but " +
                       "some ancestor must own the target to commit it, so this one is rejected at the frame it fires."
-                    : $"Transition '{transition.ResourceName}' (index {i}) targets '{path}', which is not a sibling of " +
+                    : $"{slot} targets '{path}', which is not a sibling of " +
                       "this state. A transition commits on the parent CompoundState, which can only move between its own " +
                       "children, so this one is rejected at the frame it fires. Retarget it or set CanPropagateUp.");
             }
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
 
@@ -412,7 +558,7 @@ public partial class State : Node, IState
     /// commits on a CompoundState that owns the target as a direct child: the immediate parent when the
     /// transition does not propagate, or any ancestor of it when it does.
     /// </summary>
-    private bool IsCommittableTarget(Node target, bool canPropagateUp)
+    protected bool IsCommittableTarget(Node target, bool canPropagateUp)
     {
         var owner = target.GetParent();
         if (owner == GetParent()) { return true; }

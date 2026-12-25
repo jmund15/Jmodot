@@ -1,7 +1,8 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.Interaction;
 using BB;
 
@@ -17,10 +18,12 @@ using BB;
 /// hard-dependency error, not a wedged state machine.
 /// </remarks>
 [GlobalClass, Tool]
-public partial class AttachmentRiderCondition : TransitionCondition
+public partial class AttachmentRiderCondition : AICondition
 {
     /// <summary>True fires this transition while the rider is riding; false while it is not.</summary>
     [Export] public bool RequiredIsAttached { get; private set; }
+
+    public override string RowText => RequiredIsAttached ? "Riding a host" : "Not riding a host";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

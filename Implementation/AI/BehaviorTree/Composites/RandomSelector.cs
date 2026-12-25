@@ -23,8 +23,8 @@ public partial class RandomSelector : CompositeTask
     private JmoRng _rng = null!;
     private bool _warnedNoSeed;
 
-    public override string? DescribeStarvationBy(BehaviorTask? child)
-        => AuthoredChildren().Count > 1 ? "a RandomSelector branch with siblings, which this step would starve" : null;
+    public override string? DescribeStarvationBy(BehaviorTask child, bool canStop)
+        => !canStop && AuthoredChildren().Count > 1 ? "a RandomSelector branch with siblings, which this step would starve" : null;
 
     public override void Init(Node agent, IBlackboard bb)
     {

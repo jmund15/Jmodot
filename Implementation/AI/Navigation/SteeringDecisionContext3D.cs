@@ -41,9 +41,8 @@ public readonly struct SteeringDecisionContext3D
     public readonly Vector3 NextPathPointDirection;
 
     /// <summary>
-    /// Current navigation target position (AINavigator3D.TargetPosition). Zero when no
-    /// nav target is set. Used by DistanceScalingModifier3D — modifiers dependent on
-    /// this field should document the dependency.
+    /// The position being steered at: the navigator's target, or what the evaluating consideration chases when it
+    /// names one. Zero when there is neither. Modifiers that depend on it should document the dependency.
     /// </summary>
     public readonly Vector3 TargetPosition;
 
@@ -65,4 +64,9 @@ public readonly struct SteeringDecisionContext3D
         this.TargetPosition = targetPosition;
         this.PhysicsDelta = physicsDelta;
     }
+
+    /// <summary>A copy of this snapshot with <see cref="TargetPosition"/> replaced.</summary>
+    public SteeringDecisionContext3D AimedAt(Vector3 targetPosition)
+        => new(Memory, AgentPosition, AgentFacingDirection, AgentVelocity, NextPathPointDirection,
+            targetPosition, PhysicsDelta);
 }

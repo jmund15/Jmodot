@@ -1,9 +1,10 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Godot;
 using BB;
 using Core.AI.BB;
-using Core.AI.HSM;
+using Core.AI;
 using Core.AI.Squad;
 using Core.Shared.Attributes;
 using Shared;
@@ -14,10 +15,13 @@ using Shared;
 /// for an exact match. Side-effect-free and level-triggered.
 /// </summary>
 [GlobalClass, Tool]
-public partial class SquadDirectiveCondition : TransitionCondition
+public partial class SquadDirectiveCondition : AICondition
 {
+    /// <summary>The squad order this check waits for. Picking a family of orders also matches every order under it.</summary>
     [Export, RequiredExport]
     private SquadDirectiveDefinition _directive = null!;
+
+    public override string RowText => $"Squad order is {RowWords.Slot(_directive)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

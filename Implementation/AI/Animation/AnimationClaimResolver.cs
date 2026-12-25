@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Animation;
 
+using Jmodot.Implementation.Shared;
 using System;
 using System.Collections.Generic;
 using Core.AI.BB;
@@ -229,7 +230,7 @@ public partial class AnimationClaimResolver : Node, IComponent
 
     public override string[] _GetConfigurationWarnings()
     {
-        var warnings = new List<string>();
+        var warnings = new List<string>(ConfigWarnings.SetupFaults(this));
 
         if (this.HsmRoot == null && this.FallbackProfile == null)
         {
@@ -238,10 +239,10 @@ public partial class AnimationClaimResolver : Node, IComponent
                 + "clip. Assign an HSM root for claim arbitration, a fallback profile for locomotion, or both.");
         }
 
-        if (!this.TryFindOrchestrator(out var orchestrator) || orchestrator == null)
-        {
-            warnings.Add("No AnimationOrchestrator found on this entity; the resolver has nothing to push to.");
-        }
+        ConfigWarnings.TryFindEntitySibling<IAnimationOrchestrator>(this, out var orchestrator);
+        var noOrchestrator = ConfigWarnings.RequireEntitySibling<IAnimationOrchestrator>(this,
+            "No AnimationOrchestrator found on this entity; the resolver has nothing to push to.");
+        if (noOrchestrator != null) { warnings.Add(noOrchestrator); }
 
         if (this.HsmRoot == null && ConfigWarnings.TryFindEntitySibling<CompoundState>(this, out _))
         {
@@ -255,12 +256,10 @@ public partial class AnimationClaimResolver : Node, IComponent
             return warnings.ToArray();
         }
 
-        if (!ConfigWarnings.TryFindEntitySibling<CharacterBody3D>(this, out _) && this.Owner is not CharacterBody3D)
-        {
-            warnings.Add(
-                "A FallbackProfile is assigned but this entity has no character body, so the fallback "
-                + "tier cannot read the body's speed.");
-        }
+        var noBody = ConfigWarnings.RequireEntitySibling<CharacterBody3D>(this,
+            "A FallbackProfile is assigned but this entity has no character body, so the fallback "
+            + "tier cannot read the body's speed.");
+        if (noBody != null && this.Owner is not CharacterBody3D) { warnings.Add(noBody); }
 
         var invalid = this.FallbackProfile.ValidateConfiguration();
         if (invalid != null)
@@ -284,25 +283,6 @@ public partial class AnimationClaimResolver : Node, IComponent
         }
 
         return warnings.ToArray();
-    }
-
-    private bool TryFindOrchestrator(out IAnimationOrchestrator? orchestrator)
-    {
-        for (var ancestor = this.GetParent(); ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor.TryGetFirstChildOfInterface<IAnimationOrchestrator>(out orchestrator) && orchestrator != null)
-            {
-                return true;
-            }
-
-            if (ancestor.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false))
-            {
-                break;
-            }
-        }
-
-        orchestrator = null;
-        return false;
     }
 
     /// <summary>

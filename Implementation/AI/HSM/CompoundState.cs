@@ -18,8 +18,18 @@ using Shared.GodotExceptions;
     [GlobalClass, Tool]
     public partial class CompoundState : State, IDebugNestingProvider
     {
+        /// <summary>
+        /// The state this starts in, and where a finished state goes when it names no next one. Empty means the first
+        /// child with no Entry Rules, so never a reaction.
+        /// </summary>
         [Export]
         public State InitialSubState { get; protected set; }
+
+        /// <summary>
+        /// The state a finished child returns to: the start state as authored, read once at Init, so a subclass that
+        /// swaps <see cref="InitialSubState"/> while it runs does not move it. Null before Init.
+        /// </summary>
+        public State? StartState { get; private set; }
 
         /// <summary>
         /// If false, when re-entering this CompoundState, it will resume the last active PrimarySubState
@@ -34,6 +44,7 @@ using Shared.GodotExceptions;
         /// </summary>
         [ExportGroup("Debugging")]
         [Export] private bool _enableDebugView = false;
+        /// <summary>The screen corner the debug panel opens in.</summary>
         [Export] private DebugAIPanel.DebugViewPosition _debugViewPosition = DebugAIPanel.DebugViewPosition.TopRight;
 
         public State PrimarySubState { get; protected set; }
@@ -61,10 +72,14 @@ using Shared.GodotExceptions;
             }
         }
 
+        protected override bool OffersMovementOverride => false;
+
+        protected override StateGuard InnerGuard => PrimarySubState is { IsActive: true } inner ? inner.GuardInForce : StateGuard.Open;
+
         public Dictionary<State, bool> FiniteSubStates { get; protected set; } = new();
 
         private DebugSMComponent _debugComponent;
-        private (State from, State to)? _lastGuardedTransition;
+        private readonly HashSet<(State from, State to)> _loggedRefusals = new();
         private List<IDebugPanelProvider>? _nestedProviders;
 
         #region IDebugNestingProvider
@@ -126,7 +141,9 @@ using Shared.GodotExceptions;
 
         protected override void OnInit()
         {
-            bool dashboardPresent = GetParent()?.TryGetFirstChildOfType<AIDebugDashboard>(out _, true) == true;
+            StartState = FindStartState();
+
+            bool dashboardPresent = Agent.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
             if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
             {
                 _debugComponent = new DebugSMComponent();
@@ -150,9 +167,10 @@ using Shared.GodotExceptions;
         protected override void OnEnter()
         {
             base.OnEnter();
-            if (!InitialSubState.IsValid())
+            var start = InitialSubState.IsValid() ? InitialSubState : StartState;
+            if (start == null)
             {
-                throw new NodeConfigurationException($"CompoundState '{Name}' has no valid InitialSubState assigned.", this);
+                throw new NodeConfigurationException($"CompoundState '{Name}' has no state to start in: InitialSubState is empty and every child has Entry Rules.", this);
             }
 
             // History State: If ResetsOnEntry is false and PrimarySubState is valid, resume it.
@@ -163,7 +181,7 @@ using Shared.GodotExceptions;
             }
             else
             {
-                PrimarySubState = InitialSubState;
+                PrimarySubState = start;
                 FiniteSubStates[PrimarySubState] = true;
                 PrimarySubState.Enter();
             }
@@ -221,11 +239,9 @@ using Shared.GodotExceptions;
             // Primarily used for exported StateTransitions in the inspector that don't have all the contextual informtion about the running state.
             if (!urgent && !PrimarySubState.CanExit(newSubState))
             {
-                var guardKey = (PrimarySubState, newSubState);
-                if (_lastGuardedTransition != guardKey)
+                if (_loggedRefusals.Add((PrimarySubState, newSubState)))
                 {
                     JmoLogger.Debug(this, $"[HSM] Transition Guard prevents '{PrimarySubState.Name}' from transitioning to '{newSubState}'.");
-                    _lastGuardedTransition = guardKey;
                 }
                 return;
             }
@@ -233,10 +249,12 @@ using Shared.GodotExceptions;
             if (canPropagateUp && !FiniteSubStates.ContainsKey(newSubState))
             {
                 // Forward the active transition up the hierarchy so the committing
-                // CompoundState can call OnTransitionCommitted on its conditions.
-                ActiveTransition = oldSubState.ActiveTransition;
+                // CompoundState can call OnUsed on its conditions.
+                ActiveRule = oldSubState.ActiveRule;
+                MoveCommitted = false;
                 EmitSignal(SignalName.TransitionState, this, newSubState, urgent, true);
-                ActiveTransition = null;
+                ActiveRule = null;
+                oldSubState.MoveCommitted = MoveCommitted;
                 return;
             }
 
@@ -259,26 +277,26 @@ using Shared.GodotExceptions;
 
             // Below every guard: above them it announced transitions that were then rejected, so a
             // reader reconstructing an entity's state chain from the log saw motion that never happened.
-            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState?.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
+            JmoLogger.Debug(this, $"[HSM] Transition: '{oldSubState.Name}' → '{newSubState.Name}' (urgent={urgent}, propagate={canPropagateUp})");
 
             PrimarySubState.Exit();
             FiniteSubStates[PrimarySubState] = false;
 
-            _lastGuardedTransition = null;
+            _loggedRefusals.Clear();
+            oldSubState.MoveCommitted = true;
             PrimarySubState = newSubState;
             FiniteSubStates[PrimarySubState] = true;
-            // Capture the committed transition BEFORE Enter() — resilient to future
-            // re-entrant transitions that could clear the originating state's ActiveTransition.
-            var committedTransition = oldSubState.ActiveTransition;
+            // Read before Enter(): a move made while entering would clear it.
+            var committedRule = oldSubState.ActiveRule;
 
             PrimarySubState.Enter();
-            if (committedTransition != null)
+            if (committedRule != null)
             {
-                foreach (var condition in committedTransition.Conditions)
+                foreach (var condition in committedRule.Conditions)
                 {
                     if (condition.IsValid())
                     {
-                        condition.OnTransitionCommitted(Agent, BB);
+                        condition.OnUsed(Agent, BB);
                     }
                 }
             }
@@ -289,18 +307,40 @@ using Shared.GodotExceptions;
 
 
 
+        // Siblings are asked from the top, so an Unstoppable rule listed below a weaker one loses a same-tick tie.
+        // A Final state may sit first: winning that tie for good is what its guard says.
+        private IEnumerable<string> RuleOrderWarnings()
+        {
+            var states = GetChildren().OfType<State>().Where(state => state.EntryRules.Any(CanFire)).ToList();
+            var first = states.Find(state => state.EntryRules.Any(rule => CanFire(rule) && rule.Strength == EntryStrength.Unstoppable));
+            if (first == null) { yield break; }
+
+            foreach (var above in states.TakeWhile(state => state != first).Where(state => state.Guard != StateGuard.Final))
+            {
+                yield return $"'{above.Name}' is listed above '{first.Name}', whose entry rule is Unstoppable, so '{above.Name}' " +
+                             $"wins when both pass on one tick. Move '{first.Name}' above it.";
+            }
+        }
+
+        private static bool CanFire(StateEntryRule? rule) => rule != null && rule.Conditions.Count > 0;
+
+        private State? FindStartState()
+            => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);
+
         public override string[] _GetConfigurationWarnings()
         {
             var warnings = new List<string>();
 
-            if (InitialSubState == null)
+            if (FindStartState() == null)
             {
-                warnings.Add("InitialSubState is not assigned. This CompoundState will fail on entry.");
+                warnings.Add("No state to start in: InitialSubState is empty and no child state is free of Entry Rules. This CompoundState will fail on entry.");
             }
-            else if (InitialSubState.GetParent() != this)
+            else if (InitialSubState != null && InitialSubState.GetParent() != this)
             {
                 warnings.Add("InitialSubState must be a direct child of this CompoundState.");
             }
+
+            warnings.AddRange(RuleOrderWarnings());
 
             // Important: Concatenate warnings from the base class to include its checks.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();

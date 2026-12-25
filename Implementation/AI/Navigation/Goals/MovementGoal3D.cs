@@ -61,6 +61,9 @@ public abstract partial class MovementGoal3D : Resource, IResourceConfigurationW
     /// </summary>
     public virtual bool EndsItself => true;
 
+    /// <summary>Whether this goal can report Failed, such as when its target is gone.</summary>
+    public virtual bool CanFail => true;
+
     /// <summary>The distance geometry this goal acts in, or null when it has none.</summary>
     public virtual GoalDistanceBand? DistanceBand => null;
 
@@ -75,6 +78,8 @@ public abstract partial class MovementGoal3D : Resource, IResourceConfigurationW
     /// The host renders them under the goal slot, so no host tests a goal type.
     /// </summary>
     public virtual string[] GetAgentWarnings(Node agent) => System.Array.Empty<string>();
+
+    public virtual string[] GetAgentAdvice(Node agent) => System.Array.Empty<string>();
 
     /// <summary>Creates this goal's per-agent state, called once per action node by the host.</summary>
     public virtual AIConsiderationRuntime? CreateRuntime(IBlackboard? bb) => null;

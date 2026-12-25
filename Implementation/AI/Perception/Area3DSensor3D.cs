@@ -35,11 +35,16 @@ using Strategies;
 /// Essential for flee/chase where the target moves within the sensor area.</item>
 /// </list>
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 {
+    /// <summary>
+    ///     How a memory of something this sensor saw fades. Empty uses the perception manager's default.
+    ///     A decay on the seen thing's own identity wins over both.
+    /// </summary>
     [Export] private MemoryDecayStrategy? _defaultDecayStrategy;
 
+    /// <summary>Sense only things of these kinds. Empty senses everything.</summary>
     [ExportGroup("Filtering")]
     [Export] private Godot.Collections.Array<Category> _categoryFilter = new();
 
@@ -292,10 +297,23 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     // Body signals bind here (not _Ready) so the first physics tick already has them; the helper re-arms
     // them, and the stat subscription OnPostInitialize binds, on every re-entry.
-    public override void _EnterTree() => SubscribeBodySignals();
+    public override void _EnterTree()
+    {
+        if (Engine.IsEditorHint()) { return; }
+        SubscribeBodySignals();
+    }
+
+    public override string[] _GetConfigurationWarnings()
+        => [.. base._GetConfigurationWarnings() ?? [], .. ConfigWarnings.SetupFaults(this)];
 
     public override void _Ready()
     {
+        if (Engine.IsEditorHint())
+        {
+            SetPhysicsProcess(false);
+            return;
+        }
+
         // By type, not by name — turret.tscn names this child "ThreatShape" and
         // npc_template.tscn names it "AllySensorShape", both of which cached null.
         ResolveCollisionShape();
@@ -568,8 +586,6 @@ public partial class Area3DSensor3D : Area3D, IAISensor3D, IComponent
 
     private void EmitPercept(Node3D body, IIdentifiable identifiable, float confidence)
     {
-        if (_defaultDecayStrategy == null) { return; }
-
         var identity = identifiable.GetIdentity();
         if (!AdmitsIdentity(identity)) { return; }
         var strategy = identity.ResolvePerceptionDecay() ?? _defaultDecayStrategy;

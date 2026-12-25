@@ -24,12 +24,17 @@ using Shared;
 [GlobalClass, Tool]
 public partial class NavWanderAction : SteeringBehaviorAction
 {
+    /// <summary>
+    /// The area the creature picks places to walk to in, centred where the step started. Empty picks no places.
+    /// </summary>
     [ExportGroup("Navigation")]
     [Export] private ZoneShape3D? _targetZone;
 
+    /// <summary>How close counts as arrived, in metres.</summary>
     [Export(PropertyHint.Range, "0.5, 10.0, 0.1")]
     private float _targetReachDistance = 1.5f;
 
+    /// <summary>How many places are tried before giving up and keeping the current path.</summary>
     [Export(PropertyHint.Range, "1, 20, 1")]
     private int _maxTargetAttempts = 5;
 
@@ -38,6 +43,8 @@ public partial class NavWanderAction : SteeringBehaviorAction
     /// instead of picking a new one. Useful for wander-then-idle sequences.
     /// </summary>
     [Export] private bool _succeedOnReach = false;
+
+    public override bool EndsItself => _succeedOnReach;
 
     /// <summary>
     /// Optional composable waypoint selection strategy. When set, delegates target

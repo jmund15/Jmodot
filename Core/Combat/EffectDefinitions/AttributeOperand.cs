@@ -10,6 +10,8 @@ using Stats;
 [GlobalClass, Tool]
 public partial class AttributeOperand : Resource
 {
+    /// <summary>The stat that changes the number.</summary>
     [Export, RequiredExport] public Attribute Attribute { get; set; } = null!;
+    /// <summary>How that stat changes the number: added to it, multiplied into it, or put in its place.</summary>
     [Export] public AttributeOperation Operation { get; set; } = AttributeOperation.Add;
 }

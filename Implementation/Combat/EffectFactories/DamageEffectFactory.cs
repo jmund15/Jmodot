@@ -27,8 +27,10 @@ using GCol = Godot.Collections;
 [GlobalClass, Tool]
 public partial class DamageEffectFactory : CombatEffectFactory, IDamageContributingFactory
 {
+    /// <summary>How much damage a hit does: a fixed number or one worked out from stats.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _damageDefinition = null!;
 
+    /// <summary>What kind of damage this is, such as fire. Reactions, resistances and immunities read them.</summary>
     [Export] public GCol.Array<CombatTag> Tags { get; set; } = [];
 
     /// <summary>
@@ -49,8 +51,11 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
     /// </summary>
     [Export(PropertyHint.Range, "1.0,10.0,0.01")] public float DefaultCritMultiplier { get; set; } = 1.5f;
 
+    /// <summary>
+    /// Knockback force, which impact speed then multiplies. Empty means the hit does not push.
+    /// </summary>
     [ExportGroup("Knockback")]
-    [Export, RequiredExport] private BaseFloatValueDefinition _knockbackDefinition = null!;
+    [Export] private BaseFloatValueDefinition? _knockbackDefinition;
 
     /// <summary>
     /// Multiplier for converting impact velocity to knockback force. Has no effect when the attacker
@@ -84,7 +89,7 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
         this.ValidateRequiredExports();
 
         float baseDamage = composedBase;
-        float baseKnockback = _knockbackDefinition.ResolveFloatValue(stats);
+        float baseKnockback = _knockbackDefinition?.ResolveFloatValue(stats) ?? 0f;
 
         // Resolve crit attributes: per-factory override wins, else the project-wide CombatFactoryDefaults
         // seam, else crit disabled. Both null = no crit (graceful).

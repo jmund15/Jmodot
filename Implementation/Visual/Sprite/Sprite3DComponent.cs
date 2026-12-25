@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Visual.Sprite;
 
+using Jmodot.Implementation.Shared;
 using Core.Visual.Sprite;
 using Godot;
 using Jmodot.Implementation.Visual.Animation.Sprite;
@@ -21,31 +22,44 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
 
     // --- Editor Generation Logic ---
 #if TOOLS
+    /// <summary>The AnimationPlayer that receives the generated clips.</summary>
     [ExportGroup("Animation Generator")]
-
     [Export(PropertyHint.NodePathToEditedNode)]
     public AnimationPlayer TargetPlayer { get; set; }
 
+    /// <summary>The name ending for each sheet row. Empty means the sheet has one direction.</summary>
     [Export]
-    public AnimationDirectionSuffixes DirectionSuffixes { get; set; }
+    public AnimationDirectionSuffixes? DirectionSuffixes { get; set; }
 
+    private System.Collections.Generic.List<string> RowSuffixes
+        => DirectionSuffixes?.DirectionSuffixes ?? new() { "" };
+
+    /// <summary>Width and height of one frame in the sheet, in pixels. The sheet's size must divide by it.</summary>
     [Export] public Vector2I FrameSize { get; set; } = new(16, 16);
     private readonly Vector2I AllRange = new(-1, -1);
+    /// <summary>First and last column of the sheet to use, counting from 0. -1, -1 uses all.</summary>
     [Export] public Vector2I ColumnsToUse { get; set; } = new(-1, -1);
+    /// <summary>First and last row of the sheet to use, counting from 0. -1, -1 uses all.</summary>
     [Export] public Vector2I RowsToUse { get; set; } = new(-1, -1);
+    /// <summary>The clip name each row's direction is added to, such as run.</summary>
     [Export] public string BaseAnimationName { get; set; } = "";
 
+    /// <summary>The text between the clip name and the direction, as in run_down.</summary>
     [Export] public string SeparationSuffix { get; set; } = "_";
 
+    /// <summary>Playback speed of the generated clips, in frames per second.</summary>
     [Export(PropertyHint.Range, "1, 60, 1")]
     public int FramesPerSecond { get; set; } = 12;
 
+    /// <summary>On: the generated clips repeat. Off: they play once.</summary>
     [Export]
     public bool LoopAnimations { get; set; } = false;
 
+    /// <summary>On: a clip that already exists gets this sprite added to it, so several sprites play together.</summary>
     [Export]
     public bool AppendToExisting { get; set; } = false;
 
+    /// <summary>The animation library the clips go into. Empty is the default library.</summary>
     [Export]
     public string TargetLibraryName { get; set; } = ""; // Empty string = Default/Global library
 
@@ -110,8 +124,8 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
         int suffixIndex = 0;
         for (int row = rowStart; row < rowEnd; row++)
         {
-            string directionName = DirectionSuffixes.DirectionSuffixes.Count > suffixIndex
-                ? DirectionSuffixes.DirectionSuffixes[suffixIndex]
+            string directionName = RowSuffixes.Count > suffixIndex
+                ? RowSuffixes[suffixIndex]
                 : $"dir{suffixIndex}";
 
             string finalAnimName = DirectionalClipResolver.BuildFinalName(
@@ -205,12 +219,6 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
             return false;
         }
 
-        if (DirectionSuffixes == null)
-        {
-            GD.PrintErr("[Sprite3DComponent] No Direction Template assigned.");
-            return false;
-        }
-
         if (FrameSize.X <= 0 || FrameSize.Y <= 0)
         {
             GD.PrintErr("[Sprite3DComponent] Invalid Frame Size.");
@@ -233,13 +241,15 @@ public partial class Sprite3DComponent : Sprite3D, ISpriteComponent
             ? (RowsToUse.Y - Mathf.Max(0, RowsToUse.X) + 1)
             : rows;
 
-        if (effectiveRows != DirectionSuffixes.DirectionSuffixes.Count)
+        if (effectiveRows != RowSuffixes.Count)
         {
-            GD.PrintErr($"[Sprite3DComponent] Mismatch: {effectiveRows} rows to generate, but Template has {DirectionSuffixes.DirectionSuffixes.Count} directions defined.");
+            GD.PrintErr($"[Sprite3DComponent] Mismatch: {effectiveRows} rows to generate, but Direction Suffixes names {RowSuffixes.Count}.");
             return false;
         }
 
         return true;
     }
 #endif
+
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
 }
