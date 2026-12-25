@@ -38,8 +38,8 @@ public partial class SelectedAnimVariantSource : AnimVariantSource
     [Export] public string[] AppliesToBaseNames { get; set; } = System.Array.Empty<string>();
 
     private IRng? _rng;
-    private int _callOrdinal = -1;
-    private int _lastIndex = -1;
+    // Kept per base name, so a clip played in between does not move another's cycle.
+    private readonly System.Collections.Generic.Dictionary<StringName, (int Ordinal, int Index)> _played = new();
     private string _currentVariant = string.Empty;
 
     /// <inheritdoc />
@@ -69,16 +69,17 @@ public partial class SelectedAnimVariantSource : AnimVariantSource
             return _currentVariant = string.Empty;
         }
 
-        _callOrdinal++;
-        var context = new VariantContext(_callOrdinal, VariantLabels.Length, _rng?.GetRndFloat() ?? 0f);
+        var (ordinal, lastIndex) = _played.TryGetValue(baseName, out var last) ? last : (-1, -1);
+        ordinal++;
+        var context = new VariantContext(ordinal, VariantLabels.Length, _rng?.GetRndFloat() ?? 0f);
 
         var index = Selector.Select(in context);
-        if (VariantLabels.Length > 1 && index == _lastIndex)
+        if (VariantLabels.Length > 1 && index == lastIndex)
         {
             index = (index + 1) % VariantLabels.Length;
         }
 
-        _lastIndex = index;
+        _played[baseName] = (ordinal, index);
         return _currentVariant = VariantLabels[index];
     }
 

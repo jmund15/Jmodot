@@ -69,3 +69,11 @@ What a game must change when it updates the library. One line for each public ty
 - `InstantMovementStrategy3D` moved from `Jmodot.Examples.Movement.Strategies` to `Jmodot.Implementation.Movement.Strategies`: change `using` lines and saved script paths (`res://Jmodot/Implementation/Movement/Strategies/InstantMovementStrategy3D.cs`).
 - `Jmodot.Examples.Environment.CorruptedAltar` and `DestructibleBarricade` are removed with no replacement: a game that used one keeps its own copy.
 - `NodePool<TKey, TNode>.Wake` -> `PooledNode.Wake`, which wakes a node whatever type the caller holds it by: change the call.
+- A `CompositeAnimatorComponent` with no master now answers `HasAnimation`, the clip lengths and the clip list from its parts: a game that read "no master" as "has nothing" checks the master itself.
+- `AnimationPlayerComponent.GetAnimationList` now lists the clips of every library, one in a named library as `library/clip`, not only those of the unnamed one.
+- A new `FlashEffect` is white: a saved effect that never set `FlashColor` now flashes white.
+- `AnimSpeedState.ResolvedConfig` -> `Data` (`object?`): a `CompositeAnimSpeedProfile` keeps one state per modifier, so a game's modifier keeps what it resolves or counts there, and a caller no longer reads a modifier's values off the profile's state. The preview fields of `VelocityScaleModifier` are no longer saved; a saved one still loads.
+- An animator with no clip for a varied name ("hurt_1") now plays the bare one ("hurt"). `DirectionalAnimRequest` carries it as `UnvariedName`: a resolver of your own uses `DirectionalClipResolver.Resolve(hasAnimation, request, policy)`, and code that compared a resolved name with `BaseName` calls `IsUndirected`.
+- `AnimationNamingConvention` gains `BaseNameCandidates`: a convention that does not put the base name first overrides it.
+- A `SelectedAnimVariantSource` cycles each base name on its own, and the second and later seeded sources on one orchestrator draw from streams of their own, so their draws change.
+- `SpritePoseLayers.Set` holds a layer until `Clear` or until its owner leaves play, and the owner must be inside the tree. `SpritePosePlayer.Begin` ignores the kind `None`.

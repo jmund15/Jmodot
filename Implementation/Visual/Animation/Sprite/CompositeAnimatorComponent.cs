@@ -30,7 +30,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     private IAnimComponent? _masterAnimator; // The time source (e.g. Body)
 
     // Per-child AnimStarted/AnimFinished handler tracking. Every registered animator
-    // (master and slaves) is hooked so slave-only animations (e.g., "potionAdd" on an
+    // (master and slaves) is hooked so slave-only animations (e.g., "blink" on an
     // independent slot) propagate their Started/Finished signals up to the composite.
     // The per-handler closure captures the source animator so the forwarder can apply
     // master-authority suppression: if the master has the animation, non-master
@@ -244,7 +244,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     // master's signal forwards (prevents double-fire on partial-match where both
     // master and slaves play the same animation). Slave-only animations (master
     // doesn't have them) always forward — the A4 fix for slot-specific animations
-    // like "potionAdd" that live on an independent slot's animator.
+    // like "blink" that live on an independent slot's animator.
     private void OnChildAnimStarted(IAnimComponent child, StringName name)
     {
         bool masterHasIt = _masterAnimator?.HasAnimation(name) ?? false;
@@ -325,9 +325,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     private StringName? ResolveFor(IAnimComponent animator, DirectionalAnimRequest request)
     {
         var policy = _policies.TryGetValue(animator, out var p) ? p : SlotFallbackPolicy.NearestDirectional;
-        return DirectionalClipResolver.Resolve(
-            animator.HasAnimation, request.BaseName, request.DirectionLabel,
-            request.Direction, request.DirectionLabels, request.Separator, policy);
+        return DirectionalClipResolver.Resolve(animator.HasAnimation, in request, policy);
     }
 
     /// <summary>

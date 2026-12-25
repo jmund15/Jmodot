@@ -36,8 +36,9 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     public DestroyStrategy? OnFinishDestroyStrategy { get; set; }
 
     /// <summary>
-    /// The longest one <see cref="Play"/> may run, in game seconds: past it the effect finishes as if its
-    /// clip had ended. 0 is no limit. It stands still while the effect is paused and slows with the game.
+    /// The longest one <see cref="Play"/>, or a clip that plays by itself (autoplay), may run, in game
+    /// seconds: past it the effect finishes as if its clip had ended. 0 is no limit. It stands still while
+    /// the effect is paused and slows with the game.
     /// </summary>
     [Export(PropertyHint.Range, "0,60,0.1,or_greater,suffix:s")]
     public float MaxSeconds { get; set; }
@@ -60,6 +61,11 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
         if (AnimComponent != null)
         {
             AnimComponent.AnimFinished += OnAnimFinished;
+            // Art that plays by itself never passes through Play.
+            if (AnimComponent.IsPlaying())
+            {
+                StartLimit();
+            }
         }
     }
 

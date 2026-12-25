@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.Visual.Animation.Speed;
 
 using System;
 using Godot;
+using Jmodot.Core.Shared;
 using Jmodot.Core.Stats;
 
 /// <summary>
@@ -33,14 +34,23 @@ public enum AnimSpeedCompositionMode
 /// ElapsedTime is incremented by the pipeline, not individual modifiers.
 /// </summary>
 [GlobalClass, Tool]
-public partial class CompositeAnimSpeedProfile : AnimSpeedProfile
+public partial class CompositeAnimSpeedProfile : AnimSpeedProfile, IResourceConfigurationWarnings
 {
+    /// <summary>
+    /// Each one gives its own multiplier of the clip speed, and Composition Mode puts them together. An
+    /// empty slot is passed over. With none filled the clip plays at its own speed.
+    /// </summary>
     [Export] public Godot.Collections.Array<AnimSpeedModifier> Modifiers { get; private set; } = new();
+
+    /// <summary>How the multipliers of the Modifiers become one.</summary>
     [Export] private AnimSpeedCompositionMode _compositionMode = AnimSpeedCompositionMode.Multiply;
 
+    /// <summary>The lowest clip speed this profile gives, as a multiple of the clip's own.</summary>
     [ExportGroup("Clamping")]
-    [Export] private float _minScale = 0.1f;
-    [Export] private float _maxScale = 4.0f;
+    [Export(PropertyHint.Range, "0,4,0.05,or_greater")] private float _minScale = 0.1f;
+
+    /// <summary>The highest clip speed this profile gives, as a multiple of the clip's own.</summary>
+    [Export(PropertyHint.Range, "0,8,0.05,or_greater")] private float _maxScale = 4.0f;
 
     /// <summary>
     /// When true, freezes animation (returns 0) if the final scale falls below _minScale.
@@ -48,29 +58,46 @@ public partial class CompositeAnimSpeedProfile : AnimSpeedProfile
     /// </summary>
     [Export] private bool _freezeWhenBelowMin;
 
+    public string[] GetResourceConfigurationWarnings() => _minScale > _maxScale
+        ? new[] { $"Min Scale ({_minScale}) is above Max Scale ({_maxScale}). They are read the other way round until one is changed." }
+        : Array.Empty<string>();
+
     // --- Factory ---
 
     public override AnimSpeedState CreateState(IStatProvider? stats)
     {
         var state = AnimSpeedState.Default;
-        foreach (var mod in Modifiers)
+        state.PerModifier = new AnimSpeedState[Modifiers.Count];
+        for (int i = 0; i < Modifiers.Count; i++)
         {
-            state = mod.OnInitialize(state, stats);
+            if (Modifiers[i] is { } mod) { state.PerModifier[i] = mod.OnInitialize(AnimSpeedState.Default, stats); }
         }
         return state;
     }
 
     // --- Per-frame ---
 
+    /// <summary>
+    /// Advances time and every modifier's state. The returned state shares the modifiers' states with the one
+    /// passed in, so a consumer keeps the returned one and drops the other.
+    /// </summary>
     public override AnimSpeedState Tick(AnimSpeedState state, float delta)
     {
         // Pipeline owns time tracking — single increment, read by all modifiers
         state.ElapsedTime += delta;
-        foreach (var mod in Modifiers)
+        state.PerModifier ??= new AnimSpeedState[Modifiers.Count];
+        for (int i = 0; i < Modifiers.Count && i < state.PerModifier.Length; i++)
         {
-            state = mod.OnTick(state, delta);
+            if (Modifiers[i] is { } mod) { state.PerModifier[i] = mod.OnTick(StateOf(state, i), delta); }
         }
         return state;
+    }
+
+    private static AnimSpeedState StateOf(AnimSpeedState state, int index)
+    {
+        var own = state.PerModifier is { } all && index < all.Length ? all[index] : AnimSpeedState.Default;
+        own.ElapsedTime = state.ElapsedTime;
+        return own;
     }
 
     // --- Scale computation ---
@@ -84,44 +111,34 @@ public partial class CompositeAnimSpeedProfile : AnimSpeedProfile
     public override float GetAnimSpeedScale(float speed, AnimSpeedState state)
     {
         float scale = ComposeModifiers(speed, state);
+        float lowest = Math.Min(_minScale, _maxScale);
 
         // Global freeze: if scale dropped below min threshold, return 0
-        if (_freezeWhenBelowMin && scale < _minScale) { return 0f; }
+        if (_freezeWhenBelowMin && scale < lowest) { return 0f; }
 
-        return Math.Clamp(scale, _minScale, _maxScale);
+        return Math.Clamp(scale, lowest, Math.Max(_minScale, _maxScale));
     }
 
     private float ComposeModifiers(float speed, AnimSpeedState state)
     {
-        if (Modifiers.Count == 0) { return 1.0f; }
-
-        switch (_compositionMode)
+        float composed = 0f;
+        int filled = 0;
+        for (int i = 0; i < Modifiers.Count; i++)
         {
-            case AnimSpeedCompositionMode.Average:
+            if (Modifiers[i] is not { } mod) { continue; }
+
+            float multiplier = mod.GetMultiplier(speed, StateOf(state, i));
+            composed = filled++ == 0 ? multiplier : _compositionMode switch
             {
-                float sum = 0f;
-                foreach (var mod in Modifiers) { sum += mod.GetMultiplier(speed, state); }
-                return sum / Modifiers.Count;
-            }
-            case AnimSpeedCompositionMode.TakeMax:
-            {
-                float max = float.MinValue;
-                foreach (var mod in Modifiers) { max = Math.Max(max, mod.GetMultiplier(speed, state)); }
-                return max;
-            }
-            case AnimSpeedCompositionMode.TakeMin:
-            {
-                float min = float.MaxValue;
-                foreach (var mod in Modifiers) { min = Math.Min(min, mod.GetMultiplier(speed, state)); }
-                return min;
-            }
-            default: // Multiply
-            {
-                float scale = 1.0f;
-                foreach (var mod in Modifiers) { scale *= mod.GetMultiplier(speed, state); }
-                return scale;
-            }
+                AnimSpeedCompositionMode.Average => composed + multiplier,
+                AnimSpeedCompositionMode.TakeMax => Math.Max(composed, multiplier),
+                AnimSpeedCompositionMode.TakeMin => Math.Min(composed, multiplier),
+                _ => composed * multiplier
+            };
         }
+
+        if (filled == 0) { return 1.0f; }
+        return _compositionMode == AnimSpeedCompositionMode.Average ? composed / filled : composed;
     }
 
     // --- Speed extraction ---
@@ -131,7 +148,7 @@ public partial class CompositeAnimSpeedProfile : AnimSpeedProfile
         // First modifier that returns a valid speed wins
         foreach (var mod in Modifiers)
         {
-            float speed = mod.ExtractSpeed(velocity);
+            float speed = mod?.ExtractSpeed(velocity) ?? float.NaN;
             if (!float.IsNaN(speed)) { return speed; }
         }
         return base.ExtractSpeed(velocity);

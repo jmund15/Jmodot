@@ -20,8 +20,8 @@ using GCol = Godot.Collections;
 /// <para>
 /// The sprite set is the top-most sprites under the entity: scale inherits down the transform chain,
 /// so a sprite nested under another tracked sprite would deform twice. Rest values are captured at
-/// resolve; the last <see cref="Clear"/> restores them and stops processing, and so does leaving
-/// the tree. Processes after its submitters (higher process priority), so a layer set this frame is
+/// resolve; the last layer to end restores them and stops processing, and so does leaving play. A layer
+/// ends with <see cref="Clear"/> or when its owner leaves play. Processes after its submitters (higher process priority), so a layer set this frame is
 /// composed this frame.
 /// </para>
 /// <para>
@@ -55,13 +55,19 @@ public partial class SpritePoseLayers : Node, IComponent
     private readonly List<Vector3> _restScales = new();
     private readonly List<Vector2> _restOffsets = new();
     private readonly List<Quaternion> _restRotations = new();
-    private readonly Dictionary<Node, SpritePoseLayer> _layers = new();
+    private readonly NodeClaims<SpritePoseLayer> _layers;
     private readonly List<SpritePoseLayer> _scratch = new();
     private bool _resolved;
     private bool _stale;
     private bool _refused;
     private bool _reportedNoSprite;
     private bool _rotationWritten;
+
+    public SpritePoseLayers()
+    {
+        _layers = new NodeClaims<SpritePoseLayer>(this);
+        _layers.Changed += OnLayersChanged;
+    }
 
     /// <summary>The sprites this writer composes onto; empty until resolved.</summary>
     public IReadOnlyList<SpriteBase3D> ResolvedSprites => _targets.Resolved;
@@ -105,30 +111,27 @@ public partial class SpritePoseLayers : Node, IComponent
 
     public Node GetUnderlyingNode() => this;
 
-    /// <summary>Submits or replaces the layer owned by <paramref name="owner"/>. A no-op when no sprite resolved.</summary>
+    /// <summary>
+    /// Submits or replaces the layer owned by <paramref name="owner"/>, held until <see cref="Clear"/> or until
+    /// the owner leaves play. A no-op when no sprite resolved.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The owner or this writer is outside the tree, or inside a
+    /// body that is leaving play.</exception>
     public void Set(Node owner, SpritePoseLayer layer)
     {
         EnsureResolved();
         if (_targets.IsEmpty) { return; }
 
-        _layers[owner] = layer;
+        _layers.Hold(owner, layer);
         SetProcess(true);
     }
 
     /// <summary>Withdraws the layer owned by <paramref name="owner"/>. The last clear writes rest once and stops processing.</summary>
-    public void Clear(Node owner)
-    {
-        if (!_layers.Remove(owner)) { return; }
-
-        if (_layers.Count > 0) { return; }
-
-        SetProcess(false);
-        WriteRest();
-    }
+    public void Clear(Node owner) => _layers.Release(owner);
 
     /// <summary>The layer submitted by <paramref name="owner"/>, or <see cref="SpritePoseLayer.Identity"/> when absent.</summary>
     public SpritePoseLayer LayerOf(Node owner)
-        => _layers.TryGetValue(owner, out var layer) ? layer : SpritePoseLayer.Identity;
+        => _layers.TryGet(owner, out var layer) ? layer : SpritePoseLayer.Identity;
 
     /// <summary>The scale <paramref name="sprite"/> has before any pose: its own scale while nothing poses it.</summary>
     public Vector3 RestScaleOf(SpriteBase3D sprite)
@@ -154,9 +157,9 @@ public partial class SpritePoseLayers : Node, IComponent
         }
 
         _scratch.Clear();
-        foreach (var layer in _layers.Values) { _scratch.Add(layer); }
+        _scratch.AddRange(_layers.Values);
 
-        var tilted = _scratch.Any(layer => layer.TiltDegrees != 0f);
+        var tilted = _scratch.Exists(static layer => layer.TiltDegrees != 0f);
         for (var i = 0; i < _targets.Resolved.Count; i++)
         {
             var sprite = _targets.Resolved[i];
@@ -173,10 +176,19 @@ public partial class SpritePoseLayers : Node, IComponent
 
     public override void _ExitTree()
     {
-        _layers.Clear();
+        foreach (var owner in _layers.Owners.ToList()) { _layers.Release(owner); }
+
         SetProcess(false);
         WriteRest();
         base._ExitTree();
+    }
+
+    private void OnLayersChanged()
+    {
+        if (_layers.Count > 0) { return; }
+
+        SetProcess(false);
+        WriteRest();
     }
 
     /// <summary>

@@ -78,12 +78,9 @@ public partial class AnimationVisibilityCoordinator : Node
     /// When true, all managed sprites are hidden when the target animator
     /// emits <see cref="IAnimComponent.AnimStopped"/>. Defaults to <c>false</c>
     /// to preserve the legacy "Stop is silent, sprite stays at last frame"
-    /// behavior — many wizard body states (RunStraight/RunChargeSpell
-    /// and others) call <see cref="IAnimComponent.StopAnim"/> on exit
-    /// expecting the body sprite to remain visible until the next state's
-    /// StartAnim. Set to <c>true</c> per scene where teardown SHOULD hide
-    /// (e.g. <c>free_hand_visuals.tscn</c> — the cast-hand sprite is a
-    /// transient overlay and must vanish after StopAnim).
+    /// behavior: a state that stops the animator on exit expects the body to stay
+    /// visible until the next state's StartAnim. Set to <c>true</c> where teardown
+    /// SHOULD hide, as for a transient overlay that must vanish after StopAnim.
     /// </summary>
     [Export] public bool HideAllOnStop { get; set; } = false;
 
@@ -96,7 +93,7 @@ public partial class AnimationVisibilityCoordinator : Node
     /// <summary>
     /// Extracts the animation lookup key from a node name by stripping the prefix
     /// and optionally removing the suffix after the first underscore.
-    /// e.g. "Vis_PotionAdd_Front" → "potionadd"
+    /// e.g. "Vis_Blink_Front" → "blink"
     /// </summary>
     private StringName ExtractAnimKeyFromNodeName(string nodeName)
     {

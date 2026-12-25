@@ -18,4 +18,18 @@ public abstract partial class AnimationNamingConvention : Resource
     /// <param name="variants">An ordered list of variant strings (e.g., ["N", "sword"]).</param>
     /// <returns>The final animation name to be played (e.g., "run_N_sword").</returns>
     public abstract StringName GetFullAnimationName(StringName baseName, IEnumerable<string> variants);
+
+    /// <summary>
+    /// The inverse of <see cref="GetFullAnimationName"/>: the base names <paramref name="fullName"/> could have
+    /// been built on, likeliest first. The caller keeps the first one that builds it back. The default is every
+    /// leading part, for a convention that puts the base name first; any other convention overrides this.
+    /// </summary>
+    public virtual IEnumerable<StringName> BaseNameCandidates(StringName fullName)
+    {
+        var name = fullName.ToString();
+        for (var length = 1; length < name.Length; length++)
+        {
+            yield return name[..length];
+        }
+    }
 }

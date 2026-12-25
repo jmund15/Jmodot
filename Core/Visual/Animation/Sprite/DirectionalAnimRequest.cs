@@ -11,7 +11,14 @@ using Godot;
 /// </summary>
 public readonly struct DirectionalAnimRequest
 {
+    /// <summary>The clip name to resolve, with what the art varies: "hurt_1".</summary>
     public StringName BaseName { get; }
+
+    /// <summary>
+    /// The name without what the art varies: "hurt". Played by an animator that has no clip for
+    /// <see cref="BaseName"/>. The same as <see cref="BaseName"/> when nothing is varied.
+    /// </summary>
+    public StringName UnvariedName { get; }
 
     /// <summary>The current direction label (e.g. "downLeft"); empty for an undirected request.</summary>
     public string DirectionLabel { get; }
@@ -28,12 +35,17 @@ public readonly struct DirectionalAnimRequest
         string directionLabel,
         Vector3 direction,
         IReadOnlyDictionary<Vector3, string> directionLabels,
-        string separator)
+        string separator,
+        StringName? unvariedName = null)
     {
         BaseName = baseName;
+        UnvariedName = unvariedName ?? baseName;
         DirectionLabel = directionLabel;
         Direction = direction;
         DirectionLabels = directionLabels;
         Separator = separator;
     }
+
+    /// <summary>True when <paramref name="clip"/> is art drawn with no direction in its name.</summary>
+    public bool IsUndirected(StringName clip) => clip == BaseName || clip == UnvariedName;
 }
