@@ -161,9 +161,7 @@ public sealed class JmoRng : IRng
     /// Consuming-project convention: prefer the project's strongly-typed stream
     /// registry over raw string calls. A typo'd <paramref name="streamName"/>
     /// silently yields a different seed — the registry indirection is what makes
-    /// "adding a top-level stream requires code review" enforceable (PushinPotions
-    /// uses <c>SeedStreams.X.CreateRng(parentSeed)</c>; raw <c>FromRawStreamName("X", ...)</c>
-    /// escapes that gate).
+    /// "adding a top-level stream requires code review" enforceable, and a raw call escapes that gate.
     /// </para>
     /// </summary>
     public static JmoRng FromRawStreamName(string streamName, int parentSeed)

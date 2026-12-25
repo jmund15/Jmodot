@@ -73,8 +73,6 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     /// Iteration order is dictionary-insertion order — for entities where multiple trigger
     /// tags can be simultaneously active (rare; e.g., freeze+stun stacked), first-inserted
     /// wins. Author profile maps with non-overlapping tag sets, or accept first-insertion-wins.
-    /// Godot Inspector cannot edit Dictionary&lt;Resource, Resource&gt; exports — author entries
-    /// directly in .tscn text (see Wizard/wizard.tscn for reference).
     /// </remarks>
     [Export] public GColl.Dictionary<CombatTag, BehaviorAlterationProfile> ProfileMap { get; set; } = new();
 

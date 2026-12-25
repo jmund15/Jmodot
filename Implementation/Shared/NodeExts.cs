@@ -95,7 +95,7 @@ public static class NodeExts
     /// </exception>
     /// <example>
     /// <code>
-    /// [Export, RequiredExport] public SpellArchetype Archetype { get; set; } = null!;
+    /// [Export, RequiredExport] public Identity Identity { get; private set; } = null!;
     ///
     /// public override void _Ready()
     /// {

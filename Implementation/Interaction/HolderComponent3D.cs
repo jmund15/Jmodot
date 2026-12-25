@@ -19,14 +19,10 @@ using GCol = Godot.Collections;
 /// Framework-general — the consuming game's animation state machine calls <see cref="ConfirmHold"/>
 /// from a reach keyframe and <see cref="CompleteRelease"/> after a release animation.
 ///
-/// <para>Replaces the actor-side role of the consuming game's former grab god-component; absorbs
-/// its handshake + the hand's reparent-holding. Detection/dispatch is the
-/// <see cref="InteractorComponent3D"/>'s job — grab arrives via the interact verb
+/// <para>Detection and dispatch are the <see cref="InteractorComponent3D"/>'s job — grab arrives via the interact verb
 /// (<see cref="GrabbableComponent3D.Interact"/> → <see cref="RequestHold"/>).</para>
 ///
-/// <para>Required BB key: <see cref="BBDataSig.IntentSource"/>.
-/// P2 scope: events are consumed only by tests — no external <c>GodotObject</c> subscriber exists
-/// yet, so no <c>_ExitTree</c> teardown is required. Re-audit at P4 when the wizard HandSM subscribes.</para>
+/// <para>Required BB key: <see cref="BBDataSig.IntentSource"/>.</para>
 /// </summary>
 [GlobalClass]
 public partial class HolderComponent3D : Node3D, IComponent, IHolder3D

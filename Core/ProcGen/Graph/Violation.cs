@@ -1,9 +1,8 @@
 namespace Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
-///     A single topology-feasibility problem reported by the generator. A data-only carrier — no
-///     behavior. <see cref="Detail" /> is authored entirely by the engine (no PushinPotions
-///     vocabulary — BOUNDARY invariant): it describes the topology problem, never a PP concept.
+///     A single topology-feasibility problem reported by the generator. <see cref="Detail" /> is written by the
+///     library, so it describes the topology problem and never a concept of the game.
 /// </summary>
 public readonly struct Violation
 {

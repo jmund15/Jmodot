@@ -7,9 +7,8 @@ using Godot;
 /// Contract for a single-payload user-data save repository (settings, meta-progression, etc.).
 /// </summary>
 /// <remarks>
-/// One repository owns one persisted artifact. Implementations live in the consuming project
-/// (e.g. <c>PushinPotions/Global/Persistence/</c>) — Jmodot ships the contract and the
-/// low-level atomic I/O utilities, not domain-specific repositories.
+/// One repository owns one persisted artifact. Implementations live in the consuming project:
+/// Jmodot ships the contract and the low-level atomic I/O utilities, not domain-specific repositories.
 /// <para>
 /// <see cref="Load"/> is expected to return a fresh in-memory representation; whether that
 /// means parsing a stored file, returning a cached instance, or producing a default payload
