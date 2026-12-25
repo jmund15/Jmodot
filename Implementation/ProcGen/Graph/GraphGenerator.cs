@@ -1369,8 +1369,9 @@ internal static class GraphGenerator
         }
 
         // rootOrdinal = the b-th branch growth (the LayBranches loop index); the whole tree under this
-        // root shares it, even when a branch roots on a node an earlier branch created. anchors = the
-        // candidate open (node, port) slots; the joint draw selects one per child.
+        // root shares it, even when a branch roots on a node an earlier branch created. anchors = the open
+        // (node, port) slots the first child may leave from; the other children leave the same node, and
+        // a node with no open slot ends the branch.
         private void GrowBranch(
             IReadOnlyList<PortSlot> anchors, int depth, int fanout,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints, int rootOrdinal)
@@ -1380,7 +1381,7 @@ internal static class GraphGenerator
                 return;
             }
 
-            List<PortSlot> openSlots = anchors.Count > 0 ? anchors.ToList() : this.PickBranchAnchors();
+            GraphNode? parent = null;
             for (int f = 0; f < fanout; f++)
             {
                 if (this._g.NodeCount >= this.BudgetMax)
@@ -1388,16 +1389,11 @@ internal static class GraphGenerator
                     return; // live ceiling
                 }
 
-                // A prior fanout sibling consumed a port; re-derive so it is never re-drawn. The
-                // caller's anchors seed the first iteration (identical to a fresh enumerate then).
-                if (f > 0)
-                {
-                    openSlots = this.PickBranchAnchors();
-                }
-
+                // Re-read per child: a sibling has consumed one of the parent's ports.
+                IReadOnlyList<PortSlot> openSlots = parent == null ? anchors : this.OpenPortSlots(parent);
                 if (openSlots.Count == 0)
                 {
-                    return; // no node has a spare port — stop this branch
+                    return; // no spare port to grow from — stop this branch
                 }
 
                 PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
@@ -1412,13 +1408,15 @@ internal static class GraphGenerator
                     return; // no admissible (slot, template) — soft-skip the rest of this branch
                 }
 
+                parent = (GraphNode)slot.Node;
+
                 IGraphPort? entry = this.SelectOpenPort(child, slot.Port.Type);
                 if (entry == null)
                 {
                     return;
                 }
 
-                this._g.Connect((GraphNode)slot.Node, slot.Port, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal));
+                this._g.Connect(parent, slot.Port, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal));
 
                 // Geometry gate (advisor mode): a branch child that cannot be placed on the grid is rolled
                 // back and the next fanout slot is tried, rather than shipping an unembeddable branch. No
