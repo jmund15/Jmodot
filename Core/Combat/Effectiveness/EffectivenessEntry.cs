@@ -20,20 +20,12 @@ public partial class EffectivenessEntry : Resource
     /// <summary>Scale applied to a matching hit's incoming damage: <c>1.0</c> is neutral, below it
     /// resists, above it amplifies, and <c>0</c> suppresses the hit entirely. Must be non-negative —
     /// a negative value is out of contract and <see cref="EffectivenessChart.Validate"/> throws on it
-    /// at load — and must stay at <c>1.0</c> on an <see cref="EffectivenessCellKind.Immunity"/> row,
-    /// which substitutes its own scale.</summary>
-    [Export(PropertyHint.Range, "0,5,0.01,or_greater")] public float Multiplier
-    {
-        // The editor hides the number on an Immunity row, so there it reads and saves as the neutral one. The
-        // number set before stays, and shows again when the row scales again.
-        get => Engine.IsEditorHint() && this.Kind == EffectivenessCellKind.Immunity ? 1.0f : this._multiplier;
-        private set => this._multiplier = value;
-    }
-    private float _multiplier = 1.0f;
+    /// at load. An <see cref="EffectivenessCellKind.Immunity"/> row does not read it.</summary>
+    [Export(PropertyHint.Range, "0,5,0.01,or_greater")] public float Multiplier { get; private set; } = 1.0f;
 
     /// <summary>Whether the row scales the hit by <see cref="Multiplier"/> or suppresses it outright.
-    /// <see cref="EffectivenessCellKind.Immunity"/> substitutes its own multiplier, so in the editor such a
-    /// row hides <see cref="Multiplier"/> and saves it as the neutral <c>1.0</c>.</summary>
+    /// An <see cref="EffectivenessCellKind.Immunity"/> row hides <see cref="Multiplier"/> in the editor; the number
+    /// set before stays, and shows again when the row scales again.</summary>
     [Export] public EffectivenessCellKind Kind
     {
         get => this._kind;
@@ -53,10 +45,10 @@ public partial class EffectivenessEntry : Resource
 
     /// <summary>
     /// The one legality rule for an authored row's value: <see cref="EffectivenessChart.Validate"/> throws on
-    /// it at load, so whatever writes a chart must call it and never emit a row it rejects. Rejects a negative or non-finite
-    /// <paramref name="multiplier"/>, and a non-neutral one on an
-    /// <see cref="EffectivenessCellKind.Immunity"/> row where it is inert. <paramref name="reason"/>
-    /// names the violated clause for the caller's message.
+    /// it at load, so whatever writes a chart must call it and never emit a row it rejects. Rejects a negative or
+    /// non-finite <paramref name="multiplier"/>, on a row of either <paramref name="kind"/>; an
+    /// <see cref="EffectivenessCellKind.Immunity"/> row does not read its number, so any other passes there.
+    /// <paramref name="reason"/> names the violated clause for the caller's message.
     /// </summary>
     public static bool IsValueLegal(float multiplier, EffectivenessCellKind kind, out string reason)
     {
@@ -65,11 +57,6 @@ public partial class EffectivenessEntry : Resource
         if (!(multiplier >= 0f) || !float.IsFinite(multiplier))
         {
             reason = "has a negative or non-finite Multiplier";
-            return false;
-        }
-        if (kind == EffectivenessCellKind.Immunity && multiplier != 1.0f)
-        {
-            reason = "is Immunity with a Multiplier other than 1.0, where the Multiplier is inert";
             return false;
         }
         reason = string.Empty;
