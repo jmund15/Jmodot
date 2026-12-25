@@ -25,6 +25,7 @@ public class MovementProcessor2D : IMovementProcessor2D
     private readonly Node2D _owner;
     private readonly IStatProvider _stats;
     private readonly Attribute? _stabilityAttr;
+    private readonly Attribute? _massAttr;
 
     private Vector2 _frameImpulses = Vector2.Zero;
     private bool _frameImpulsesReplace;
@@ -39,13 +40,15 @@ public class MovementProcessor2D : IMovementProcessor2D
         IStatProvider statsProvider,
         ExternalForceReceiver2D forceReceiver2D,
         Node2D owner,
-        Attribute? stabilityAttr = null)
+        Attribute? stabilityAttr = null,
+        Attribute? massAttr = null)
     {
         this._controller = controller;
         this._stats = statsProvider;
         this._forceReceiver2D = forceReceiver2D;
         this._owner = owner;
         this._stabilityAttr = stabilityAttr;
+        this._massAttr = massAttr;
     }
 
     /// <summary>
@@ -163,7 +166,7 @@ public class MovementProcessor2D : IMovementProcessor2D
             var normal = collision.GetNormal();
             var impact = ImpactPhysics.ResolveEntityContact(_owner, target,
                 HitContextAdapter.To3D(moveVelocity), HitContextAdapter.To3D(normal),
-                fallbackStats: _stats, stabilityAttribute: _stabilityAttr);
+                fallbackStats: _stats, stabilityAttribute: _stabilityAttr, massAttribute: _massAttr);
             if (impact.Outcome is ImpactSolveOutcome.Separating or ImpactSolveOutcome.Inactive) { _slideContacts.CancelContact(id); }
         }
     }
