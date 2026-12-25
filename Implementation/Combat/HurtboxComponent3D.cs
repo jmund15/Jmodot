@@ -212,9 +212,10 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         var resolver = CombatFactoryDefaults.ReactionResolver;
         if (resolver == null) { return payload; }
 
-        // Resolve attacker Identity by walking up from payload.Attacker.
-        var attackerIdentity = ResolveIdentity(payload.Attacker);
-        if (attackerIdentity == null) { return payload; }
+        // A reaction belongs to what touched, not to whoever made it: a caster with no element throws
+        // things that have one. A body with no identity still meets the reactions that ask for none.
+        var touching = payload.Source ?? payload.Attacker;
+        var attackerIdentity = ResolveIdentity(touching) ?? new Identity();
 
         // Resolve defender Identity by walking up from the combatant's owner.
         var defenderNode = _combatant.OwnerNode;
@@ -228,7 +229,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
             attackerIdentity,
             defenderIdentity,
             activeTags,
-            payload.Attacker,
+            touching,
             defenderNode,
             payload,
             context,

@@ -33,14 +33,16 @@ public interface IReactionResolver
     /// <paramref name="originalPayload"/> when no reactions matched; otherwise it may be a
     /// wrapper with the base <see cref="Jmodot.Implementation.Combat.Effects.DamageEffect"/> stripped (when an Exclusive reaction matched).
     /// </summary>
-    /// <param name="attackerIdentity">The attacking spell's <see cref="Identity"/>, resolved via
-    /// <c>IIdentifiable.GetIdentity()</c> on the attacker node hierarchy.</param>
+    /// <param name="attackerIdentity">The <see cref="Identity"/> of what touched, resolved via
+    /// <c>IIdentifiable.GetIdentity()</c> on <paramref name="attackerNode"/> and its ancestors; empty when
+    /// none of them has one.</param>
     /// <param name="defenderIdentity">The defender's <see cref="Identity"/>, resolved similarly
     /// from the combatant's owner.</param>
     /// <param name="defenderActiveTags">All <see cref="CombatTag"/>s currently active on the defender
     /// (typically aggregated from the defender's <see cref="Jmodot.Implementation.Combat.StatusEffectComponent"/>). Empty list is
     /// fine; reactions that gate on status will simply not match.</param>
-    /// <param name="attackerNode">The attacker node (typically <c>payload.Attacker</c>).</param>
+    /// <param name="attackerNode">What touched: the payload's source, which is not the entity that made
+    /// it unless that entity struck with its own body.</param>
     /// <param name="defenderNode">The defender node (typically <c>combatant.OwnerNode</c>).</param>
     /// <param name="originalPayload">The unmodified attack payload. Implementation may return
     /// it as-is or wrap it (e.g., to strip damage); MUST never return null.</param>
