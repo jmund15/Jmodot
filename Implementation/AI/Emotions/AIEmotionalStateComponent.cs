@@ -20,8 +20,8 @@ using Shared;
 ///     Consumers (HSM conditions, Utility AI, Steering) read via <see cref="IEmotionalStateProvider"/>.
 ///     Registered on the blackboard as <see cref="BBDataSig.EmotionalState"/>.
 ///
-///     Per-frame cost: one float addition per active emotion (delta accumulation in Tick).
-///     Decay math is computed on-demand when intensity is queried.
+///     Each physics tick advances every active emotion and computes its intensity, so that
+///     <see cref="EmotionChanged"/> reports decay.
 /// </summary>
 [GlobalClass]
 public partial class AIEmotionalStateComponent : Node, IComponent, IBlackboardProvider, IEmotionalStateProvider, IDebugPanelProvider
@@ -37,6 +37,10 @@ public partial class AIEmotionalStateComponent : Node, IComponent, IBlackboardPr
     public float CleanupInterval { get; private set; } = 2.0f;
 
     private readonly Dictionary<EmotionType, EmotionInstance> _emotions = new();
+    // The intensity listeners were last told, so that a slow fade adds up to an announcement.
+    private readonly Dictionary<EmotionType, float> _announced = new();
+    private readonly List<EmotionType> _moved = new();
+    private EmotionDecayProfile? _fallbackProfile;
     private AIAffinitiesComponent? _affinities;
     private float _cleanupTimer;
 
@@ -119,22 +123,25 @@ public partial class AIEmotionalStateComponent : Node, IComponent, IBlackboardPr
     /// <param name="profileOverride">Optional per-stimulus decay profile. Null = use DefaultDecayProfile.</param>
     public void Stimulate(EmotionType type, float rawIntensity, EmotionDecayProfile? profileOverride = null)
     {
-        float amplified = AmplifyIntensity(type, rawIntensity);
-        var profile = profileOverride ?? DefaultDecayProfile ?? CreateFallbackProfile();
+        float amplified = Mathf.Clamp(AmplifyIntensity(type, rawIntensity), 0f, 1f);
+        var profile = profileOverride ?? DefaultDecayProfile ?? (_fallbackProfile ??= CreateFallbackProfile());
 
         if (_emotions.TryGetValue(type, out var existing))
         {
-            float oldIntensity = existing.CurrentIntensity;
             existing.Refresh(amplified, profile);
-            float newIntensity = existing.CurrentIntensity;
-            FireIfChanged(type, oldIntensity, newIntensity);
         }
         else
         {
-            var instance = new EmotionInstance(type, amplified, profile);
-            _emotions[type] = instance;
-            EmotionChanged.Invoke(type, 0f, amplified);
+            _emotions[type] = new EmotionInstance(type, amplified, profile);
         }
+
+        Announce(type);
+    }
+
+    /// <summary>Ends an emotion now, whatever its decay. Does nothing when it is not held.</summary>
+    public void Remove(EmotionType type)
+    {
+        if (_emotions.Remove(type)) { Announce(type); }
     }
 
     /// <summary>
@@ -168,10 +175,15 @@ public partial class AIEmotionalStateComponent : Node, IComponent, IBlackboardPr
 
     private void TickEmotions(float delta)
     {
-        foreach (var (_, instance) in _emotions)
+        foreach (var (type, instance) in _emotions)
         {
             instance.Tick(delta);
+            if (HasMoved(type)) { _moved.Add(type); }
         }
+
+        // Announced after the walk: a listener may stimulate or remove.
+        for (int i = 0; i < _moved.Count; i++) { Announce(_moved[i]); }
+        _moved.Clear();
     }
 
     private void SweepInactive()
@@ -202,12 +214,23 @@ public partial class AIEmotionalStateComponent : Node, IComponent, IBlackboardPr
         return profile;
     }
 
-    private void FireIfChanged(EmotionType type, float oldIntensity, float newIntensity)
+    private bool HasMoved(EmotionType type)
     {
-        if (Mathf.Abs(oldIntensity - newIntensity) >= 0.001f)
-        {
-            EmotionChanged.Invoke(type, oldIntensity, newIntensity);
-        }
+        var told = _announced.GetValueOrDefault(type);
+        var now = GetIntensity(type) ?? 0f;
+        return Mathf.Abs(told - now) >= 0.001f || (now <= 0f && told > 0f);
+    }
+
+    private void Announce(EmotionType type)
+    {
+        if (!HasMoved(type)) { return; }
+
+        var told = _announced.GetValueOrDefault(type);
+        var now = GetIntensity(type) ?? 0f;
+        if (now > 0f) { _announced[type] = now; }
+        else { _announced.Remove(type); }
+
+        EmotionChanged.Invoke(type, told, now);
     }
 
     #region IDebugPanelProvider
