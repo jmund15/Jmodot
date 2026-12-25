@@ -59,6 +59,18 @@ public partial class InteractorComponent3D : Area3D, IComponent, IBlackboardProv
         ProcessMode = ProcessModeEnum.Disabled;
     }
 
+    public override void _ExitTree()
+    {
+        SetCurrentTarget(null);
+        // The area signals are unbound before the engine reports the exits, so the set would outlive the move.
+        _interactablesInRange.Clear();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationDisabled) { SetCurrentTarget(null); }
+    }
+
     public override void _Process(double delta)
     {
         (CurrentTarget as IInteractionFeedbackProvider3D)?.FeedbackStrategy?.OnProcess(delta);
