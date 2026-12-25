@@ -82,9 +82,8 @@ internal static class GraphGenerator
 #endif
 
     /// <summary>
-    ///     Whether some open X port and open Y port can join. A spatial pair must match by
-    ///     <see cref="PortCompatibility" /> and a mixed pair by type; when no open pair is spatial, any open pair
-    ///     passes. No open pair at all is incompatible.
+    ///     Whether some open X port and open Y port can join: a spatial pair by <see cref="PortCompatibility" />, any
+    ///     other pair by <see cref="PortTypes" />.
     /// </summary>
     private static bool HasCompatibleOpenPortPair(
         IReadOnlyList<IGraphPort> xPorts,
@@ -92,8 +91,6 @@ internal static class GraphGenerator
         Func<IGraphPort, bool> isXPortOpen,
         Func<IGraphPort, bool> isYPortOpen)
     {
-        bool sawAnyOpenPair = false;
-        bool sawSpatialPair = false;
         foreach (IGraphPort xPort in xPorts)
         {
             if (!isXPortOpen(xPort))
@@ -108,26 +105,17 @@ internal static class GraphGenerator
                     continue;
                 }
 
-                sawAnyOpenPair = true;
-                if (xPort is ISpatialPort xSpatial && yPort is ISpatialPort ySpatial)
-                {
-                    sawSpatialPair = true;
-                    if (PortCompatibility.Matches((IGraphPort)xSpatial, (IGraphPort)ySpatial))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                if (PortTypes.Matches(xPort.Type, yPort.Type))
+                bool fits = xPort is ISpatialPort && yPort is ISpatialPort
+                    ? PortCompatibility.Matches(xPort, yPort)
+                    : PortTypes.Matches(xPort.Type, yPort.Type);
+                if (fits)
                 {
                     return true;
                 }
             }
         }
 
-        return sawAnyOpenPair && !sawSpatialPair;
+        return false;
     }
 
     /// <summary>
