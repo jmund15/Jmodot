@@ -32,13 +32,17 @@ public static class FloorSetup
             }
         }
 
-        faults.AddRange(CrossFaultsOf(config));
+        IReadOnlyList<string> across = CrossFaultsOf(config);
+
+        // A room whose own check forwards the library's reports the same fault again, under its path.
+        faults.RemoveAll(fault => across.Any(said => fault.EndsWith($": {said}", StringComparison.Ordinal)));
+        faults.AddRange(across);
         return faults.Distinct().ToList();
     }
 
     /// <summary>
-    ///     Only the faults no part can see alone. A config that is a Resource returns these as its own configuration
-    ///     warnings, and the setup walk adds what each of its parts reports.
+    ///     The checks of every room and door, and the faults no part can see alone. A config that is a Resource returns
+    ///     these as its own configuration warnings, and the setup walk adds what each of its parts reports itself.
     /// </summary>
     public static IReadOnlyList<string> CrossFaultsOf(ISkeletonConfig config)
     {
@@ -54,7 +58,7 @@ public static class FloorSetup
             faults.Add("There is no room to place: the pool is empty and no room is pinned.");
         }
 
-        faults.AddRange(rooms.Where(room => room is not IResourceConfigurationWarnings).SelectMany(FaultsOf));
+        faults.AddRange(rooms.SelectMany(FaultsOf));
         AddSharedDataFaults(rooms, faults);
         AddPinFaults(config, faults);
         if (rooms.Count > 0 && CanBeCounted(config) && new FloorNeeds(config).NoFloorFault() is { } noFloor)
