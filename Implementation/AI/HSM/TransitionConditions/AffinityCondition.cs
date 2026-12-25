@@ -12,7 +12,7 @@ using Shared;
 
 /// <summary>
 ///     HSM transition condition that evaluates an agent's affinity value against a threshold.
-///     Example: Transition to "Flee" state when Fear > 0.7
+///     An agent without the affinity never passes. Example: Transition to "Flee" state when Fear > 0.7
 /// </summary>
 [GlobalClass, Tool]
 public partial class AffinityCondition : AICondition
@@ -52,7 +52,7 @@ public partial class AffinityCondition : AICondition
             return false;
         }
 
-        float value = affinities.GetAffinity(this.TargetAffinity) ?? 0f;
-        return this.Comparison.CalculateFloatCondition(value, this.Threshold);
+        return affinities.TryGetAffinity(this.TargetAffinity, out float value)
+            && this.Comparison.CalculateFloatCondition(value, this.Threshold);
     }
 }
