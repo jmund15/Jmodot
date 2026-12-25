@@ -1,5 +1,7 @@
 namespace Jmodot.Implementation.AI.HSM;
 
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Combat;
@@ -23,9 +25,8 @@ using GColl = Godot.Collections;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Entity wires ONCE: drop a BehaviorSuppressedState node into the HSM and
-/// author the per-tag ProfileMap. New behavior-altering statuses are pure data
-/// additions thereafter (new tag + new profile .tres + map entry).
+/// A new behavior-altering status is one row in <see cref="SharedDefaults"/>. That set starts the state (through
+/// <see cref="Examples.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>), gives it a profile and ends it.
 /// </para>
 /// <para>
 /// For unique mechanics (button-mash escape, intensity scaling), subclass
@@ -34,9 +35,8 @@ using GColl = Godot.Collections;
 /// does this status uniquely behave?" in the polymorphic Profile family.
 /// </para>
 /// <para>
-/// Transitions in/out of this state are wired via
-/// <see cref="Examples.AI.HSM.TransitionConditions.StatusActiveAnyTagCondition"/>
-/// (entry: any trigger tag active; exit: same condition with Inverted=true).
+/// The state ends itself once none of its statuses is active, and goes to the start state of its compound. It asks
+/// after every rule and transition, so a death on the thaw tick still wins.
 /// </para>
 /// </remarks>
 [GlobalClass, Tool]
@@ -129,6 +129,30 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
             RestoreDefaults(profile);
         }
         base.OnExit();
+    }
+
+    protected override void CheckFinished()
+    {
+        if (!IsSuppressed()) { Finish(); }
+    }
+
+    private bool IsSuppressed()
+        => BB.TryGet<StatusEffectComponent>(BBDataSig.StatusEffects, out var statuses) && statuses != null
+           && (SharedDefaults?.IsAnyActive(statuses) == true || ProfileMap.Keys.Any(tag => tag != null && statuses.HasTag(tag)));
+
+    public override string[] _GetConfigurationWarnings()
+    {
+        var warnings = new List<string>();
+        if (SharedDefaults == null)
+        {
+            warnings.Add("Shared Defaults is empty, so no shared status starts, shapes or ends this state. Assign the project's suppression profile set.");
+        }
+        else
+        {
+            warnings.AddRange(ProfileMap.Keys.Where(tag => tag != null && !SharedDefaults.Defaults.ContainsKey(tag))
+                .Select(tag => $"Profile Map lists the status '{tag.TagId}', which Shared Defaults lacks, so that status never starts this state. Add it to the shared set."));
+        }
+        return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
     }
 
     private BehaviorAlterationProfile? ResolveActiveProfile()

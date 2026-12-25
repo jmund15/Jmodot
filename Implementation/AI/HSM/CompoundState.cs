@@ -18,8 +18,18 @@ using Shared.GodotExceptions;
     [GlobalClass, Tool]
     public partial class CompoundState : State, IDebugNestingProvider
     {
+        /// <summary>
+        /// The state this starts in, and where a finished state goes when it names no next one. Empty means the first
+        /// child with no Entry Rules, so never a reaction.
+        /// </summary>
         [Export]
         public State InitialSubState { get; protected set; }
+
+        /// <summary>
+        /// The state a finished child returns to: the start state as authored, read once at Init, so a subclass that
+        /// swaps <see cref="InitialSubState"/> while it runs does not move it. Null before Init.
+        /// </summary>
+        public State? StartState { get; private set; }
 
         /// <summary>
         /// If false, when re-entering this CompoundState, it will resume the last active PrimarySubState
@@ -128,6 +138,8 @@ using Shared.GodotExceptions;
 
         protected override void OnInit()
         {
+            StartState = FindStartState();
+
             bool dashboardPresent = GetParent()?.TryGetFirstChildOfType<AIDebugDashboard>(out _, true) == true;
             if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
             {
@@ -152,9 +164,10 @@ using Shared.GodotExceptions;
         protected override void OnEnter()
         {
             base.OnEnter();
-            if (!InitialSubState.IsValid())
+            var start = InitialSubState.IsValid() ? InitialSubState : StartState;
+            if (start == null)
             {
-                throw new NodeConfigurationException($"CompoundState '{Name}' has no valid InitialSubState assigned.", this);
+                throw new NodeConfigurationException($"CompoundState '{Name}' has no state to start in: InitialSubState is empty and every child has Entry Rules.", this);
             }
 
             // History State: If ResetsOnEntry is false and PrimarySubState is valid, resume it.
@@ -165,7 +178,7 @@ using Shared.GodotExceptions;
             }
             else
             {
-                PrimarySubState = InitialSubState;
+                PrimarySubState = start;
                 FiniteSubStates[PrimarySubState] = true;
                 PrimarySubState.Enter();
             }
@@ -291,15 +304,18 @@ using Shared.GodotExceptions;
 
 
 
+        private State? FindStartState()
+            => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);
+
         public override string[] _GetConfigurationWarnings()
         {
             var warnings = new List<string>();
 
-            if (InitialSubState == null)
+            if (FindStartState() == null)
             {
-                warnings.Add("InitialSubState is not assigned. This CompoundState will fail on entry.");
+                warnings.Add("No state to start in: InitialSubState is empty and no child state is free of Entry Rules. This CompoundState will fail on entry.");
             }
-            else if (InitialSubState.GetParent() != this)
+            else if (InitialSubState != null && InitialSubState.GetParent() != this)
             {
                 warnings.Add("InitialSubState must be a direct child of this CompoundState.");
             }

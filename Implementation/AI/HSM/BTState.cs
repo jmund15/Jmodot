@@ -116,7 +116,7 @@ using Shared.GodotExceptions;
                         JmoLogger.Warning(this, "Tree failed, but OnTreeFailureState is not set. The BT will restart in this state.");
                         return;
                     }
-                    EmitSignal(SignalName.TransitionState, this, _onTreeFailureState, false, true);
+                    Finish(_onTreeFailureState);
                     break;
                 case TaskStatus.Success:
                     if (!_onTreeSuccessState.IsValid())
@@ -124,7 +124,7 @@ using Shared.GodotExceptions;
                         JmoLogger.Warning(this, "Tree succeeded, but OnTreeSuccessState is not set. The BT will restart in this state.");
                         return;
                     }
-                    EmitSignal(SignalName.TransitionState, this, _onTreeSuccessState, false, true);
+                    Finish(_onTreeSuccessState);
                     break;
                 case TaskStatus.Running or TaskStatus.Fresh:
                     JmoLogger.Error(this, "TreeFinishedLoop signal was emitted with a non-terminal status. This indicates a logic error in the BehaviorTree.");

@@ -85,6 +85,9 @@ public partial class State : Node, IState
     protected virtual StateGuard InnerGuard => StateGuard.Open;
 
     private List<StateMove> _moves = new();
+    private bool _entering;
+    private bool _loggedNoNext;
+    private (State? Next, bool Urgent)? _waitingFinish;
     private readonly HashSet<MoveRule> _loggedStops = new();
     private Jmodot.Core.Combat.CombatLogMark _entryMark;
 
@@ -174,10 +177,14 @@ public partial class State : Node, IState
         _entryMark = BB != null && BB.TryGet<Jmodot.Core.Combat.CombatLog>(BBDataSig.CombatLog, out var log) && log != null
             ? log.Mark() : Jmodot.Core.Combat.CombatLogMark.Origin;
         _loggedStops.Clear();
+        _loggedNoNext = false;
+        _waitingFinish = null;
         _statContextRegistration.Apply();
         _quirkRegistration.Register();
 
-        OnEnter();
+        _entering = true;
+        try { OnEnter(); }
+        finally { _entering = false; }
         IsActive = true;
     }
 
@@ -187,6 +194,7 @@ public partial class State : Node, IState
     public void Exit()
     {
         IsActive = false;
+        _waitingFinish = null;
 
         _statContextRegistration.Remove();
         _quirkRegistration.Release();
@@ -199,6 +207,8 @@ public partial class State : Node, IState
     /// </summary>
     public void ProcessFrame(float delta)
     {
+        if (_waitingFinish != null) { return; }
+
         OnProcessFrame(delta);
     }
 
@@ -207,11 +217,53 @@ public partial class State : Node, IState
     /// </summary>
     public void ProcessPhysics(float delta)
     {
-        OnProcessPhysics(delta);
-        if (IsActive)
+        if (_waitingFinish is { } end)
         {
-            AskMoves();
+            Finish(end.Next, end.Urgent);
+            if (MoveCommitted || !IsActive) { return; }
         }
+
+        OnProcessPhysics(delta);
+        if (IsActive && !AskMoves())
+        {
+            CheckFinished();
+        }
+    }
+
+    /// <summary>
+    /// Ends this state: it goes to <paramref name="next"/>, or to the start state of its compound when
+    /// <paramref name="next"/> is empty. A target outside the compound is handed up. A refused end leaves the state
+    /// running, so call it again on a later tick. Called from <see cref="OnEnter"/>, it waits for the first physics
+    /// tick, because a state cannot leave before it has fully entered.
+    /// </summary>
+    /// <param name="next">Where to go. Empty means the compound's <see cref="CompoundState.StartState"/>.</param>
+    /// <param name="urgent">Leave even when <see cref="CanExit"/> refuses.</param>
+    protected void Finish(State? next = null, bool urgent = false)
+    {
+        if (_entering)
+        {
+            _waitingFinish = (next, urgent);
+            return;
+        }
+
+        MoveCommitted = false;
+        var target = next.IsValid() ? next : (GetParent() as CompoundState)?.StartState;
+        if (target == null)
+        {
+            if (!_loggedNoNext) { JmoLogger.Error(this, $"'{Name}' is done but has no next state, and nothing around it names a start state."); }
+            _loggedNoNext = true;
+            return;
+        }
+
+        EmitSignal(SignalName.TransitionState, this, target, urgent, true);
+    }
+
+    /// <summary>
+    /// Asked on each physics tick on which no move was made, after every rule and transition. A state that ends
+    /// itself on a fact an interrupt can share a tick with calls <see cref="Finish"/> here, so the interrupt wins.
+    /// </summary>
+    protected virtual void CheckFinished()
+    {
     }
 
     // DEPRECATED
@@ -269,7 +321,8 @@ public partial class State : Node, IState
     /// Asks this state's moves in order and stops at the first one that is made. A move the running state refuses
     /// is passed over, so an urgent move behind it is still asked on the same tick.
     /// </summary>
-    private void AskMoves()
+    /// <returns>True when a move was made.</returns>
+    private bool AskMoves()
     {
         foreach (var move in _moves)
         {
@@ -295,8 +348,9 @@ public partial class State : Node, IState
             MoveCommitted = false;
             EmitSignal(SignalName.TransitionState, this, move.Target, move.Rule.Urgent, move.Propagates);
             ActiveRule = null;
-            if (MoveCommitted) { return; }
+            if (MoveCommitted) { return true; }
         }
+        return false;
     }
 
     private bool IsStoppedByGuard(in StateMove move)
