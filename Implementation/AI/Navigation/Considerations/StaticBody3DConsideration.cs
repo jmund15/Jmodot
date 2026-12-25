@@ -132,6 +132,9 @@ public partial class StaticBody3DConsideration : BaseAIConsideration3D
             scores[directions.GetClosestDirection(toTargetDir)] += scoreAmount;
         }
 
+        // Bodies that share a direction add up; past the full score, more of them change nothing.
+        foreach (var dir in directions.Directions) { scores[dir] = Mathf.Clamp(scores[dir], -1f, 1f); }
+
         return scores;
     }
 
