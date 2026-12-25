@@ -16,3 +16,5 @@ What a game must change when it updates the library. One line for each public ty
 - `IVariantModifier`, `VariantModifierStageRule`, `VariantOverrideStageRule`, `VariantCalculationStrategy`, `VariantModifiableProperty` and `VariantOverrideModifier` are removed: nothing replaces them; a stat is decimal, whole or yes/no.
 - `StatContextReceiver2D` and `IStatContextProvider` are removed: a zone acts on the body that enters it, through its `IStatProvider`.
 - `IComponentLifecycle` is removed: use `IComponent`, which has both members.
+- The 3D-model animation is removed, with nothing in its place: `IAnim3DController`, `ModelAnimParameterSource`, `IMeshComponent`, `AnimationTreeController`, `LocomotionParameterSource`, `MeshInstance3DComponent`, `ModelAnimationOrchestrator` and `ModelStyleParameterSource`.
+- The sprite-sheet importer is removed, with nothing in its place: `AAA`, `AAADirection`, `AAAParameters`, `DirectionType`, `SpriteType`, `aaa.gd`, `post_import.gd` and `post_import_AnimatedSprite3D.gd`. An `.import` file that names one of the two post-import scripts needs that line cleared.
