@@ -9,4 +9,5 @@ using Godot;
 /// this struct carries only per-request state, so a single authored profile can drive many
 /// concurrent plays without shared mutable state.
 /// </summary>
-public readonly record struct SoundRequest(SoundProfile Profile, Vector3 Position);
+/// <param name="PitchScale">Playback pitch multiplier for this one request; must be finite and above zero.</param>
+public readonly record struct SoundRequest(SoundProfile Profile, Vector3 Position, float PitchScale = 1f);

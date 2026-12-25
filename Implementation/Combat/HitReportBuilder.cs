@@ -118,7 +118,7 @@ public static class HitReportBuilder
             Source = attacker,
             Target = victim,
             Attacker = attacker,
-            Tags = [],
+            Tags = args.CauseTags,
             Point = victimPoint,
             Direction = (args.ImpactDirection ?? Vector3.Zero).Normalized(),
             Categories = categories,

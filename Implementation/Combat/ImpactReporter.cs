@@ -203,7 +203,7 @@ internal sealed class ImpactReporter
 
         var death = DeathReportBuilder.Build(
             profile, victim, PointOf(victim), CategoriesOf(victim), killer, args.Kind,
-            hit?.Overkill ?? 0f, hit, framesSinceHit);
+            hit?.Overkill ?? 0f, hit, framesSinceHit, args.CauseTags);
         _owner.PublishReport(death);
     }
 

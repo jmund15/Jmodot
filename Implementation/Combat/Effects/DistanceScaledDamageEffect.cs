@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using Jmodot.Core.Combat;
 using Jmodot.Implementation.Combat;
@@ -125,7 +126,7 @@ public struct DistanceScaledDamageEffect : IDamageEffect
             return null;
         }
 
-        float dealtDamage = IncomingMagnitude.ApplyDamage(health, finalDamage, incomingMagnitudeScale, context);
+        float dealtDamage = IncomingMagnitude.ApplyDamage(health, finalDamage, incomingMagnitudeScale, context, Tags?.ToArray());
 
         // 5. Return result
         return new DamageResult

@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.Combat;
 
+using System.Collections.Generic;
 using Godot;
 using Jmodot.Core.Combat;
 using Jmodot.Implementation.Health;
@@ -40,7 +41,8 @@ public static class IncomingMagnitude
     /// finite positive number fully suppresses the hit: health raises
     /// <see cref="HealthComponent.OnHitSuppressed"/> instead of taking damage, and the return is 0.
     /// </summary>
-    public static float ApplyDamage(HealthComponent health, float amount, float incomingMagnitudeScale, HitContext context)
+    public static float ApplyDamage(HealthComponent health, float amount, float incomingMagnitudeScale, HitContext context,
+        IReadOnlyList<CombatTag>? causeTags = null)
     {
         if (!(incomingMagnitudeScale > 0f) || !float.IsFinite(incomingMagnitudeScale))
         {
@@ -54,7 +56,7 @@ public static class IncomingMagnitude
         }
 
         float applied = amount * incomingMagnitudeScale;
-        health.TakeDamage(applied, context.Attacker, context.Kind, context.ImpactDirection, incomingMagnitudeScale);
+        health.TakeDamage(applied, context.Attacker, context.Kind, context.ImpactDirection, incomingMagnitudeScale, causeTags, context.Source);
         return applied;
     }
 }

@@ -3,6 +3,8 @@ namespace Jmodot.Implementation.Health;
 // HealthComponent.cs
 using Godot;
 using System;
+using System.Collections.Generic;
+using Jmodot.Core.Combat;
 using Jmodot.Implementation.Shared;
 using AI.BB;
 using Jmodot.Core.Combat.EffectDefinitions;
@@ -233,13 +235,16 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// <param name="kind">Categorizes the damage cause; carried into HealthChangeEventArgs so feedback subscribers can filter (e.g., HitFlash skips Tick).</param>
     /// <param name="impactDirection">The direction the blow travelled, when the caller knows it; carried into HealthChangeEventArgs for impact-aimed feedback such as fragment spray.</param>
     /// <param name="incomingMagnitudeScale">The per-application incoming-magnitude operand that scaled this hit's damage; carried into HealthChangeEventArgs so feedback can label the hit's effectiveness. Defaults to <c>1.0</c> (unscaled) for callers with no operand.</param>
+    /// <param name="causeTags">The tags of whatever dealt this damage, carried into HealthChangeEventArgs for this one change. Null when the caller names no cause.</param>
+    /// <param name="hitSource">What touched the victim, carried into HealthChangeEventArgs. Null when nothing did.</param>
     /// <remarks>
     /// The direction rides on this type rather than on <see cref="IDamageable"/> on purpose — see the
     /// remark on <see cref="IDamageable.TakeDamage"/>. The interface's own narrower entry point is
     /// implemented explicitly below and forwards here, so there is still ONE body.
     /// </remarks>
     public virtual void TakeDamage(float amount, object source, DamageKind kind = DamageKind.Direct,
-        Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
+        Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f,
+        IReadOnlyList<CombatTag>? causeTags = null, Node? hitSource = null)
     {
         if (!float.IsFinite(amount))
         {
@@ -270,13 +275,13 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         // Fire events manually so visual feedback (flash, fragments) still triggers.
         if (IsIndestructible && Mathf.IsEqualApprox(newHealth, _currentHealth))
         {
-            var args = new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind, impactDirection, incomingMagnitudeScale);
+            var args = new HealthChangeEventArgs(_currentHealth, _currentHealth, MaxHealth, source, kind, impactDirection, incomingMagnitudeScale, causeTags, hitSource);
             OnHealthChanged.Invoke(args);
             OnDamaged.Invoke(args);
             return;
         }
 
-        SetHealth(newHealth, source, kind, impactDirection, incomingMagnitudeScale);
+        SetHealth(newHealth, source, kind, impactDirection, incomingMagnitudeScale, causeTags, hitSource);
     }
 
     void IDamageable.TakeDamage(float amount, object source, DamageKind kind)
@@ -286,7 +291,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// Raises <see cref="OnHitSuppressed"/> for a hit whose damage was fully suppressed. Obligation:
     /// call ONLY when the hit's damage is fully suppressed — a false immune on a merely-resisted hit
     /// must not be expressible. Does nothing while dead or uninitialized, matching
-    /// <see cref="TakeDamage(float, object, DamageKind, Vector3?, float)"/>. Subscribers may rely on
+    /// <see cref="TakeDamage(float, object, DamageKind, Vector3?, float, IReadOnlyList{CombatTag}, Node)"/>. Subscribers may rely on
     /// the args carrying <c>IncomingMagnitudeScale = 0</c>.
     /// </summary>
     public void NotifyHitSuppressed(object source, DamageKind kind)
@@ -449,7 +454,8 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// clamps values, invokes all relevant events, and handles the death transition.
     /// </summary>
     private void SetHealth(float newHealth, object source, DamageKind kind = DamageKind.Direct,
-        Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f)
+        Vector3? impactDirection = null, float incomingMagnitudeScale = 1.0f,
+        IReadOnlyList<CombatTag>? causeTags = null, Node? hitSource = null)
     {
         float previousHealth = _currentHealth;
         float maxHealth = MaxHealth; // Cache for this scope to avoid repeated lookups.
@@ -464,7 +470,7 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
         }
 
         // --- Event Invocation ---
-        var eventArgs = new HealthChangeEventArgs(_currentHealth, previousHealth, maxHealth, source, kind, impactDirection, incomingMagnitudeScale);
+        var eventArgs = new HealthChangeEventArgs(_currentHealth, previousHealth, maxHealth, source, kind, impactDirection, incomingMagnitudeScale, causeTags, hitSource);
 
         // Every health change funnels through here, so this is the one place a combat readout can be
         // both complete and non-duplicated. Direct only: ticks and reactions fire on their own cadence

@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using Jmodot.Core.Combat;
 using Jmodot.Implementation.Combat;
@@ -151,7 +152,7 @@ public class DamageEffect : IDamageEffect
             appliedDamage = isCritical ? DamageAmount * CritMultiplier : DamageAmount;
         }
 
-        float dealtDamage = IncomingMagnitude.ApplyDamage(health, appliedDamage, incomingMagnitudeScale, context);
+        float dealtDamage = IncomingMagnitude.ApplyDamage(health, appliedDamage, incomingMagnitudeScale, context, Tags?.ToArray());
 
         return new DamageResult
         {

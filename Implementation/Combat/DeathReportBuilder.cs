@@ -14,11 +14,13 @@ public static class DeathReportBuilder
     /// <summary>
     /// Builds the report for <paramref name="victim"/> dying. <paramref name="pairedHit"/> is the last hit report
     /// the victim published, or null; it pairs when it landed <paramref name="framesSinceHit"/> physics frames ago
-    /// or fewer, up to <see cref="ImpactWeightProfile.DeathPairWindowFrames"/> inclusive.
+    /// or fewer, up to <see cref="ImpactWeightProfile.DeathPairWindowFrames"/> inclusive. A non-empty
+    /// <paramref name="causeTags"/> is the report's tags; otherwise they are the paired hit's.
     /// </summary>
     public static DeathReport Build(
         ImpactWeightProfile profile, Node victim, Vector3 victimPoint, IReadOnlyList<Category> categories,
-        Node? killer, DamageKind kind, float overkill, HitReport? pairedHit, int framesSinceHit)
+        Node? killer, DamageKind kind, float overkill, HitReport? pairedHit, int framesSinceHit,
+        IReadOnlyList<CombatTag>? causeTags = null)
     {
         bool paired = pairedHit != null && framesSinceHit >= 0 && framesSinceHit <= profile.DeathPairWindowFrames;
 
@@ -26,7 +28,7 @@ public static class DeathReportBuilder
         {
             Target = victim,
             Source = paired ? pairedHit!.Source : null,
-            Tags = paired ? pairedHit!.Tags : [],
+            Tags = causeTags is { Count: > 0 } ? causeTags : paired ? pairedHit!.Tags : [],
             Point = victimPoint,
             Categories = categories,
             Killer = ReferenceEquals(killer, victim) ? null : killer,
