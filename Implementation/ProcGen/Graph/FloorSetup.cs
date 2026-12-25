@@ -30,6 +30,8 @@ public static class FloorSetup
             {
                 faults.AddRange(ConfigWarnings.SetupFaults(part).Select(fault => $"{name}: {fault}"));
             }
+
+            faults.AddRange(OwnFaultsOf(config));
         }
 
         IReadOnlyList<string> across = CrossFaultsOf(config);
@@ -59,6 +61,9 @@ public static class FloorSetup
         }
 
         faults.AddRange(rooms.SelectMany(FaultsOf));
+
+        // The setup walk asks every Resource for its own check; a room that is none is asked here.
+        faults.AddRange(rooms.Where(room => room is not Resource).SelectMany(OwnFaultsOf));
         AddSharedDataFaults(rooms, faults);
         AddPinFaults(config, faults);
         if (rooms.Count > 0 && CanBeCounted(config) && new FloorNeeds(config).NoFloorFault() is { } noFloor)
@@ -335,6 +340,24 @@ public static class FloorSetup
         if (heights.Count > 1)
         {
             faults.Add($"{which} are not all at one height ({string.Join(", ", heights)}).");
+        }
+    }
+
+    // A game's own check, for a part the setup walk cannot visit.
+    private static string[] OwnFaultsOf(object part)
+    {
+        if (part is not IResourceConfigurationWarnings own)
+        {
+            return Array.Empty<string>();
+        }
+
+        try
+        {
+            return own.GetResourceConfigurationWarnings();
+        }
+        catch (Exception e)
+        {
+            return new[] { $"{part.GetType().Name}: its own setup check failed: {e.Message}" };
         }
     }
 
