@@ -51,10 +51,19 @@ public static class FloorPipeline
         }
 
         envelope.Validate();
+
+        // Checked once: an attempt draws from a config that cannot make a floor the same way every time.
+        IReadOnlyList<string> faults = FloorSetup.FaultsOf(config);
+        if (faults.Count > 0)
+        {
+            throw new ResourceConfigurationException(
+                $"This floor config cannot be used:\n- {string.Join("\n- ", faults)}", (object)config);
+        }
+
         embedder ??= new GridFloorEmbedder();
 
         ConnectorRules connectorRules = config.AlternateRoutes?.ConnectorRules ?? default;
-        bool parityUniform = PoolIsParityUniform(config.TemplatePool, connectorRules);
+        bool parityUniform = PoolIsParityUniform(config.PlaceableRooms(), connectorRules);
 
         IReadOnlyList<Violation> lastViolations = new List<Violation>
         {

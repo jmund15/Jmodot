@@ -44,9 +44,14 @@ internal static class GraphGenerator
             throw new ArgumentNullException(nameof(config));
         }
 
-        config.Validate();
+        var needs = new FloorNeeds(config);
+        List<int> lengths = needs.LengthsThatFit();
+        if (lengths.Count == 0)
+        {
+            return GenState.Failure(new Violation(ViolationKind.SpineInfeasible, Severity.Fatal, needs.NoFloorFault()!));
+        }
 
-        var state = new GenState(config, floorSeed, rngFactory ?? DefaultRngFactory, advisorFactory);
+        var state = new GenState(config, needs, lengths, floorSeed, rngFactory ?? DefaultRngFactory, advisorFactory);
         var outcome = state.BuildFloor(out var cause);
         return outcome == FloorOutcome.Ok
             ? state.ToResult(succeeded: true)
@@ -298,12 +303,9 @@ internal static class GraphGenerator
         private readonly List<Violation> _warnings = new();
         private readonly HashSet<string> _anchorReservedPorts = new();
 
-        // Spine membership — loop routes may only anchor here (BlockExtractor's tree-path invariant:
-        // the non-Loop skeleton must connect every pair of route anchors).
-        private readonly HashSet<StringName> _spineNodeIds = new();
-
         // Spine nodes in placement order + the drawn pin map, kept for the pinned-neighbor pass
-        // (it must re-address "the node at pin index i" after LaySpine returns).
+        // (it must re-address "the node at pin index i" after LaySpine returns). Loop routes may only anchor on these
+        // (BlockExtractor's tree-path invariant: the non-Loop skeleton must connect every pair of route anchors).
         private readonly List<GraphNode> _spineNodes = new();
         private Dictionary<int, PinnedPlacement> _pinsByIndex = new();
 
@@ -317,11 +319,17 @@ internal static class GraphGenerator
         // restart would collide (Loop, 0). Distinct from _ordinal, which counts per-placement attempts.
         private int _routeOrdinal;
 
+        // What the floor must still have, and the main-path lengths that can hold it; both fixed for the attempt.
+        private readonly FloorNeeds _needs;
+        private readonly IReadOnlyList<int> _lengths;
+
         public GenState(
-            ISkeletonConfig config, int floorSeed, Func<int, IRng> rngFactory,
-            Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = null)
+            ISkeletonConfig config, FloorNeeds needs, IReadOnlyList<int> lengths, int floorSeed,
+            Func<int, IRng> rngFactory, Func<IFloorGraph, ILayoutAdvisor>? advisorFactory = null)
         {
             this._config = config;
+            this._needs = needs;
+            this._lengths = lengths;
             this._floorSeed = floorSeed;
             this._rngFactory = rngFactory;
             this._advisorFactory = advisorFactory;
@@ -386,20 +394,21 @@ internal static class GraphGenerator
             cause = default;
 
             IntRange? lengthSpec = this._config.Spine?.Length;
-            int length = this.DrawCount(lengthSpec, fallback: 3, passKey: "spine", tag: "length");
-            if (length < 1)
-            {
-                length = 1;
-            }
+            int length = Math.Max(1, this.DrawAmong(this._lengths, passKey: "spine", tag: "length"));
 
             var weights = this._config.Spine?.EffectiveWeights ?? (IReadOnlyList<SlotWeight>)Array.Empty<SlotWeight>();
             var constraints = this._config.Spine?.EffectiveConstraints ?? (IReadOnlyList<SlotConstraint>)Array.Empty<SlotConstraint>();
-            Dictionary<int, PinnedPlacement> forcedByIndex = this.ResolvePins(length);
+            Dictionary<int, PinnedPlacement> forcedByIndex = this._needs.PinsAt(length);
             this._pinsByIndex = forcedByIndex;
+
+            // Each draw keeps the doors the loops to come will need, so the floor as drawn so far is asked first.
+            var doorsSoFar = new List<int>(length);
+            FloorSoFar soFar = this._needs.Start(length, this._needs.LoopsAtLeast) with { PathDoors = doorsSoFar };
 
             INodeTemplate? forcedFirst = forcedByIndex.GetValueOrDefault(0)?.AsNodeTemplate;
             (GraphNode? first, PortSlot? _) = this.PlaceNode(
-                "spine", Array.Empty<PortSlot>(), weights, constraints, forcedFirst);
+                "spine", Array.Empty<PortSlot>(), weights, constraints, forcedFirst,
+                minPorts: Math.Max(1, this._needs.FewestDoors(soFar)));
             if (first == null)
             {
                 cause = forcedFirst != null
@@ -409,8 +418,8 @@ internal static class GraphGenerator
             }
 
             this._g.SetSource(first);
-            this._spineNodeIds.Add(first.Id);
             this._spineNodes.Add(first);
+            doorsSoFar.Add(first.Template.Ports.Count);
             GraphNode prev = first;
             int placed = 1;
 
@@ -431,7 +440,7 @@ internal static class GraphGenerator
                 }
 
                 // Interior nodes need an entry AND an exit port; only the tail may be a dead-end cap.
-                int minPorts = i < length - 1 ? 2 : 1;
+                int minPorts = Math.Max(i < length - 1 ? 2 : 1, this._needs.FewestDoors(soFar));
                 INodeTemplate? forced = forcedByIndex.GetValueOrDefault(i)?.AsNodeTemplate;
                 (GraphNode? node, PortSlot? slot) = this.PlaceNode(
                     "spine", anchors, weights, constraints, forced, minPorts: minPorts);
@@ -454,8 +463,8 @@ internal static class GraphGenerator
                 // ships gated, blocking progression past the set-piece until its door opens.
                 bool gated = forcedByIndex.GetValueOrDefault(i - 1)?.GateExitEdge == true;
                 this._g.Connect(prev, slot.Port, node, entry, gated: gated, provenance: new EdgeProvenance(EdgeProvenanceKind.Spine, 0));
-                this._spineNodeIds.Add(node.Id);
                 this._spineNodes.Add(node);
+                doorsSoFar.Add(node.Template.Ports.Count);
                 prev = node;
                 placed++;
             }
@@ -495,7 +504,10 @@ internal static class GraphGenerator
                 return true;
             }
 
-            int guaranteed = this.DrawCount(spec.GuaranteedCount, fallback: 0, "guaranteed", "count");
+            List<int> counts = FloorNeeds.ValuesOf(spec.GuaranteedCount, whenUnset: 0)
+                .Where(count => this._needs.Missing(this.FloorNow(count)) == null)
+                .ToList();
+            int guaranteed = counts.Count > 0 ? this.DrawAmong(counts, "guaranteed", "count") : this._needs.LoopsAtLeast;
             if (guaranteed <= 0)
             {
                 return true;
@@ -511,11 +523,12 @@ internal static class GraphGenerator
                 return this.LayGuaranteedLoopsValidated(spec, guaranteed, minSep, out cause);
             }
 
-            List<AnchorPair> pairs = this.PickAnchorPairs("guaranteed", guaranteed, minSep, spec.MaxAnchorSeparation, spec.EffectiveAttachmentWeights);
+            List<AnchorPair> pairs = this.PickAnchorPairs(
+                "guaranteed", guaranteed, minSep, spec.MaxAnchorSeparation, spec.EffectiveAttachmentWeights, required: true);
 
-            foreach (AnchorPair pair in pairs)
+            for (int i = 0; i < pairs.Count; i++)
             {
-                if (!this.LayRouteBetween(pair, spec, "guaranteed"))
+                if (!this.LayRouteBetween(pairs[i], spec, "guaranteed", requiredAfter: pairs.Count - i - 1))
                 {
                     cause = new Violation(
                         ViolationKind.GuaranteedRoutesUnfilled, Severity.Fatal,
@@ -547,7 +560,7 @@ internal static class GraphGenerator
             cause = default;
             for (int loop = 0; loop < guaranteed; loop++)
             {
-                if (!this.TryLayValidatedLoop(spec, minSep, "guaranteed", out string failureDetail))
+                if (!this.TryLayValidatedLoop(spec, minSep, "guaranteed", guaranteed - loop - 1, out string failureDetail))
                 {
                     cause = new Violation(ViolationKind.GuaranteedRoutesUnfilled, Severity.Fatal, failureDetail);
                     return false;
@@ -561,7 +574,8 @@ internal static class GraphGenerator
         // gap first, including the spine-folds-back-near-itself case a graph-distance proxy misses). Each
         // pair gets its own trial budget; a pair whose every trial fails is fully rolled back and releases
         // its reserved ports, so the next pair starts clean. On failure the detail names what was spent.
-        private bool TryLayValidatedLoop(AlternateRouteSpec spec, int minSep, string passKey, out string failureDetail)
+        private bool TryLayValidatedLoop(
+            AlternateRouteSpec spec, int minSep, string passKey, int loopsAfter, out string failureDetail)
         {
             failureDetail = string.Empty;
             if (this._advisor == null)
@@ -570,14 +584,9 @@ internal static class GraphGenerator
                 return false;
             }
 
-            if (!this._g.TryGetMetrics(out IGraphMetrics metrics))
-            {
-                failureDetail = "A guaranteed alternate route could not be laid: the topology has no metrics.";
-                return false;
-            }
-
             // Each pair of rooms keeps its fitting doors with the shortest corridor; unknown distances sort last.
-            List<AnchorPair> eligible = this.EnumerateEligiblePairs(metrics, minSep, spec.MaxAnchorSeparation)
+            List<AnchorPair> eligible = this.EnumerateEligiblePairs(minSep, spec.MaxAnchorSeparation)
+                .Where(rooms => this.LeavesPlacesFor(rooms.X, rooms.Y, loopsAfter, this._needs.ShortestLoop))
                 .Select(rooms => this.FittingDoorPairs(rooms.X, rooms.Y)
                     .Select(doors => (
                         Pair: new AnchorPair(rooms.X, doors.X, rooms.Y, doors.Y),
@@ -607,7 +616,7 @@ internal static class GraphGenerator
                 this._anchorReservedPorts.Add(PortKey(pair.X.Id, pair.XPort.Name));
                 this._anchorReservedPorts.Add(PortKey(pair.Y.Id, pair.YPort.Name));
 
-                bool laid = this.ComposeRoute(pair, openers, closers, spec, passKey, out int spent, out long rejected);
+                bool laid = this.ComposeRoute(pair, openers, closers, spec, passKey, loopsAfter, out int spent, out long rejected);
                 trialsSpent += spent;
                 sequencesScanned += spent + rejected;
                 if (laid)
@@ -648,22 +657,48 @@ internal static class GraphGenerator
             return (openers, closers);
         }
 
-        // Route lengths the composer may lay: Length.Min (at least 1) up to Length.Max, ascending, keeping
-        // only those that fit the live room budget. A length that does not fit is skipped, never shortened.
-        private List<int> FittingRouteLengths(AlternateRouteSpec spec)
+        // The lengths a required loop may take: those after which all that is still to come fits. A length that does not
+        // fit is skipped, never shortened.
+        private List<int> FittingRouteLengths(AlternateRouteSpec spec, int loopsAfter, int roomsAfter = 0)
         {
             int min = Math.Max(spec.Length?.Min ?? 1, 1);
             int max = spec.Length?.Max ?? 1;
+            FloorSoFar now = this.FloorNow(loopsAfter);
             var lengths = new List<int>();
             for (int length = min; length <= max; length++)
             {
-                if (this._g.NodeCount + length <= this.BudgetMax)
+                if (this._needs.Missing(now with { SideRooms = now.SideRooms + length + roomsAfter }) == null)
                 {
                     lengths.Add(length);
                 }
             }
 
             return lengths;
+        }
+
+        // The floor as it stands: each main-path room with the doors no loop has claimed, and the rooms of loops so far.
+        private FloorSoFar FloorNow(int loopsLeft)
+        {
+            List<int> doors = this._spineNodes
+                .Select(room => room.Template.Ports.Count(port => !this._anchorReservedPorts.Contains(PortKey(room.Id, port.Name))))
+                .ToList();
+            int neighbors = this._pinsByIndex.Values.Sum(pin => pin.RequiredNeighborTemplates.Count);
+            return new FloorSoFar(doors.Count, doors, this._g.NodeCount - doors.Count - neighbors, loopsLeft);
+        }
+
+        // Whether a loop of this many rooms between x and y still leaves the guaranteed loops after it a place.
+        private bool LeavesPlacesFor(GraphNode x, GraphNode y, int loopsAfter, int rooms)
+        {
+            if (loopsAfter <= 0)
+            {
+                return true;
+            }
+
+            FloorSoFar now = this.FloorNow(loopsAfter);
+            List<int> doors = now.PathDoors.ToList();
+            doors[this._spineNodes.IndexOf(x)]--;
+            doors[this._spineNodes.IndexOf(y)]--;
+            return this._needs.Missing(now with { PathDoors = doors, SideRooms = now.SideRooms + rooms }) == null;
         }
 
         // The lower median of the alphabet's through distances: a typical room's centre-to-centre run. 0 when no
@@ -707,14 +742,14 @@ internal static class GraphGenerator
         // RouteCompositionCeiling * RouteScanPerTrial, after which the pair ends. Consumes one route ordinal, like LayRouteBetween.
         private bool ComposeRoute(
             AnchorPair pair, List<INodeTemplate> openers, List<INodeTemplate> closers, AlternateRouteSpec spec,
-            string passKey, out int trialsSpent, out long sequencesRejected)
+            string passKey, int loopsAfter, out int trialsSpent, out long sequencesRejected)
         {
             trialsSpent = 0;
             sequencesRejected = 0;
             int routeOrdinal = this._routeOrdinal++;
 
             List<INodeTemplate> alphabet = this.RouteAlphabet();
-            List<int> fitting = this.FittingRouteLengths(spec);
+            List<int> fitting = this.FittingRouteLengths(spec, loopsAfter);
             if (alphabet.Count == 0 || fitting.Count == 0 || this._advisor == null)
             {
                 return false;
@@ -791,25 +826,31 @@ internal static class GraphGenerator
         }
 
         /// <summary>
-        ///     Selects up to <paramref name="count" /> divergence/rejoin anchor pairs from the spine
-        ///     interior. Eligibility: X≠Source, Y≠Sink, X≺Y, DistanceFromSource(X)+minSep ≤
-        ///     DistanceFromSource(Y), both with a spare port. Pairs are ordered deterministically by
-        ///     (dist X, dist Y, X.Id, Y.Id); selection is EndpointWeight-biased via a seeded weighted
+        ///     Selects up to <paramref name="count" /> divergence/rejoin anchor pairs from
+        ///     <see cref="EnumerateEligiblePairs" />; selection is EndpointWeight-biased via a seeded weighted
         ///     pick, and each pick consumes a spare port on X and Y so later pairs see the reduced pool.
+        ///     A <paramref name="required" /> pick also leaves the picks after it a place.
         ///     <paramref name="passKey" /> discriminates the RNG sub-stream per calling pass, so the
         ///     guaranteed and opportunistic passes never share a draw stream.
         /// </summary>
-        private List<AnchorPair> PickAnchorPairs(string passKey, int count, int minSep, int maxSep, IReadOnlyList<EndpointWeight> weights)
+        private List<AnchorPair> PickAnchorPairs(
+            string passKey, int count, int minSep, int maxSep, IReadOnlyList<EndpointWeight> weights, bool required = false)
         {
             var result = new List<AnchorPair>();
-            if (!this._g.TryGetMetrics(out IGraphMetrics metrics))
+            if (!this._g.TryGetMetrics(out _))
             {
                 return result; // no spine ⇒ no anchors (defensive; spine is laid first)
             }
 
             for (int pick = 0; pick < count; pick++)
             {
-                List<(GraphNode X, GraphNode Y)> eligible = this.EnumerateEligiblePairs(metrics, minSep, maxSep);
+                List<(GraphNode X, GraphNode Y)> eligible = this.EnumerateEligiblePairs(minSep, maxSep);
+                if (required)
+                {
+                    int rooms = (pick + 1) * this._needs.ShortestLoop;
+                    eligible = eligible.Where(p => this.LeavesPlacesFor(p.X, p.Y, count - pick - 1, rooms)).ToList();
+                }
+
                 if (eligible.Count == 0)
                 {
                     break;
@@ -851,30 +892,19 @@ internal static class GraphGenerator
             return Math.Max(1L, w);
         }
 
-        private List<(GraphNode X, GraphNode Y)> EnumerateEligiblePairs(IGraphMetrics metrics, int minSep, int maxSep)
+        // Every pair of rooms that may end a loop, ordered by place on the main path: both between the entrance and the
+        // exit, on one side of every gate, a door free on each that fits the other, and their distance, counted along the
+        // main path, in range.
+        private List<(GraphNode X, GraphNode Y)> EnumerateEligiblePairs(int minSep, int maxSep)
         {
-            var withSpare = this._g.Nodes
-                .Where(n => this._spineNodeIds.Contains(n.Id) && n.Template.Ports.Any(p => this.IsAnchorDoorOpen(n, p)))
-                .ToList();
-
             var pairs = new List<(GraphNode X, GraphNode Y)>();
-            foreach (GraphNode x in withSpare)
+            for (int i = 1; i < this._spineNodes.Count - 1; i++)
             {
-                if (this._g.Source != null && x.Id == this._g.Source.Id)
+                for (int j = i + 1; j < this._spineNodes.Count - 1; j++)
                 {
-                    continue; // X ≠ Source
-                }
-
-                int dx = metrics.DistanceFromSource(x);
-                foreach (GraphNode y in withSpare)
-                {
-                    if (this._g.Sink != null && y.Id == this._g.Sink.Id)
-                    {
-                        continue; // Y ≠ Sink
-                    }
-
-                    int dy = metrics.DistanceFromSource(y);
-                    if (IsAnchorPairEligible(dx, dy, minSep, maxSep) // X ≺ Y, within [minSep, maxSep] separation
+                    GraphNode x = this._spineNodes[i];
+                    GraphNode y = this._spineNodes[j];
+                    if (IsAnchorPairEligible(i, j, minSep, maxSep)
                         && this.GatesBefore(x) == this.GatesBefore(y)
                         && this.FittingDoorPairs(x, y).Any())
                     {
@@ -882,25 +912,6 @@ internal static class GraphGenerator
                     }
                 }
             }
-
-            // Deterministic order: (dist X, dist Y, X.Id, Y.Id).
-            pairs.Sort((a, b) =>
-            {
-                int c = metrics.DistanceFromSource(a.X).CompareTo(metrics.DistanceFromSource(b.X));
-                if (c != 0)
-                {
-                    return c;
-                }
-
-                c = metrics.DistanceFromSource(a.Y).CompareTo(metrics.DistanceFromSource(b.Y));
-                if (c != 0)
-                {
-                    return c;
-                }
-
-                c = string.CompareOrdinal(a.X.Id.ToString(), b.X.Id.ToString());
-                return c != 0 ? c : string.CompareOrdinal(a.Y.Id.ToString(), b.Y.Id.ToString());
-            });
 
             return pairs;
         }
@@ -930,16 +941,30 @@ internal static class GraphGenerator
         ///     opportunistic routes soft-skip). Commits AddNode + Connect only once the full chain
         ///     resolves; closure onto Y is topological (Y's reserved spare port).
         /// </summary>
-        private bool LayRouteBetween(AnchorPair pair, AlternateRouteSpec spec, string passKey)
+        private bool LayRouteBetween(AnchorPair pair, AlternateRouteSpec spec, string passKey, int? requiredAfter = null)
         {
             // Captured once per call (before any early return) so a dangling partial commit still consumes
             // its unique ordinal — harmless, and keeps every committed route's ordinal route-unique.
             int routeOrdinal = this._routeOrdinal++;
 
-            int routeLen = this.DrawCount(spec.Length, fallback: 1, passKey, "len" + pair.X.Id);
-            if (routeLen < 1)
+            int routeLen;
+            int shortest = spec.Length?.Min ?? 1;
+            int longest = spec.Length?.Max ?? 1;
+            if (requiredAfter is { } after)
             {
-                routeLen = 1;
+                // A guaranteed loop takes only a length that leaves the ones after it their rooms.
+                List<int> kept = this.FittingRouteLengths(spec, loopsAfter: 0, roomsAfter: after * this._needs.ShortestLoop);
+                if (kept.Count == 0)
+                {
+                    return false;
+                }
+
+                routeLen = this.DrawAmong(kept, passKey, "len" + pair.X.Id);
+                (shortest, longest) = (kept[0], kept[^1]);
+            }
+            else
+            {
+                routeLen = Math.Max(1, this.DrawCount(spec.Length, fallback: 1, passKey, "len" + pair.X.Id));
             }
 
             // Closure-parity: the loop cycle (route-side + spine-side edges) must be EVEN to close on the
@@ -950,7 +975,7 @@ internal static class GraphGenerator
             if (spec.Length != null && this._g.TryGetMetrics(out IGraphMetrics metrics))
             {
                 int anchorDistance = metrics.DistanceFromSource(pair.Y) - metrics.DistanceFromSource(pair.X);
-                routeLen = AdjustRouteLengthForClosure(routeLen, anchorDistance, spec.Length.Min, spec.Length.Max);
+                routeLen = AdjustRouteLengthForClosure(routeLen, anchorDistance, shortest, longest);
             }
 
             routeLen = Math.Min(routeLen, this.BudgetMax - this._g.NodeCount); // the live ceiling closes a route early
@@ -1064,37 +1089,6 @@ internal static class GraphGenerator
         // Closure onto Y is topological (Y's reserved spare port).
         private void CloseRoute(AnchorPair pair, GraphNode last, IGraphPort lastExit, int routeOrdinal)
             => this._g.Connect(last, lastExit, pair.Y, pair.YPort, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
-
-        private Dictionary<int, PinnedPlacement> ResolvePins(int length)
-        {
-            var map = new Dictionary<int, PinnedPlacement>();
-            SpineSpec? spine = this._config.Spine;
-            if (spine?.SourcePin?.AsNodeTemplate != null)
-            {
-                map[0] = spine.SourcePin;
-            }
-
-            if (length > 0 && spine?.SinkPin?.AsNodeTemplate != null)
-            {
-                map[length - 1] = spine.SinkPin;
-            }
-
-            foreach (PinnedPlacement pin in this._config.Pins)
-            {
-                if (pin?.Anchor == null)
-                {
-                    continue;
-                }
-
-                int idx = pin.Anchor.ResolveSpineIndex(this._config, length);
-                if (idx >= 0 && idx < length && pin.AsNodeTemplate != null)
-                {
-                    map[idx] = pin; // interior pins win over the endpoint defaults at a shared index
-                }
-            }
-
-            return map;
-        }
 
         // ── Pinned neighbors (required set-piece flanks) ────────────────────
 
@@ -1663,6 +1657,18 @@ internal static class GraphGenerator
 
             var rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, tag));
             return RangeRoll.Within(spec, rng.GetRndLong(span + 1));
+        }
+
+        // One of the values a required pass kept, on the same seed stream and roll as a draw over the whole range.
+        private int DrawAmong(IReadOnlyList<int> values, string passKey, string tag)
+        {
+            if (values.Count == 1)
+            {
+                return values[0];
+            }
+
+            var rng = this._rngFactory(SeedManager.DeriveChild(this._floorSeed, passKey, tag));
+            return values[(int)rng.GetRndLong(values.Count)];
         }
 
         // ── Result materialization ──────────────────────────────────────────

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Jmodot.Core.Shared;
-using Jmodot.Implementation.Shared.GodotExceptions;
 
 /// <summary>
 ///     The isolated spec for alternate routes (parallel paths off the spine): how many GUARANTEED
@@ -16,7 +15,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 ///     global config; never cross-references the spine or branch specs (two-tier isolation).
 /// </summary>
 [GlobalClass, Tool]
-public sealed partial class AlternateRouteSpec : Resource
+public sealed partial class AlternateRouteSpec : Resource, IResourceConfigurationWarnings
 {
     /// <summary>Whether loop edges may use synthesized connector corridors.</summary>
     [Export]
@@ -28,7 +27,7 @@ public sealed partial class AlternateRouteSpec : Resource
     /// <summary>The loop-closure rules this spec hands the embedder: <see cref="ConnectorPolicy" /> and <see cref="MaxConnectorLengthCells" />.</summary>
     public ConnectorRules ConnectorRules => new(this.ConnectorPolicy, this.MaxConnectorLengthCells);
 
-    /// <summary>Inclusive count of GUARANTEED loops — co-planned with the spine, closure guaranteed (anchors reserved during spine layout). Null leaves it to the generator default. Backbone feasibility: the consuming profile requires Spine.Length.Min ≥ GuaranteedCount.Min × MinAnchorSeparation + 3.</summary>
+    /// <summary>Inclusive count of GUARANTEED loops — co-planned with the spine, closure guaranteed (anchors reserved during spine layout). Null leaves it to the generator default. The Inspector tells you when no main path can hold this many.</summary>
     [ExportGroup("Topology")]
     [Export] public IntRange? GuaranteedCount { get; private set; }
 
@@ -38,7 +37,7 @@ public sealed partial class AlternateRouteSpec : Resource
     /// <summary>Inclusive node-count range per alternate route. The composer tries first the count whose rooms best span the anchors' gap, so a wider range lets more gaps close without a corridor. Null leaves it to the generator default.</summary>
     [Export] public IntRange? Length { get; private set; }
 
-    /// <summary>Minimum spine separation (DistanceFromSource gap) between a guaranteed loop's divergence X and rejoin Y. <c>&gt;= 2</c> keeps the loop non-degenerate (avoids a 1-segment loop). Read by the generator's anchor-pair eligibility and by the consuming profile's backbone-feasibility check (Spine.Length.Min ≥ GuaranteedCount.Min × this + 3).</summary>
+    /// <summary>Minimum spine separation (DistanceFromSource gap) between a guaranteed loop's divergence X and rejoin Y. <c>&gt;= 2</c> keeps the loop non-degenerate (avoids a 1-segment loop). It is counted along the main path. The Inspector tells you when no main path can hold the guaranteed loops at this separation.</summary>
     [Export(PropertyHint.Range, "1,16,or_greater")] public int MinAnchorSeparation { get; private set; } = 2;
 
     /// <summary>
@@ -72,63 +71,24 @@ public sealed partial class AlternateRouteSpec : Resource
     public IReadOnlyList<SlotWeight> EffectiveWeights =>
         this.Weights.Where(w => w != null).Cast<SlotWeight>().ToList();
 
-    /// <summary>Per-knob fail-fast: validates <see cref="GuaranteedCount" />, <see cref="OpportunisticCount" />, <see cref="Length" /> (Min≤Max, Min≥0), <see cref="MinAnchorSeparation" /> (≥1), and rejects null rule-array entries.</summary>
-    public void Validate()
+    /// <inheritdoc />
+    public string[] GetResourceConfigurationWarnings()
     {
-        this.GuaranteedCount?.Validate();
-        this.OpportunisticCount?.Validate();
-        this.Length?.Validate();
-        if (this.GuaranteedCount != null && this.GuaranteedCount.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.GuaranteedCount)}.Min must be non-negative.", this);
-        }
-        if (this.OpportunisticCount != null && this.OpportunisticCount.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.OpportunisticCount)}.Min must be non-negative.", this);
-        }
-        if (this.Length != null && this.Length.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.Length)}.Min must be non-negative.", this);
-        }
-        if (this.MinAnchorSeparation < 1)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.MinAnchorSeparation)} must be >= 1.", this);
-        }
-        if (this.MaxAnchorSeparation < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.MaxAnchorSeparation)} must be >= 0 (0 = unbounded).", this);
-        }
+        var faults = new[]
+            {
+                this.GuaranteedCount?.CountFault("Guaranteed Count"),
+                this.OpportunisticCount?.CountFault("Opportunistic Count"),
+                this.Length?.CountFault(nameof(this.Length)),
+            }
+            .OfType<string>()
+            .ToList();
         if (this.MaxAnchorSeparation > 0 && this.MaxAnchorSeparation < this.MinAnchorSeparation)
         {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.MaxAnchorSeparation)} ({this.MaxAnchorSeparation}) must be >= " +
-                $"{nameof(this.MinAnchorSeparation)} ({this.MinAnchorSeparation}) when bounded.", this);
+            faults.Add($"'Max Anchor Separation' ({this.MaxAnchorSeparation}) is below 'Min Anchor Separation' " +
+                       $"({this.MinAnchorSeparation}), so no two rooms can end a loop. Raise it, or set 0 for no limit.");
         }
-        if (this.MaxConnectorLengthCells < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.MaxConnectorLengthCells)} must be >= 0 (0 = envelope-bounded).", this);
-        }
-        if (this.AttachmentWeights.Any(w => w is null))
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.AttachmentWeights)} contains a null entry (empty Inspector slot).", this);
-        }
-        if (this.Constraints.Any(c => c is null))
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.Constraints)} contains a null entry (empty Inspector slot).", this);
-        }
-        if (this.Weights.Any(w => w is null))
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(AlternateRouteSpec)}.{nameof(this.Weights)} contains a null entry (empty Inspector slot).", this);
-        }
+
+        return faults.ToArray();
     }
 
     #region Test Helpers
