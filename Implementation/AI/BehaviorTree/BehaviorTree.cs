@@ -131,10 +131,13 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
 
     #region LIFECYCLE & PROCESSING
 
+    // A direct call reaches a node whatever its process mode. A tree outside the scene tree has none to read.
+    private bool IsHalted => IsInsideTree() && !CanProcess();
+
     /// <summary>Runs one frame of presentation. The state that holds the tree calls it.</summary>
     public void Frame(float delta)
     {
-        if (Engine.IsEditorHint() || !Enabled || !IsInitialized) { return; }
+        if (Engine.IsEditorHint() || !Enabled || !IsInitialized || IsHalted) { return; }
         RootTask?.ProcessFrame(delta);
     }
 
@@ -143,7 +146,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
     {
         _deliveriesThisFrame = 0;
         _simSeconds += delta;
-        if (Engine.IsEditorHint() || !Enabled || !IsInitialized) { return; }
+        if (Engine.IsEditorHint() || !Enabled || !IsInitialized || IsHalted) { return; }
 
         DrainPendingAtFrameHead();
         RootTask?.ProcessPhysics(delta);
