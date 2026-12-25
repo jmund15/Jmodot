@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Considerations;
 
+using Jmodot.Core.Shared.Attributes;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,7 +59,7 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D
     /// (default) = never suppressed. Mirrors <c>ZoneBoundaryConsideration3D._boundaryZoneKey</c>'s
     /// Vector4-BB convention.
     /// </summary>
-    [Export] private StringName? _suppressWhileZoneKey;
+    [Export, BBKey] private StringName? _suppressWhileZoneKey;
 
     /// <summary>
     /// How much target velocity affects the response DIRECTION.

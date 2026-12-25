@@ -20,9 +20,11 @@ internal static class ExportMembers
     /// <param name="ValueType">The declared type of the member.</param>
     /// <param name="Export">The member's [Export], or null when only [RequiredExport] marks it.</param>
     /// <param name="Required">The member's [RequiredExport], or null when an empty value is legal.</param>
+    /// <param name="PicksBlackboardKey">True when the member carries [BBKey].</param>
     /// <param name="GetValue">Reads the member off an instance of the declaring type.</param>
     internal readonly record struct Member(
-        string Name, Type ValueType, ExportAttribute? Export, RequiredExportAttribute? Required, Func<object, object?> GetValue);
+        string Name, Type ValueType, ExportAttribute? Export, RequiredExportAttribute? Required, bool PicksBlackboardKey,
+        Func<object, object?> GetValue);
 
     private readonly record struct Members(Member[] All, Member[] Required);
 
@@ -48,16 +50,22 @@ internal static class ExportMembers
                 var required = property.GetCustomAttribute<RequiredExportAttribute>(inherit: false);
                 if (export == null && required == null) { continue; }
 
+                var picksKey = property.IsDefined(typeof(BBKeyAttribute), inherit: false);
                 var root = RootDeclaration(property);
                 if (indexByRoot.TryGetValue(root, out var index))
                 {
                     var known = properties[index];
-                    properties[index] = known with { Export = known.Export ?? export, Required = known.Required ?? required };
+                    properties[index] = known with
+                    {
+                        Export = known.Export ?? export,
+                        Required = known.Required ?? required,
+                        PicksBlackboardKey = known.PicksBlackboardKey || picksKey,
+                    };
                     continue;
                 }
 
                 indexByRoot[root] = properties.Count;
-                properties.Add(new Member(property.Name, property.PropertyType, export, required, property.GetValue));
+                properties.Add(new Member(property.Name, property.PropertyType, export, required, picksKey, property.GetValue));
             }
 
             foreach (var field in level.GetFields(flags))
@@ -66,7 +74,8 @@ internal static class ExportMembers
                 var required = field.GetCustomAttribute<RequiredExportAttribute>(inherit: false);
                 if (export == null && required == null) { continue; }
 
-                fields.Add(new Member(field.Name, field.FieldType, export, required, field.GetValue));
+                var picksKey = field.IsDefined(typeof(BBKeyAttribute), inherit: false);
+                fields.Add(new Member(field.Name, field.FieldType, export, required, picksKey, field.GetValue));
             }
         }
 

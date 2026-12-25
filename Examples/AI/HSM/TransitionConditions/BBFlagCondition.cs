@@ -16,7 +16,7 @@ public partial class BBFlagCondition : TransitionCondition
     /// <summary>
     /// The key/name of the boolean variable on the blackboard to check.
     /// </summary>
-    [Export, RequiredExport]
+    [Export, BBKey, RequiredExport]
     public StringName BBFlagSignature { get; private set; } = null!;
 
     /// <summary>

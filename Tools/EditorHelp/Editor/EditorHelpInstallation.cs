@@ -1,0 +1,47 @@
+#if TOOLS
+namespace Jmodot.Tools.EditorHelp.Editor;
+
+using System;
+using Godot;
+
+/// <summary>
+/// Installs Jmodot's Inspector help onto a host <see cref="EditorPlugin"/>: a list of the known blackboard
+/// keys on each export that names one.
+/// </summary>
+/// <remarks>
+/// It reads the host's own assembly and Jmodot's, so the game's key classes and scripts are found without
+/// Jmodot naming them. Everything here follows the two rules on
+/// <see cref="Jmodot.Tools.DocTooltips.Editor.DocTooltipInstallation"/>: the engine holds only callables bound
+/// by object id, never a delegate, and <see cref="Uninstall"/> frees at once.
+/// Call <see cref="Install"/> from the host's <c>_EnterTree</c> and <see cref="Uninstall"/> from its <c>_ExitTree</c>.
+/// </remarks>
+public sealed class EditorHelpInstallation
+{
+    private readonly EditorPlugin _host;
+    private readonly EditorInspectorPlugin[] _inspectorPlugins;
+
+    private EditorHelpInstallation(EditorPlugin host)
+    {
+        _host = host;
+        var types = new ScriptTypes(new[] { host.GetType().Assembly, typeof(EditorHelpInstallation).Assembly });
+        _inspectorPlugins = new EditorInspectorPlugin[]
+        {
+            new BBKeyInspectorPlugin(types),
+        };
+    }
+
+    public static EditorHelpInstallation Install(EditorPlugin host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+
+        var installation = new EditorHelpInstallation(host);
+        foreach (var plugin in installation._inspectorPlugins) { host.AddInspectorPlugin(plugin); }
+        return installation;
+    }
+
+    public void Uninstall()
+    {
+        foreach (var plugin in _inspectorPlugins) { _host.RemoveInspectorPlugin(plugin); }
+    }
+}
+#endif

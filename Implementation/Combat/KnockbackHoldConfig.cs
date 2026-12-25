@@ -29,7 +29,7 @@ public partial class KnockbackHoldConfig : Resource, IResourceConfigurationWarni
     [Export(PropertyHint.Range, "0.01,2,0.01,or_greater,suffix:s")] public float MaxSeconds { get => _maxSeconds; set { _maxSeconds = value; EmitChanged(); } }
     private float _maxSeconds = 0.2f;
     /// <summary>A true blackboard bool prevents or ends the pause. Empty disables suppression; committed attacks may freeze.</summary>
-    [Export] public StringName SuppressWhileFlagKey { get => _suppressWhileFlagKey; set { _suppressWhileFlagKey = value; EmitChanged(); } }
+    [Export, BBKey] public StringName SuppressWhileFlagKey { get => _suppressWhileFlagKey; set { _suppressWhileFlagKey = value; EmitChanged(); } }
     private StringName _suppressWhileFlagKey = "";
 
     public string[] GetResourceConfigurationWarnings()

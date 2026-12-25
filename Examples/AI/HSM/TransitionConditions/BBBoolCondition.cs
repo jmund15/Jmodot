@@ -15,7 +15,7 @@ public partial class BBBoolCondition : TransitionCondition
     /// <summary>
     /// The key/name of the variable on the blackboard to check.
     /// </summary>
-    [Export, RequiredExport] public StringName BBSignature { get; private set; } = null!;
+    [Export, BBKey, RequiredExport] public StringName BBSignature { get; private set; } = null!;
     [Export] public bool Value { get; private set; }
     public override bool Check(Node agent, IBlackboard bb)
     {

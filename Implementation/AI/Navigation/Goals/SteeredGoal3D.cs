@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Goals;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using Core.AI;
 using Core.AI.BB;
@@ -32,7 +33,7 @@ public abstract partial class SteeredGoal3D : TargetedMovementGoal3D
     /// positive this goal's pull is suppressed; it keeps running and still owns its completion.
     /// Empty means never suppressed.
     /// </summary>
-    [Export] public StringName? SuppressWhileZoneKey { get; private set; }
+    [Export, BBKey] public StringName? SuppressWhileZoneKey { get; private set; }
 
     public sealed override bool Steers => true;
 

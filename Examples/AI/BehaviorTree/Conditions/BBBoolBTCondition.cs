@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared.Attributes;
 using Core.AI.BehaviorTree.Conditions;
 using Implementation.Shared;
 
@@ -16,7 +17,7 @@ public partial class BBBoolBTCondition : BTCondition
     /// <summary>
     /// The BB key to check.
     /// </summary>
-    [Export]
+    [Export, BBKey]
     public StringName BBKey { get; private set; } = new("");
 
     /// <summary>
