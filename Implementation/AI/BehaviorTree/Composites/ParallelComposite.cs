@@ -20,7 +20,7 @@ public partial class ParallelComposite : CompositeTask
 
     /// <summary>Whether one child succeeding, or all of them, makes this step succeed.</summary>
     [Export] public Policy SuccessPolicy { get; private set; } = Policy.RequireOne;
-    /// <summary>Whether one child failing, or all of them, makes this step fail.</summary>
+    /// <summary>Whether one child failing, or all of them, makes this step fail. The step also fails when every child has ended and it has not succeeded.</summary>
     [Export] public Policy FailurePolicy { get; private set; } = Policy.RequireOne;
 
     /// <summary>
@@ -131,6 +131,12 @@ public partial class ParallelComposite : CompositeTask
             Status = TaskStatus.Failure;
         }
         if (FailurePolicy == Policy.RequireAll && failureCount == ChildTasks.Count)
+        {
+            Status = TaskStatus.Failure;
+        }
+
+        // Every child has ended and neither policy was met: the step did not succeed.
+        if (Status == TaskStatus.Running && successCount + failureCount == ChildTasks.Count)
         {
             Status = TaskStatus.Failure;
         }
