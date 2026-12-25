@@ -18,7 +18,10 @@ public partial class BBBoolCondition : AICondition
     /// The key/name of the variable on the blackboard to check.
     /// </summary>
     [Export, BBKey, RequiredExport] public StringName BBSignature { get; private set; } = null!;
+
+    /// <summary>Ticked: passes while the value is on. Unticked: passes while it is off. A key nothing has written never passes, and logs a warning.</summary>
     [Export] public bool Value { get; private set; }
+
     public override bool Check(Node agent, IBlackboard bb)
     {
         if (!bb.TryGet<bool>(BBSignature, out var bbVal))

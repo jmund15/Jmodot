@@ -14,9 +14,11 @@ public partial class VelocityMagnitudeCondition2D : AICondition
         => $"Speed {_numericalCondition.InWords()} {RowWords.Number(_velocityThreshold)}";
 
     /// <summary>The speed to compare against, in pixels per second. Speed counts every direction.</summary>
-    /// <summary>How the creature's speed is compared with the threshold. Below passes while it is slower, Above while it is faster.</summary>
     [Export] private float _velocityThreshold;
+
+    /// <summary>How the creature's speed is compared with the threshold. Below passes while it is slower, Above while it is faster.</summary>
     [Export] private NumericalConditionType _numericalCondition;
+
     public override bool Check(Godot.Node agent, IBlackboard bb)
     {
         var charController = bb.Get<ICharacterController2D>(BBDataSig.CharacterController)!;

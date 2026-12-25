@@ -17,6 +17,7 @@ using Shared;
 [GlobalClass, Tool]
 public partial class SquadDirectiveCondition : AICondition
 {
+    /// <summary>The squad order this check waits for. Picking a family of orders also matches every order under it.</summary>
     [Export, RequiredExport]
     private SquadDirectiveDefinition _directive = null!;
 

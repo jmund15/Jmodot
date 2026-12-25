@@ -11,10 +11,12 @@ using Jmodot.Core.Shared.Attributes;
 public partial class InputIntentVector2MagnitudeCondition : AICondition
 {
     /// <summary>The two-axis input this check reads, such as movement. A creature that gives no such input never passes.</summary>
-    /// <summary>How far the input is pushed, to compare against: 0 is not at all, 1 is all the way.</summary>
-    /// <summary>How the push is compared with the magnitude above. Above 0 means any push at all.</summary>
     [Export, RequiredExport] private InputAction _requiredAction = null!;
+
+    /// <summary>How far the input is pushed, to compare against: 0 is not at all, 1 is all the way.</summary>
     [Export] private float _requiredIntentMagnitude;
+
+    /// <summary>How the push is compared with the magnitude above. Above 0 means any push at all.</summary>
     [Export] private NumericalConditionType _numericalCondition;
 
     public override string RowText
