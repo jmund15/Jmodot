@@ -1268,8 +1268,6 @@ internal static class GraphGenerator
                 return;
             }
 
-            int depth = this.DrawCount(spec.Depth, fallback: 1, "branch", "depth");
-
             // A branch with fanout 0 grows no children — a degenerate "branch" that silently breaks
             // Count.Min's promise of at least one branch. FanOut.Min defaults to 0 (an unset IntRange),
             // so this single per-floor draw can roll 0 and zero EVERY branch on the floor. Floor the
@@ -1284,7 +1282,7 @@ internal static class GraphGenerator
             // stateless picker re-selecting the same doomed node every iteration.
             if (this._advisor != null)
             {
-                this.LayBranchesValidated(spec, count, depth, fanout, weights, constraints);
+                this.LayBranchesValidated(spec, count, fanout, weights, constraints);
                 return;
             }
 
@@ -1300,7 +1298,7 @@ internal static class GraphGenerator
                 }
 
                 int before = this._g.NodeCount;
-                this.GrowBranch(anchors, depth, fanout, weights, constraints, b);
+                this.GrowBranch(anchors, this.DrawDepth(spec, b), fanout, weights, constraints, b);
                 if (this._g.NodeCount > before)
                 {
                     grown++;
@@ -1322,7 +1320,7 @@ internal static class GraphGenerator
         // the retry-across-distinct-anchors the stateless PickBranchAnchor lacked. Candidate order is
         // graph-insertion (deterministic); a good anchor with spare ports left can host later branches too.
         private void LayBranchesValidated(
-            BranchSpec spec, int count, int depth, int fanout,
+            BranchSpec spec, int count, int fanout,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
         {
             var candidates = this._g.Nodes
@@ -1333,6 +1331,12 @@ internal static class GraphGenerator
             int grown = 0;
             for (int b = 0; b < count; b++)
             {
+                int depth = this.DrawDepth(spec, b);
+                if (depth <= 0)
+                {
+                    continue; // an empty branch says nothing about the anchors, so none may be written off for it
+                }
+
                 bool placed = false;
                 foreach (GraphNode anchor in candidates)
                 {
@@ -1367,6 +1371,9 @@ internal static class GraphGenerator
                     $"Grew {grown} branches; BranchSpec.Count.Min is {branchMin}."));
             }
         }
+
+        private int DrawDepth(BranchSpec spec, int branch)
+            => this.DrawCount(spec.Depth, fallback: 1, "branch", $"depth{Sep}{branch}");
 
         // rootOrdinal = the b-th branch growth (the LayBranches loop index); the whole tree under this
         // root shares it, even when a branch roots on a node an earlier branch created. anchors = the open
