@@ -59,7 +59,7 @@ internal sealed class PinnedNeighborPass
     // Null once the neighbor is attached and laid. A door the layout has no place beside is left out, and the next tried.
     private string? AttachBeside(GraphNode host, INodeTemplate neighbor, int index, in RoomRules rules)
     {
-        var refused = new RefusedPairs();
+        var refused = new RefusedJoins();
         while (true)
         {
             int ordinal = this._draw.Ordinal;
@@ -80,7 +80,7 @@ internal sealed class PinnedNeighborPass
 
             this._graph.RollbackTo(checkpoint);
             this._draw.Ordinal = ordinal;
-            refused.Add(joined.Value.From!, neighbor);
+            refused.Add(joined.Value);
         }
     }
 }

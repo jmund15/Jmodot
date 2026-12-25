@@ -55,9 +55,9 @@ internal sealed class PathDraw
         var rooms = new List<GraphNode>(length);
         var joined = new List<JoinedRoom>(length);
 
-        // Per place: the graph before its room, and the pairs not drawn there while the rooms before it stay.
+        // Per place: the graph before its room, and the joins not drawn there while the rooms before it stay.
         var before = new List<PartialGraph.GraphCheckpoint> { this._graph.Checkpoint() };
-        var refused = new List<RefusedPairs> { new() };
+        var refused = new List<RefusedJoins> { new() };
         int deadEnds = 0;
 
         while (true)
@@ -74,7 +74,7 @@ internal sealed class PathDraw
                 if (!closing)
                 {
                     before.Add(this._graph.Checkpoint());
-                    refused.Add(new RefusedPairs());
+                    refused.Add(new RefusedJoins());
                     continue;
                 }
 
@@ -102,10 +102,10 @@ internal sealed class PathDraw
                 refused.RemoveAt(place);
             }
 
-            // A dead end: the last room is taken back, and its pair is not drawn there again.
+            // A dead end: the last room is taken back, and it is not joined there that way again.
             int last = rooms.Count - 1;
             this._graph.RollbackTo(before[last]);
-            refused[last].Add(joined[last].From!, rooms[last].Template);
+            refused[last].Add(joined[last]);
             rooms.RemoveAt(last);
             joined.RemoveAt(last);
             if (++deadEnds > StepsPerTry)

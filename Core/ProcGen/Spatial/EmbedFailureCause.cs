@@ -3,10 +3,8 @@ namespace Jmodot.Core.ProcGen.Spatial;
 /// <summary>
 ///     Typed cause for a failed embed, carried on <see cref="FloorEmbedResult" />. The pipeline maps
 ///     <c>(FailureCause, FailingNodeId)</c> onto <see cref="Graph.Violation" /> at publish — that
-///     mapping site is the only place embed failures become violations. Re-roll semantics are
-///     parity-conditional and live in the pipeline, not the embedder: <see cref="ClosureParity" />
-///     against a provably parity-uniform pool is seed-independent (fail fast, no re-roll);
-///     <see cref="SpaceTight" /> and <see cref="NoBinding" /> re-roll normally in all cases.
+///     mapping site is the only place embed failures become violations. The pipeline draws the floor again after any of
+///     them, up to its attempt budget.
 /// </summary>
 public enum EmbedFailureCause
 {

@@ -18,7 +18,7 @@ using Jmodot.Implementation.ProcGen.Spatial;
 internal sealed class LoopPass
 {
     /// <summary>Pairs of ends one loop is tried on; a pair the layout was never asked about does not count.</summary>
-    internal const int PairsPerLoop = 5;
+    internal const int PairsPerLoop = 10;
 
     /// <summary>
     ///     Pairs of ends with no route at all that one loop gives up after. Without it, rooms that can open a loop and

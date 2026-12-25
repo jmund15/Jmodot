@@ -22,8 +22,8 @@ internal sealed class BranchPass
     private readonly FloorDice _dice;
     private readonly int _budgetMax;
 
-    // A (door, room) pair the layout refused. Rooms are only added to a layout, so it stays refused.
-    private readonly RefusedPairs _refused = new();
+    // The joins the layout refused. Rooms are only added to a layout, so they stay refused.
+    private readonly RefusedJoins _refused = new();
 
     internal BranchPass(RoomDraw draw, PartialGraph graph, ILayoutSession layout, FloorDice dice, int budgetMax)
     {
@@ -95,7 +95,7 @@ internal sealed class BranchPass
         }
     }
 
-    // Draws a room for one of the doors on offer until the layout has a place for it. A pair it refuses leaves the draw.
+    // Draws a room for one of the doors on offer until the layout has a place for it. A join it refuses leaves the draw.
     private JoinedRoom? Place(Func<int, IReadOnlyList<PortSlot>> doorsOfTry, in RoomRules rules, EdgeProvenance madeBy)
     {
         for (int tried = 0; tried < TriesPerRoom && this._graph.NodeCount < this._budgetMax; tried++)
@@ -114,7 +114,7 @@ internal sealed class BranchPass
 
             this._graph.RollbackTo(checkpoint);
             this._draw.Ordinal = ordinal;
-            this._refused.Add(joined.From!, joined.Room.Template);
+            this._refused.Add(joined);
         }
 
         return null;

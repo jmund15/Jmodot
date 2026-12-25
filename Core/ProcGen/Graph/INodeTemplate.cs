@@ -14,8 +14,8 @@ public interface INodeTemplate
     StringName TemplateId { get; }
 
     /// <summary>
-    ///     The connection points this template exposes. A drawn room is entered by its first door that fits, so the door
-    ///     order of a two-door corner sets which way it turns.
+    ///     The connection points this template exposes. A drawn room may be entered by any door that fits; a pinned room, or
+    ///     a pin's required neighbour, by its first that does, so the door order says which side of a set piece is its front.
     /// </summary>
     IReadOnlyList<IGraphPort> Ports { get; }
 
