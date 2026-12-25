@@ -113,6 +113,24 @@ public static class AtomicFileHelper
     public static Error WriteText(string path, string text) => Retry(() => TryWriteText(path, text));
 
     /// <summary>
+    /// Copies <paramref name="from"/> to <paramref name="to"/> and leaves <paramref name="from"/> where it is. The copy
+    /// is written under <see cref="MakePartPath"/> and then renamed, so no load ever reads half of it.
+    /// <paramref name="to"/> must not exist.
+    /// </summary>
+    public static Error CopyWhole(string from, string to)
+    {
+        var partPath = MakePartPath(to);
+        var err = Retry(() => TryCopy(from, partPath));
+        if (err == Error.Ok)
+        {
+            err = RenameWithRetry(partPath, to);
+        }
+
+        CleanupTemp(partPath);
+        return err;
+    }
+
+    /// <summary>
     /// Finishes an interrupted write: when <paramref name="userPath"/> is missing and its temp copy exists, renames
     /// the copy into place and returns the result. Null when there is nothing to recover. A load passes
     /// <see cref="LoadRetryCount"/>, because the copy is the newest save and another program can hold it too.
@@ -156,12 +174,18 @@ public static class AtomicFileHelper
         }
     }
 
-    private static Error TryWriteText(string path, string text)
+    private static Error TryWriteText(string path, string text) => TryWriteBytes(path, () => Encoding.UTF8.GetBytes(text));
+
+    private static Error TryCopy(string from, string to)
+        => TryWriteBytes(to, () => File.ReadAllBytes(ProjectSettings.GlobalizePath(from)));
+
+    private static Error TryWriteBytes(string path, Func<byte[]> content)
     {
         try
         {
+            var bytes = content();
             using var stream = File.Create(ProjectSettings.GlobalizePath(path));
-            stream.Write(Encoding.UTF8.GetBytes(text));
+            stream.Write(bytes);
             stream.Flush(flushToDisk: true);
             return Error.Ok;
         }

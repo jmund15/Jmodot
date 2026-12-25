@@ -23,7 +23,7 @@ using Jmodot.Implementation.Shared;
 /// </para>
 /// <para>
 /// A <c>durable</c> save keeps its previous version as <see cref="AtomicFileHelper.MakeBackupPath"/>, and a load that
-/// cannot use the main file takes that backup. A backup that cannot be replaced stays as it is and does not stop a
+/// cannot use the main file takes that backup and copies it into the main file's place. A backup that cannot be replaced stays as it is and does not stop a
 /// write. An earlier set-aside file is never replaced.
 /// </para>
 /// <para>
@@ -158,7 +158,7 @@ public sealed class VersionedResourceFile<T> where T : Resource, ISchemaVersione
         // A main file or temp copy still here could not be set aside, and the backup stays where it is.
         var err = AtomicResourceFile.Exists(this.Path)
             ? Error.AlreadyExists
-            : AtomicFileHelper.RenameWithRetry(this._backupPath, this.Path);
+            : AtomicFileHelper.CopyWhole(this._backupPath, this.Path);
         this.Warn(err == Error.Ok
             ? $"'{this.Path}' was missing or unusable; restored the last good save from '{this._backupPath}'."
             : $"'{this.Path}' was missing or unusable; loaded '{this._backupPath}' but could not restore it: {err}");
