@@ -38,17 +38,9 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         return Capture(failure ?? EmitResult(topology, infos, state), state);
     }
 
-    /// <summary>
-    ///     Opens a progressive embedding session: the returned <see cref="ILayoutAdvisor" /> embeds +
-    ///     freezes <paramref name="backbone" /> immediately, then answers geometric queries and
-    ///     trial-commits decorations for the generator. See <see cref="ILayoutAdvisor" />.
-    /// </summary>
-    public ILayoutAdvisor BeginSession(
-        IFloorGraph backbone,
-        GeometryEnvelope envelope,
-        EmbedderSettings settings,
-        ConnectorRules rules)
-        => new LayoutSession(this, backbone, envelope, settings, rules);
+    /// <inheritdoc />
+    public IFloorLayoutSession BeginSession(GeometryEnvelope envelope, EmbedderSettings settings, ConnectorRules rules)
+        => new LayoutSession(this, envelope, settings, rules);
 
     /// <summary>
     ///     Frozen-spine progressive seam (Design A): embeds a backbone sub-graph alone and returns its
@@ -1500,7 +1492,7 @@ public sealed class GridFloorEmbedder : IFloorEmbedder
         return usableFreePorts >= unboundRebindableEdges;
     }
 
-    private static bool OutwardSpanBlocked(CellPose pose, Vector3I footprint, ISpatialPort port, SearchState state)
+    internal static bool OutwardSpanBlocked(CellPose pose, Vector3I footprint, ISpatialPort port, SearchState state)
     {
         WorldSpan span = SpatialPoseMath.SpanOf(pose, footprint, port);
         Vector3I outwardStep = SpatialPoseMath.OutsideStep(span.Face);

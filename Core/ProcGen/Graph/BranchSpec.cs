@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Jmodot.Core.Shared;
-using Jmodot.Implementation.Shared.GodotExceptions;
 
 /// <summary>
 ///     The isolated spec for branches (dead-end offshoots): how many (<see cref="Count" />), how
@@ -14,7 +13,7 @@ using Jmodot.Implementation.Shared.GodotExceptions;
 ///     recursive branch expansion is a generation-time (P3a.6) concern.
 /// </summary>
 [GlobalClass, Tool]
-public sealed partial class BranchSpec : Resource
+public sealed partial class BranchSpec : Resource, IResourceConfigurationWarnings
 {
     /// <summary>Inclusive count of branches to grow off the graph. Null leaves it to the generator default.</summary>
     [ExportGroup("Topology")]
@@ -41,38 +40,16 @@ public sealed partial class BranchSpec : Resource
     public IReadOnlyList<SlotWeight> EffectiveWeights =>
         this.Weights.Where(w => w != null).Cast<SlotWeight>().ToList();
 
-    /// <summary>Per-knob fail-fast: validates <see cref="Count" />, <see cref="Depth" />, <see cref="FanOut" /> (Min≤Max) and rejects null rule-array entries.</summary>
-    public void Validate()
-    {
-        this.Count?.Validate();
-        this.Depth?.Validate();
-        this.FanOut?.Validate();
-        if (this.Count != null && this.Count.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(BranchSpec)}.{nameof(this.Count)}.Min must be non-negative.", this);
-        }
-        if (this.Depth != null && this.Depth.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(BranchSpec)}.{nameof(this.Depth)}.Min must be non-negative.", this);
-        }
-        if (this.FanOut != null && this.FanOut.Min < 0)
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(BranchSpec)}.{nameof(this.FanOut)}.Min must be non-negative.", this);
-        }
-        if (this.Constraints.Any(c => c is null))
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(BranchSpec)}.{nameof(this.Constraints)} contains a null entry (empty Inspector slot).", this);
-        }
-        if (this.Weights.Any(w => w is null))
-        {
-            throw new ResourceConfigurationException(
-                $"{nameof(BranchSpec)}.{nameof(this.Weights)} contains a null entry (empty Inspector slot).", this);
-        }
-    }
+    /// <inheritdoc />
+    public string[] GetResourceConfigurationWarnings()
+        => new[]
+            {
+                this.Count?.CountFault(nameof(this.Count)),
+                this.Depth?.CountFault(nameof(this.Depth)),
+                this.FanOut?.CountFault("Fan Out"),
+            }
+            .OfType<string>()
+            .ToArray();
 
     #region Test Helpers
 #if TOOLS

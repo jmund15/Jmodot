@@ -15,26 +15,27 @@ using Jmodot.Core.Shared;
 public sealed partial class DepthRangeConstraint : SlotConstraint
 {
     /// <summary>
-    ///     Inclusive depth window. Unassigned (null) disables the rule entirely; a bound of
-    ///     <c>&lt;= 0</c> removes that side of the window (no floor / no ceiling).
+    ///     Inclusive depth window for side rooms and loop rooms; the main path ignores it, having a room at every depth.
+    ///     Unassigned (null) disables the rule entirely; a bound of <c>&lt;= 0</c> removes that side of the window (no
+    ///     floor / no ceiling).
     /// </summary>
     [Export] public IntRange? Range { get; set; }
 
     public override bool RequiresMetrics => true;
 
-    internal override bool IsAdmissible(in Placement p, PartialGraph g)
+    public override bool IsAdmissible(in Placement p, IGraphView g)
     {
         if (this.Range == null)
         {
             return true;
         }
 
-        if (!g.TryGetMetrics(out var metrics))
+        if (p.Slot is not { } slot || !g.TryGetMetrics(out var metrics))
         {
             return true;
         }
 
-        int depth = metrics.DistanceFromSource(p.Slot.AnchorNode) + 1;
+        int depth = metrics.DistanceFromSource(slot.AnchorNode) + 1;
 
         if (this.Range.Min > 0 && depth < this.Range.Min)
         {

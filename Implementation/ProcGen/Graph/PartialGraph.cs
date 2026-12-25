@@ -2,21 +2,25 @@ namespace Jmodot.Implementation.ProcGen.Graph;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using Jmodot.Core.ProcGen;
 using Jmodot.Core.ProcGen.Graph;
+using Jmodot.Core.ProcGen.Spatial;
+using Jmodot.Implementation.ProcGen.Spatial;
 
 /// <summary>
 ///     The mutable floor-graph builder the generator (P3a.6) drives to incrementally construct a
 ///     floor. HAS-A the shipped immutable kernel types (<see cref="GraphNode" /> / <see cref="GraphEdge" />)
 ///     — it is NOT itself an <see cref="IFloorGraph" />; <see cref="ToFloorGraph" /> produces one on demand.
-///     Plain CLR (no Godot base), pure-engine: no rules, config, or geometry live here.
+///     Plain CLR (no Godot base): no rules or config live here. It also answers where each room sits.
 ///     <para>
 ///         Determinism discipline: all membership / duplicate / open-port detection is by ordered linear
 ///         value-scan (never a reference-keyed <see cref="HashSet{T}" />), mirroring the shipped
 ///         GraphAnalyzer. Floor scale is &lt;100 nodes, so O(N)/O(E) scans are free.
 ///     </para>
 /// </summary>
-internal sealed class PartialGraph
+internal sealed class PartialGraph : IGraphView
 {
     // ASCII unit separator U+001F — same delimiter discipline as GraphSignature/CandidateSlot, so a
     // SplitEdge-derived node id can never have its segment boundary forged by id content.
@@ -36,9 +40,24 @@ internal sealed class PartialGraph
     // state (lets rule tests drive PartialGraph pre-spine). Only ever set under #if TOOLS.
     private IGraphMetrics? _mockMetrics;
 
+    private readonly ILayoutSession? _layout;
+
+    // Where each room with a size would sit by its doors alone; made once, when it joins.
+    private readonly Dictionary<StringName, CellPlacement> _guesses = new();
+
+    /// <param name="layout">Where rooms really sit, for the rules that ask; null when nothing lays this graph.</param>
+    internal PartialGraph(ILayoutSession? layout = null)
+    {
+        this._layout = layout;
+    }
+
     public IReadOnlyList<GraphNode> Nodes => this._nodes;
 
     public IReadOnlyList<GraphEdge> Edges => this._edges;
+
+    IReadOnlyList<IGraphNode> IGraphView.Nodes => this._nodes;
+
+    IReadOnlyList<IGraphEdge> IGraphView.Edges => this._edges;
 
     public int NodeCount => this._nodes.Count;
 
@@ -59,6 +78,11 @@ internal sealed class PartialGraph
 
         var node = new GraphNode(id, template);
         this._nodes.Add(node);
+        if (this._nodes.Count == 1 && template is ISpatialNodeTemplate entrance)
+        {
+            this._guesses[id] = new CellPlacement(Vector3I.Zero, YawQuadrant.Yaw0, entrance.FootprintCells);
+        }
+
         this.Invalidate();
         return node;
     }
@@ -92,6 +116,7 @@ internal sealed class PartialGraph
 
         var edge = new GraphEdge(from, fromPort.Name, to, toPort.Name, gated, traversal, provenance);
         this._edges.Add(edge);
+        this.Guess(from, fromPort, to, toPort);
         this.Invalidate();
         return edge;
     }
@@ -129,6 +154,7 @@ internal sealed class PartialGraph
         this._edges.RemoveAt(idx);
         this._edges.Add(firstHalf);
         this._edges.Add(secondHalf);
+        this.Guess(edge.From, edge.From.Template.Ports.First(port => port.Name == edge.FromPort), inserted, insert.Ports[0]);
 
         this.Invalidate();
         return inserted;
@@ -181,6 +207,10 @@ internal sealed class PartialGraph
         return true;
     }
 
+    /// <inheritdoc />
+    public bool TryGetPlacement(StringName room, out CellPlacement placement)
+        => this._layout?.TryGetPlacement(room, out placement) == true || this._guesses.TryGetValue(room, out placement);
+
     /// <summary>An append-position snapshot for <see cref="RollbackTo" /> — opaque node/edge counts.</summary>
     internal readonly record struct GraphCheckpoint(int NodeCount, int EdgeCount);
 
@@ -198,6 +228,11 @@ internal sealed class PartialGraph
         {
             throw new ArgumentOutOfRangeException(
                 nameof(checkpoint), "Checkpoint is not a prefix of the current builder state.");
+        }
+
+        for (int i = checkpoint.NodeCount; i < this._nodes.Count; i++)
+        {
+            this._guesses.Remove(this._nodes[i].Id);
         }
 
         this._edges.RemoveRange(checkpoint.EdgeCount, this._edges.Count - checkpoint.EdgeCount);
@@ -267,6 +302,38 @@ internal sealed class PartialGraph
 
     private void Invalidate() => this._snapshot = null;
 
+    // A room is guessed from the door it joins of the room it joins. A join that closes a loop gives the loop's last room
+    // a second neighbour, and the room is guessed from whichever of the two joined first: that keeps a loop's end beside
+    // the main path it returns to.
+    private void Guess(IGraphNode from, IGraphPort fromPort, IGraphNode to, IGraphPort toPort)
+    {
+        if (this._guesses.ContainsKey(to.Id))
+        {
+            IGraphNode? before = this._edges.FirstOrDefault(edge => edge.To.Id == from.Id)?.From;
+            if (before == null || this.JoinOrder(to) >= this.JoinOrder(before))
+            {
+                return;
+            }
+
+            this._guesses.Remove(from.Id);
+            (from, fromPort, to, toPort) = (to, toPort, from, fromPort);
+        }
+
+        if (to.Template is not ISpatialNodeTemplate room)
+        {
+            return;
+        }
+
+        this.TryGetPlacement(from.Id, out CellPlacement at);
+        CellPose? abutting = from.Template is ISpatialNodeTemplate joined && fromPort is ISpatialPort a && toPort is ISpatialPort b
+            ? SpatialPoseMath.AbutPose(new CellPose(at.OriginCells, at.Yaw), joined.FootprintCells, a, b, room.FootprintCells)
+            : null;
+
+        // Doors that cannot face each other still get an answer: the place of the room joined.
+        CellPose pose = abutting ?? new CellPose(at.OriginCells, YawQuadrant.Yaw0);
+        this._guesses[to.Id] = new CellPlacement(pose.Origin, pose.Yaw, SpatialPoseMath.RotateSize(room.FootprintCells, pose.Yaw));
+    }
+
     #region Test Helpers
 #if TOOLS
     /// <summary>Injects (or, with <c>null</c>, clears) a metrics mock that <see cref="TryGetMetrics" />
@@ -277,6 +344,8 @@ internal sealed class PartialGraph
     internal bool HasMetricsSnapshotForTest => this._snapshot != null;
 #endif
     #endregion
+
+    private int JoinOrder(IGraphNode room) => this._nodes.FindIndex(node => node.Id == room.Id);
 
     private GraphNode? FindNodeById(StringName id)
     {

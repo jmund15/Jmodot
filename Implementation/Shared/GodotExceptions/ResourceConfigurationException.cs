@@ -23,6 +23,12 @@ public class ResourceConfigurationException : GodotConfigurationException
     {
     }
 
+    /// <summary>For configuration a code object holds, which names no Resource of its own; it is named by its type.</summary>
+    public ResourceConfigurationException(string message, object config)
+        : base(message, config is Resource resource ? LabelOf(resource) : config.GetType().Name)
+    {
+    }
+
     private static string LabelOf(Resource resource)
         => string.IsNullOrEmpty(resource.ResourceName) ? resource.DisplayLabel() : resource.ResourceName;
 }
