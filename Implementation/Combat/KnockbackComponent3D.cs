@@ -1,6 +1,5 @@
 using Godot;
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Jmodot.Core.Components;
 using Jmodot.Core.AI.BB;
@@ -481,14 +480,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	#region CONFIGURATION_WARNINGS
 
 	public override string[] _GetConfigurationWarnings()
-	{
-		var warnings = new List<string>();
-		warnings.AddRange(ConfigWarnings.SetupFaults(this));
-		// Dependencies are retrieved from Blackboard at runtime; no scene-time validation needed.
-		if (RepeatFactor is <= 0f or > 1f) { warnings.Add("RepeatFactor must be in (0, 1]."); }
-		if (PopMaxSpeed < 0f) { warnings.Add("PopMaxSpeed must be >= 0."); }
-		return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
-	}
+		=> ConfigWarnings.SetupFaults(this).Concat(base._GetConfigurationWarnings() ?? []).ToArray();
 
 	#endregion
 
