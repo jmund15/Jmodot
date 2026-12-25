@@ -46,4 +46,25 @@ public abstract partial class AttachmentAnchorProfile3D : Resource
         IReadOnlyList<Vector3> occupied,
         float footprint,
         Func<float> nextUnitFloat);
+
+    /// <summary>
+    /// Where the entity of a rider holding <paramref name="pose"/> stands right now so its art lands on
+    /// <paramref name="host"/>'s body. False when this rule has no answer; the rider then rides at the host's own
+    /// origin, which is right for the host the pose art was drawn over.
+    /// </summary>
+    /// <param name="host">The entity being ridden.</param>
+    /// <param name="pose">The pose the rider holds.</param>
+    /// <param name="mirrored">True while the rider's art is mirrored to follow the host's facing.</param>
+    /// <param name="worldPosition">The rider entity's world position when this answers true.</param>
+    public virtual bool TrySeatPose(Node3D host, AttachPose pose, bool mirrored, out Vector3 worldPosition)
+    {
+        worldPosition = Vector3.Zero;
+        return false;
+    }
+
+    /// <summary>
+    /// The sorting offset a rider's <paramref name="art"/> needs so <paramref name="host"/>'s body is not drawn over it. 0
+    /// under a rule that seats no pose: that art was drawn over the host and already sorts with it.
+    /// </summary>
+    public virtual float SortingLeadFor(Node3D host, SpriteBase3D art) => 0f;
 }

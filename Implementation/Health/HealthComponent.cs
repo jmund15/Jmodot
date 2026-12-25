@@ -483,13 +483,16 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
 
         OnHealthChanged.Invoke(eventArgs);
 
-        if (eventArgs.HealthDelta < 0)
+        if (kind != DamageKind.Rescale)
         {
-            OnDamaged.Invoke(eventArgs);
-        }
-        else
-        {
-            OnHealed.Invoke(eventArgs);
+            if (eventArgs.HealthDelta < 0)
+            {
+                OnDamaged.Invoke(eventArgs);
+            }
+            else
+            {
+                OnHealed.Invoke(eventArgs);
+            }
         }
 
         // --- State Transition Logic ---
@@ -535,17 +538,14 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
 
         OnMaxHealthChanged.Invoke(newMaxHealth);
 
-        // Stat-driven max-HP scaling is a Reaction-class change, not Direct impact —
-        // visual feedback subscribers (HitFlash, etc.) filter on Kind=Direct and would
-        // otherwise misclassify a debuff as a hit.
         if (ChangeHealthOnMaxChange)
         {
             float healthPercentage = previousMaxHealth > 0 ? _currentHealth / previousMaxHealth : 1f;
-            SetHealth(newMaxHealth * healthPercentage, this, DamageKind.Reaction);
+            SetHealth(newMaxHealth * healthPercentage, this, DamageKind.Rescale);
         }
         else
         {
-            SetHealth(_currentHealth, this, DamageKind.Reaction);
+            SetHealth(_currentHealth, this, DamageKind.Rescale);
         }
     }
 

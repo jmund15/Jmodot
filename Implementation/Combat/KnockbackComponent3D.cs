@@ -9,6 +9,7 @@ using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Combat.Reactions;
 using Jmodot.Core.Stats;
 using Jmodot.Core.Health;
+using Jmodot.Core.Movement;
 using Jmodot.Core.Visual.Animation.Sprite;
 using Jmodot.Implementation.Actors;
 using Jmodot.Implementation.AI.BB;
@@ -37,6 +38,9 @@ namespace Jmodot.Implementation.Combat;
 ///   releases it and applies the pending push.
 /// - BBDataSig.AnimationOrchestrator (IAnimationOrchestrator) — frozen for the hold's duration;
 ///   absent, only the drive freezes.
+/// - BBDataSig.CharacterController (ICharacterController3D) — read by <see cref="VerticalPop"/> so a
+///   body already rising is not lifted past <see cref="PopMaxSpeed"/>; absent, only pushes not yet
+///   landed count.
 /// - <see cref="Hold"/>'s SuppressWhileFlagKey (bool) — read each physics tick while holding;
 ///   true prevents or ends a hold.
 /// </summary>
@@ -65,6 +69,9 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	private CombatantComponent _combatant = null!;
 	private IStatProvider? _statProvider; // Soft dep — null is acceptable for ConstantFloatDefinition users.
 	private CombatLog? _combatLog;        // Soft dep — null is acceptable for HSM-less receivers.
+	private ICharacterController3D? _controller; // Soft dep — see the class summary.
+	private float _queuedLift;
+	private ulong _queuedLiftFlush;
 
 	#endregion
 
@@ -117,8 +124,17 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// <summary>Share of the horizontal velocity-delta added as lift.</summary>
 	[Export(PropertyHint.Range, "0,1,0.05")] public float PopFactor { get; private set; } = 0.25f;
 
-	/// <summary>Cap on the lift speed (m/s), whatever the push or the mass.</summary>
+	/// <summary>
+	/// Cap on the upward speed a lift may give (m/s), whatever the push, the mass or how many pushes land: a body
+	/// already rising is only topped up to it.
+	/// </summary>
 	[Export(PropertyHint.Range, "0,10,0.1,suffix:m/s")] public float PopMaxSpeed { get; private set; } = 1.5f;
+
+	/// <summary>
+	/// Only a hit carrying one of these tags lifts the body. Empty = every push lifts. A push that comes with no
+	/// hit (a direct <see cref="ApplyKnockback(Vector3, float, Node, bool)"/> call) carries no tags.
+	/// </summary>
+	[Export] public Godot.Collections.Array<CombatTag> PopTags { get; private set; } = new();
 
 	private KnockbackHoldConfig? _hold;
 	/// <summary>Optional victim-only pause before launch. Empty applies pushes immediately without freezing.</summary>
@@ -257,7 +273,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		if (result is not IForceCarrier carrier || carrier.Force <= 0f) { return; }
 
 		var preserveVertical = (result as KnockbackResult)?.PreserveVertical ?? false;
-		Apply(carrier.Direction, carrier.Force, result.Source, preserveVertical, result.Sustained);
+		Apply(carrier.Direction, carrier.Force, result.Source, preserveVertical, result.Sustained, Lifts(result.Tags));
 	}
 
 	/// <summary>
@@ -273,9 +289,12 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// <see cref="PreserveVertical"/>: false here still preserves Y if the receiver asks for it.
 	/// </param>
 	public void ApplyKnockback(Vector3 direction, float incomingForce, Node? attributedSource = null, bool preserveVertical = false)
-		=> Apply(direction, incomingForce, attributedSource, preserveVertical, sustained: false);
+		=> Apply(direction, incomingForce, attributedSource, preserveVertical, sustained: false, Lifts(null));
 
-	private void Apply(Vector3 direction, float incomingForce, Node? attributedSource, bool preserveVertical, bool sustained)
+	private bool Lifts(IEnumerable<CombatTag>? tags)
+		=> PopTags.Count == 0 || (tags != null && tags.Any(PopTags.Contains));
+
+	private void Apply(Vector3 direction, float incomingForce, Node? attributedSource, bool preserveVertical, bool sustained, bool lifts)
 	{
 		if (!float.IsFinite(incomingForce) || incomingForce <= 0f)
 		{
@@ -292,10 +311,11 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		}
 
 		var now = _unscaledSeconds();
+		var liftRoom = PopMaxSpeed - Mathf.Max(0f, UpwardSpeed());
 		var shaping = new KnockbackShaping(
 			Damping: sustained ? 1f : KnockbackPolicy.DampingFactor(now - _lastAppliedAt, RepeatWindowSeconds, RepeatFactor),
-			PopRatio: VerticalPop ? PopFactor : 0f,
-			PopMaxImpulse: PopMaxSpeed * mass);
+			PopRatio: VerticalPop && lifts && liftRoom > 0f ? PopFactor : 0f,
+			PopMaxImpulse: liftRoom * mass);
 		if (!sustained) { _lastAppliedAt = now; }
 		var resolved = KnockbackPolicy.Resolve(direction, incomingForce, stability, PreserveVertical || preserveVertical, shaping);
 		// CharacterBody regime: input is N·s; manual mass-division to convert to velocity-delta (m/s).
@@ -326,7 +346,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		}
 
 		if (!sustained) { ArmFlushStamp(); }
-		_movementProcessor.ApplyImpulse(velocityDelta);
+		QueueImpulse(velocityDelta);
 		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, deltaMagnitude, ValidSource(attributedSource));
 
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={deltaMagnitude:F2}");
@@ -407,10 +427,29 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		LaunchPending(pending, source);
 	}
 
+	/// <summary>The upward speed the body has or is already about to get.</summary>
+	private float UpwardSpeed()
+	{
+		if (IsHolding) { return _held.Delta.Y; }
+		float queued = _movementProcessor.ImpulseFlushCount == _queuedLiftFlush ? _queuedLift : 0f;
+		return queued + (IsAlive(_controller) ? _controller!.Velocity.Y : 0f);
+	}
+
+	private void QueueImpulse(Vector3 delta)
+	{
+		if (_movementProcessor.ImpulseFlushCount != _queuedLiftFlush)
+		{
+			_queuedLift = 0f;
+			_queuedLiftFlush = _movementProcessor.ImpulseFlushCount;
+		}
+		_queuedLift += Mathf.Max(0f, delta.Y);
+		_movementProcessor.ApplyImpulse(delta);
+	}
+
 	private void LaunchPending(Vector3 pending, Node? source)
 	{
 		if (!IsAlive(_movementProcessor)) { return; }
-		_movementProcessor.ApplyImpulse(pending);
+		QueueImpulse(pending);
 		EmitSignal(SignalName.KnockbackApplied, pending.Normalized(), pending.Length(), ValidSource(source));
 	}
 
@@ -454,6 +493,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		// Soft dep — null is acceptable. Receivers without HSM transition conditions (e.g., barrels,
 		// destructibles) won't have a CombatLog attached; the audit-log write becomes a no-op.
 		bb.TryGet(BBDataSig.CombatLog, out _combatLog);
+		bb.TryGet(BBDataSig.CharacterController, out _controller);
 
 		IsInitialized = true;
 		Initialized();
@@ -503,6 +543,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	internal void SetStability(BaseFloatValueDefinition? value) => Stability = value;
 	internal void SetMass(BaseFloatValueDefinition? value) => Mass = value;
 	internal void SetPreserveVertical(bool value) => PreserveVertical = value;
+	internal void SetPopTagsForTesting(params CombatTag[] tags) => PopTags = new(tags);
 	internal void SetShapingForTesting(float windowSeconds, float repeatFactor, bool verticalPop, float popFactor, float popMaxSpeed, Func<double> unscaledSeconds)
 	{
 		RepeatWindowSeconds = windowSeconds;

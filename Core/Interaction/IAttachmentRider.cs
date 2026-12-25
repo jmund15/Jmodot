@@ -44,6 +44,12 @@ public interface IAttachmentRider : IGodotNodeInterface
     /// </remarks>
     AttachPose? DefaultPose { get; }
 
+    /// <summary>
+    /// True while the rider's attach art is mirrored to follow its host's facing. The host seats a pose by it, so the
+    /// picture and the place it sits turn together.
+    /// </summary>
+    bool IsArtMirrored => false;
+
     /// <summary>The host whose anchor this rider is reserving or riding, or null when it holds neither.</summary>
     IAttachmentHost? Host { get; }
 

@@ -37,6 +37,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     private List<IAISensor3D>? _sensors;
 
+    // What the proximity-only sensors feel right now. Never memory: it has no decay and no target choice reads it.
+    private readonly System.Collections.Generic.Dictionary<Node3D, (HashSet<IAISensor3D> Sensors, Perception3DInfo Info)> _nearby = new();
+
     /// <summary>How multiple sensor contributions are combined into a single fused confidence value.</summary>
     [Export] private FusionMode _fusionMode = FusionMode.Additive;
 
@@ -132,6 +135,8 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
     internal void HandleSensorRemoved(IAISensor3D sensor)
     {
+        foreach (var target in this._nearby.Keys.ToList()) { this.LeaveNearby(sensor, target); }
+
         var targetsToRefuse = new List<(Node3D target, Identity identity)>();
 
         foreach (var kvp in this._sensorContributions)
@@ -165,6 +170,12 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             return;
         }
 
+        if (sensor.ProximityOnly)
+        {
+            this.TrackNearby(sensor, percept);
+            return;
+        }
+
         if (!this._sensorContributions.TryGetValue(percept.Target, out var contributions))
         {
             contributions = new System.Collections.Generic.Dictionary<IAISensor3D, SensorContribution>();
@@ -193,6 +204,36 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
         }
 
         this.RefuseAndPush(percept.Target, percept.Identity);
+    }
+
+    private void TrackNearby(IAISensor3D sensor, Percept3D percept)
+    {
+        var target = percept.Target!;
+        if (percept.Confidence <= ConfidenceEpsilon)
+        {
+            this.LeaveNearby(sensor, target);
+            return;
+        }
+
+        if (this._nearby.TryGetValue(target, out var entry))
+        {
+            entry.Info.Update(percept);
+        }
+        else
+        {
+            entry = (new HashSet<IAISensor3D>(), new Perception3DInfo(percept));
+            this._nearby.Add(target, entry);
+        }
+
+        entry.Sensors.Add(sensor);
+    }
+
+    private void LeaveNearby(IAISensor3D sensor, Node3D target)
+    {
+        if (this._nearby.TryGetValue(target, out var entry) && entry.Sensors.Remove(sensor) && entry.Sensors.Count == 0)
+        {
+            this._nearby.Remove(target);
+        }
     }
 
     private void RefuseAndPush(Node3D target, Identity identity)
@@ -422,6 +463,39 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     /// <summary>The active memories in <paramref name="category"/>; a foreach over it allocates nothing.</summary>
     public CategoryMemories GetSensedByCategory(Category category)
         => new(this._memoryByCategory.TryGetValue(category, out var memorySet) ? memorySet : null);
+
+    /// <summary>
+    ///     Everything to keep clear of: what the proximity-only sensors feel right now, then the remembered targets
+    ///     they do not already cover, each target once. <paramref name="category"/> narrows both; null takes all.
+    ///     For spacing, never for choosing a target.
+    /// </summary>
+    public IEnumerable<Perception3DInfo> GetNeighbors(Category? category = null)
+    {
+        // A body freed while felt sends no exit.
+        List<Node3D>? freed = null;
+        foreach (var target in this._nearby.Keys)
+        {
+            if (!IsInstanceValid(target)) { (freed ??= new List<Node3D>()).Add(target); }
+        }
+
+        if (freed != null)
+        {
+            foreach (var target in freed) { this._nearby.Remove(target); }
+        }
+
+        foreach (var entry in this._nearby.Values)
+        {
+            if (category == null || entry.Info.Identity.HasCategory(category)) { yield return entry.Info; }
+        }
+
+        IEnumerable<Perception3DInfo> memories = category == null
+            ? this.GetAllActiveMemories()
+            : this.GetSensedByCategory(category);
+        foreach (var info in memories)
+        {
+            if (!this._nearby.ContainsKey(info.Target)) { yield return info; }
+        }
+    }
 
     /// <summary>
     ///     Finds the most prominent (highest confidence) active memory belonging to a specific category. This is a highly

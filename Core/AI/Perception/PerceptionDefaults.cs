@@ -15,6 +15,10 @@ public static class PerceptionDefaults
     /// </summary>
     public static uint? SightOcclusionMask3D { get; set; }
 
+    /// <summary>How far above each end's origin a sightline runs by default: eye to eye, not feet to feet, so
+    /// floor geometry never blocks it.</summary>
+    public const float SightHeight3D = 1.0f;
+
     /// <summary>Clears every wired default. Intended for test teardown; production code should not call this.</summary>
     internal static void Reset() => SightOcclusionMask3D = null;
 }

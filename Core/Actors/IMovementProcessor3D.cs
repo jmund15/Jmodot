@@ -10,8 +10,9 @@ public interface IMovementProcessor3D : IImpulseReceiver3D
     /// <summary>
     /// Settle-only physics tick for recovery states (WallHit / GroundFall) that must
     /// progress collision but not be re-affected by sustained environmental forces or
-    /// velocity offsets. Applies pending impulses (one-shot) and runs Move(); skips
-    /// the ExternalForceReceiver aggregate. Used to prevent wave-drag feedback loops
+    /// velocity offsets. Applies pending impulses (one-shot), the vertical part of the
+    /// non-capture forces (gravity) and runs Move(); skips the rest of the
+    /// ExternalForceReceiver aggregate. Used to prevent wave-drag feedback loops
     /// during post-capture animation states.
     /// </summary>
     void ProcessImpulsesOnly(float delta);

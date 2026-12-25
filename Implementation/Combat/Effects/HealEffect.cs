@@ -9,18 +9,20 @@ using Health;
 using Shared;
 
 /// <summary>
-/// Combat effect that heals a percentage of the target's max health.
+/// Combat effect that heals a percentage of the target's max health, plus a flat amount.
 /// Created by <see cref="EffectFactories.HealEffectFactory"/>.
 /// </summary>
 public struct HealEffect : ICombatEffect
 {
     public readonly float HealPercent;
+    public readonly float FlatAmount;
     public IEnumerable<CombatTag> Tags { get; private set; }
     public VisualEffect? Visual { get; private init; }
 
-    public HealEffect(float healPercent, VisualEffect? visual = null)
+    public HealEffect(float healPercent, VisualEffect? visual = null, float flatAmount = 0f)
     {
         HealPercent = healPercent;
+        FlatAmount = flatAmount;
         Tags = [];
         Visual = visual;
     }
@@ -33,8 +35,8 @@ public struct HealEffect : ICombatEffect
             return null;
         }
 
-        float amount = health.MaxHealth * HealPercent;
-        if (amount <= 0) { return null; }
+        float amount = health.MaxHealth * HealPercent + FlatAmount;
+        if (!(amount > 0f) || !float.IsFinite(amount)) { return null; }
 
         health.Heal(amount, context.Source);
 
