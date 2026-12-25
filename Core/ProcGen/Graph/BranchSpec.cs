@@ -22,7 +22,7 @@ public sealed partial class BranchSpec : Resource, IResourceConfigurationWarning
     /// <summary>Inclusive per-branch depth (node reach from its attachment point). Null leaves it to the generator default.</summary>
     [Export] public IntRange? Depth { get; private set; }
 
-    /// <summary>Inclusive branching factor (children per branch node). Null leaves it to the generator default.</summary>
+    /// <summary>Inclusive count of rooms that leave each room of a side path, and of side-path rooms that leave the room it starts from. Drawn for each, never below 1; a Depth of 1 has only the second. Null means 1.</summary>
     [Export] public IntRange? FanOut { get; private set; }
 
     /// <summary>Structure-local HARD filters for branch placements (combined with global constraints). Empty slots dropped by <see cref="EffectiveConstraints" />.</summary>

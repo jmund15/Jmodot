@@ -1,17 +1,14 @@
 namespace Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
-///     The structural role a node template plays during routing. A plain CLR enum (never
-///     .tres-authored) so the graph kernel stays pure-CLR. Engine-readable on
-///     <see cref="INodeTemplate" /> so the generator can order routing candidates by role
-///     without downcasting to a concrete template type (the boundary rule forbids the engine
-///     from naming a consumer's template type).
+///     The kind of room a node template is. A plain CLR enum so the graph kernel stays pure-CLR. Engine-readable on
+///     <see cref="INodeTemplate" /> so a rule can bias by kind without downcasting to a concrete template type.
 /// </summary>
 public enum TemplateRole
 {
-    /// <summary>A primary room template — the default.</summary>
+    /// <summary>A main room, the default.</summary>
     Body = 0,
 
-    /// <summary>A bridging/corridor template preferred for connecting bodies along a route.</summary>
+    /// <summary>A corridor or another room that joins main rooms.</summary>
     Connector,
 }
