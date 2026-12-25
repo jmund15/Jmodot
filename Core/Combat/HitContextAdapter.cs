@@ -12,19 +12,22 @@ using Godot;
 /// </summary>
 public static class HitContextAdapter
 {
+    /// <summary>The one map from the 2D plane to the 3D ground plane: x stays x, y becomes z, and up stays empty.</summary>
+    public static Vector3 To3D(Vector2 planar) => new(planar.X, 0f, planar.Y);
+
     public static HitContext To3D(HitContext2D c) => new HitContext
     {
         Attacker = c.Attacker,
         Source = c.Source,
-        HitDirection = new Vector3(c.HitDirection.X, 0f, c.HitDirection.Y),
-        ImpactVelocity = new Vector3(c.ImpactVelocity.X, 0f, c.ImpactVelocity.Y),
-        EpicenterPosition = new Vector3(c.EpicenterPosition.X, 0f, c.EpicenterPosition.Y),
+        HitDirection = To3D(c.HitDirection),
+        ImpactVelocity = To3D(c.ImpactVelocity),
+        EpicenterPosition = To3D(c.EpicenterPosition),
         DistanceFromEpicenter = c.DistanceFromEpicenter,
         Kind = c.Kind,
         HitSeed = c.HitSeed,
         Continuous = c.Continuous,
         ImpactDirection = c.ImpactDirection.HasValue
-            ? new Vector3(c.ImpactDirection.Value.X, 0f, c.ImpactDirection.Value.Y)
+            ? To3D(c.ImpactDirection.Value)
             : null,
     };
 }
