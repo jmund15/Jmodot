@@ -97,6 +97,12 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
             return;
         }
 
+        if (!float.IsFinite(force) || force <= 0f)
+        {
+            JmoLogger.Warning(this, $"Knockback skipped: invalid force={force:F2}.");
+            return;
+        }
+
         var scaledForce = force * StabilityScaling.CalculateResistanceFactor(Stability);
         var impulse = direction * scaledForce;
 
