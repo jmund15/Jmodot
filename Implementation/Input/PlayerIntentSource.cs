@@ -130,6 +130,18 @@ public partial class PlayerIntentSource : IntentSourceNode
     }
 
     /// <summary>
+    ///     Reads the input again and publishes it to both snapshots now, ahead of the next frame. For a change no
+    ///     frame has seen, such as actions let go while the tree is paused: without it the first physics tick after the
+    ///     pause still reads them held. Does nothing while <see cref="IsActive"/> is false.
+    /// </summary>
+    public void Resample()
+    {
+        if (!IsActive) { return; }
+        ProcessFrameUpdateIntentStates();
+        PhysicsFramePublishBuffer();
+    }
+
+    /// <summary>
     ///     Input polling happens in _Process to ensure no inputs are missed.
     /// </summary>
     public override void _Process(double delta)
