@@ -9,8 +9,8 @@ using Godot;
 
 /// <summary>
 /// Nodes built ahead of need and used again. A parked node sits under the pool, disabled and hidden, so it costs no
-/// frame time and is out of the physics world. Take one, place it, then <see cref="Wake"/> it; give it back with
-/// <see cref="Return"/> where it would have been freed. It serves 2D and 3D alike: placing is the caller's.
+/// frame time and is out of the physics world. Take one, place it, then <see cref="PooledNode.Wake"/> it; give it back
+/// with <see cref="Return"/> where it would have been freed. It serves 2D and 3D alike: placing is the caller's.
 /// </summary>
 /// <typeparam name="TKey">What tells one kind of node from another.</typeparam>
 /// <typeparam name="TNode">The root type of the pooled nodes.</typeparam>
@@ -18,9 +18,6 @@ public sealed class NodePool<TKey, TNode>
     where TKey : notnull
     where TNode : Node
 {
-    // What a node was authored with, so that waking gives back exactly that.
-    private static readonly ConditionalWeakTable<TNode, Authored> AuthoredState = new();
-
     private readonly Node _owner;
     private readonly Func<TKey, TNode> _build;
     private readonly int _maxIdle;
@@ -87,21 +84,8 @@ public sealed class NodePool<TKey, TNode>
             stock.Refill();
             return node;
         }
+        stock.Refill();
         return null;
-    }
-
-    /// <summary>Puts a taken node into play. Place it first: it enters the physics world where it stands.</summary>
-    public static void Wake(TNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        if (!AuthoredState.TryGetValue(node, out var authored)) { return; }
-
-        // The node was moved a moment ago, and the physics server hears of that only at the next flush.
-        if (node is Node3D spatial) { spatial.ForceUpdateTransform(); }
-        if (node is Node2D flat) { flat.ForceUpdateTransform(); }
-        SetVisible(node, authored.Visible);
-        node.ProcessMode = authored.ProcessMode;
-        node.ResetPhysicsInterpolation();
     }
 
     /// <summary>
@@ -152,8 +136,10 @@ public sealed class NodePool<TKey, TNode>
     private TNode Build(TKey key)
     {
         var node = _build(key);
-        Disable(node);
+        PooledNode.Park(node);
         _attach(node);
+        // Its _Ready may have switched it on or shown it.
+        PooledNode.Park(node);
         return node;
     }
 
@@ -174,8 +160,8 @@ public sealed class NodePool<TKey, TNode>
 
         try
         {
-            // Disabled before it moves, so that it never stands active in the physics world under the pool.
-            Disable(node);
+            // Parked before it moves, so that it never stands active in the physics world under the pool.
+            PooledNode.Park(node);
             node.GetParent()?.RemoveChild(node);
             _attach(node);
             foreach (var part in node.GetChildrenOfInterface<IPoolResetable>(includeSubChildren: true)) { part.OnPoolReset(); }
@@ -189,31 +175,9 @@ public sealed class NodePool<TKey, TNode>
             return;
         }
 
-        Disable(node);
+        PooledNode.Park(node);
         ticket.State = State.Parked;
         stock.Parked.Push(node);
-    }
-
-    private static void Disable(TNode node)
-    {
-        AuthoredState.GetValue(node, n => new Authored(n.ProcessMode, IsVisible(n)));
-        node.ProcessMode = Node.ProcessModeEnum.Disabled;
-        SetVisible(node, false);
-    }
-
-    private static bool IsVisible(Node node) => node switch
-    {
-        Node3D spatial => spatial.Visible,
-        CanvasItem item => item.Visible,
-        CanvasLayer layer => layer.Visible,
-        _ => true,
-    };
-
-    private static void SetVisible(Node node, bool visible)
-    {
-        if (node is Node3D spatial) { spatial.Visible = visible; }
-        else if (node is CanvasItem item) { item.Visible = visible; }
-        else if (node is CanvasLayer layer) { layer.Visible = visible; }
     }
 
     private enum State
@@ -222,8 +186,6 @@ public sealed class NodePool<TKey, TNode>
         Returning,
         Parked,
     }
-
-    private sealed record Authored(Node.ProcessModeEnum ProcessMode, bool Visible);
 
     private sealed class Ticket
     {
@@ -245,8 +207,6 @@ public sealed class NodePool<TKey, TNode>
         private readonly NodePool<TKey, TNode> _pool;
         private readonly TKey _key;
         private bool _dropped;
-        // The queue that holds this stock, so that a queue that replaces it is asked again.
-        private BuildAheadQueue? _requestedFrom;
 
         public Stock(NodePool<TKey, TNode> pool, TKey key)
         {
@@ -259,16 +219,8 @@ public sealed class NodePool<TKey, TNode>
 
         public NodeClaims<int> Askers { get; }
 
-        public bool WantsMore
-        {
-            get
-            {
-                bool wanted = !_dropped && GodotObject.IsInstanceValid(_pool._owner) && _pool._owner.IsInsideTree()
-                    && Parked.Count < Target;
-                if (!wanted) { _requestedFrom = null; }
-                return wanted;
-            }
-        }
+        public bool WantsMore => !_dropped && GodotObject.IsInstanceValid(_pool._owner) && _pool._owner.IsInsideTree()
+            && Parked.Count < Target;
 
         // A freed asker's share goes at once, though its claim is only released on the next idle step.
         private int Target
@@ -286,10 +238,7 @@ public sealed class NodePool<TKey, TNode>
 
         public void Refill()
         {
-            if (Parked.Count >= Target || BuildAheadQueue.Instance is not { } queue || queue == _requestedFrom) { return; }
-
-            _requestedFrom = queue;
-            queue.Request(this);
+            if (Parked.Count < Target) { BuildAheadQueue.Instance?.Request(this); }
         }
 
         public void BuildNext()

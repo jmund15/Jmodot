@@ -32,7 +32,7 @@ public partial class InputProfileDatabase : Node, Core.Shared.ISceneSingleton<In
     public override void _EnterTree()
     {
         base._EnterTree();
-        if (!Slot.Claim(this)) { QueueFree(); }
+        Slot.Claim(this);
     }
 
     public override void _ExitTree()

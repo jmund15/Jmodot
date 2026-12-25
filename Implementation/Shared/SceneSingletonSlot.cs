@@ -17,7 +17,8 @@ public sealed class SceneSingletonSlot<T>
     /// <summary>
     /// Takes the slot for <paramref name="claimant"/> unless another node holds it and is live
     /// (<c>IsLiveInTree</c>); an incumbent that is freed, outside the tree or inside a scene being torn down is
-    /// replaced. A refusal logs one Error, except in the editor.
+    /// replaced. A refusal logs one Error, and a refused claimant that is inside the tree is disabled and freed. In the
+    /// editor a refusal does neither.
     /// </summary>
     /// <returns>True when <paramref name="claimant"/> holds the slot.</returns>
     public bool Claim(T claimant)
@@ -30,6 +31,13 @@ public sealed class SceneSingletonSlot<T>
             {
                 JmoLogger.Error(claimant, $"{typeof(T).Name} '{claimant.Name}' is refused the singleton slot: a live "
                     + $"'{Instance!.Name}' at {Instance.GetPath()} keeps it. A scene hosts exactly one. {T.AbsenceRemedy}");
+
+                // One that is not in a scene yet is still its maker's to add or free.
+                if (claimant.IsInsideTree())
+                {
+                    claimant.ProcessMode = Node.ProcessModeEnum.Disabled;
+                    claimant.QueueFree();
+                }
             }
 
             return false;

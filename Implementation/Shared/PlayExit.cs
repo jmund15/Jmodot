@@ -73,7 +73,9 @@ public static class PlayExit
     private static void Gather(Node node, List<Watch> into)
     {
         if (Watches.TryGetValue(node, out var watches)) { into.AddRange(watches); }
-        foreach (var child in node.GetChildren(includeInternal: true)) { Gather(child, into); }
+        // By index: GetChildren allocates an array for each node, and every pool return walks the whole body.
+        var count = node.GetChildCount(includeInternal: true);
+        for (var i = 0; i < count; i++) { Gather(node.GetChild(i, includeInternal: true), into); }
     }
 
     private static bool IsLeaving(Node node)

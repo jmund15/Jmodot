@@ -2,21 +2,34 @@ namespace Jmodot.Implementation.Shared;
 
 using System;
 
+/// <summary>What a <see cref="ResourceMeter"/> does with a cost that is higher than what is left.</summary>
+public enum MeterShortfall
+{
+    /// <summary>Nothing is taken.</summary>
+    Refuse,
+
+    /// <summary>All that is left is taken, and the cost counts as paid.</summary>
+    PayWhatIsLeft,
+}
+
 /// <summary>
 /// An amount that is spent and drained, such as mana or stamina. It comes back only through <see cref="Refill"/>. A
-/// cost is taken at once, or reserved first and then settled or refunded. A cost or a rate that is not above zero takes
-/// nothing.
+/// cost is taken at once, or reserved first and then settled or refunded. A cost higher than what is left is refused or
+/// paid with the rest, as the meter was built. A cost or a rate that is not above zero takes nothing.
 /// </summary>
 public sealed class ResourceMeter
 {
+    private readonly MeterShortfall _shortfall;
     private float _reserved;
 
     /// <summary>A meter that holds <paramref name="max"/> and begins with <paramref name="start"/>, kept inside it. A
-    /// negative or non-finite amount reads as zero.</summary>
-    public ResourceMeter(float max, float start)
+    /// negative or non-finite amount reads as zero. <paramref name="shortfall"/> rules a cost higher than what is
+    /// left.</summary>
+    public ResourceMeter(float max, float start, MeterShortfall shortfall = MeterShortfall.Refuse)
     {
         Max = float.IsFinite(max) && max > 0f ? max : 0f;
-        Current = start > 0f ? Math.Min(start, Max) : 0f;
+        Current = float.IsFinite(start) && start > 0f ? Math.Min(start, Max) : 0f;
+        _shortfall = shortfall;
     }
 
     /// <summary>Raised each time spending, settling or draining takes the last of it. What is reserved still counts
@@ -39,13 +52,13 @@ public sealed class ResourceMeter
     public bool HasReservation { get; private set; }
 
     /// <summary>
-    /// Takes <paramref name="cost"/>. A meter with anything left pays, taking all it has when the cost is higher; an
-    /// empty one refuses and returns false.
+    /// Takes <paramref name="cost"/>. Returns false, and takes nothing, when the meter is empty, or when the cost is
+    /// higher than what is left and the meter pays only in full. A meter that pays what is left takes all it has.
     /// </summary>
     public bool TrySpend(float cost)
     {
         if (!(cost > 0f)) { return true; }
-        if (IsEmpty) { return false; }
+        if (!CanPay(cost)) { return false; }
 
         Current = Math.Max(0f, Current - cost);
         TellIfRunOut();
@@ -62,7 +75,7 @@ public sealed class ResourceMeter
         if (HasReservation) { return true; }
 
         var payable = cost > 0f;
-        if (payable && IsEmpty) { return false; }
+        if (payable && !CanPay(cost)) { return false; }
 
         _reserved = payable ? Math.Min(cost, Current) : 0f;
         Current -= _reserved;
@@ -107,6 +120,8 @@ public sealed class ResourceMeter
         Current = Math.Max(0f, Current - (perSecond * delta));
         TellIfRunOut();
     }
+
+    private bool CanPay(float cost) => !IsEmpty && (cost <= Current || _shortfall == MeterShortfall.PayWhatIsLeft);
 
     private void ClearReservation()
     {
