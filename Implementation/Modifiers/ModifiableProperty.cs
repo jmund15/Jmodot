@@ -186,7 +186,20 @@ public class ModifiableProperty<T> : IModifiableProperty
         // Compare
         if (!EqualityComparer<T>.Default.Equals(oldValue, newValue))
         {
-            OnValueChanged?.Invoke(Variant.From(newValue));
+            Announce(Variant.From(newValue));
+        }
+    }
+
+    private int _noticeRound;
+
+    // A listener that changes this value re-enters and tells every listener the newer one, so this round stops.
+    private void Announce(Variant value)
+    {
+        var round = ++_noticeRound;
+        foreach (Action<Variant> listener in OnValueChanged.GetInvocationList())
+        {
+            listener(value);
+            if (round != _noticeRound) { return; }
         }
     }
 

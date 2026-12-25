@@ -67,7 +67,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
         foreach (var stat in _stats)
         {
-            OnStatChanged?.Invoke(stat.Key, stat.Value.GetValueAsVariant());
+            NotifyGlobalListeners(stat.Key, stat.Value.GetValueAsVariant(), StartNoticeRound(stat.Key));
         }
     }
 
@@ -127,6 +127,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     public event Action<Attribute, Variant> OnStatChanged = null!;
 
     private readonly Dictionary<Attribute, Action<Variant>> _subscriptions = new();
+    private readonly Dictionary<Attribute, int> _noticeRounds = new();
 
     public void Subscribe(Attribute attribute, Action<Variant> callback)
     {
@@ -154,14 +155,35 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
 
     private void NotifySubscribers(Attribute attribute, Variant newValue)
     {
+        var round = StartNoticeRound(attribute);
+
         // 1. Invoke the global event (legacy support + global listeners)
-        OnStatChanged?.Invoke(attribute, newValue);
+        if (!NotifyGlobalListeners(attribute, newValue, round)) { return; }
 
         // 2. Invoke specific subscribers
-        if (_subscriptions.TryGetValue(attribute, out var callback))
+        if (!_subscriptions.TryGetValue(attribute, out var callbacks)) { return; }
+        foreach (Action<Variant> callback in callbacks.GetInvocationList())
         {
-            callback?.Invoke(newValue);
+            callback(newValue);
+            if (_noticeRounds[attribute] != round) { return; }
         }
+    }
+
+    // A listener that changes the stat re-enters and tells every listener the newer value, so the older round stops.
+    private int StartNoticeRound(Attribute attribute)
+    {
+        _noticeRounds.TryGetValue(attribute, out var round);
+        return _noticeRounds[attribute] = round + 1;
+    }
+
+    private bool NotifyGlobalListeners(Attribute attribute, Variant value, int round)
+    {
+        foreach (var listener in OnStatChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
+        {
+            ((Action<Attribute, Variant>)listener)(attribute, value);
+            if (_noticeRounds[attribute] != round) { return false; }
+        }
+        return true;
     }
 
     // --- Public API ---
