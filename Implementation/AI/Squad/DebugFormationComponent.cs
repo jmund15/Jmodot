@@ -76,6 +76,12 @@ public partial class DebugFormationComponent : Node
 
     public override void _Ready()
     {
+        if (_enableDebug && !DebugDrawAddon.Require(this))
+        {
+            SetProcess(false);
+            return;
+        }
+
         // Try to find the SquadRoster if not explicitly set
         if (_roster == null)
         {
