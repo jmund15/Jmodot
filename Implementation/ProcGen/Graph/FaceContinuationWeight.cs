@@ -34,7 +34,7 @@ public sealed partial class FaceContinuationWeight : SlotWeight
     [Export(PropertyHint.Range, "0,16")]
     public int TurnBonus { get; set; } = 3;
 
-    /// <summary>Reads no metrics — reconstructs geometry from the graph itself, so it stays active in the pre-Sink spine pass.</summary>
+    /// <summary>Reads no metrics, so it also counts on the main path, before the exit is placed.</summary>
     public override bool RequiresMetrics => false;
 
     public override int Weight(in Placement p, IGraphView g)
