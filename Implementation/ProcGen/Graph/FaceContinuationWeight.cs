@@ -2,6 +2,7 @@ namespace Jmodot.Implementation.ProcGen.Graph;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Jmodot.Core.ProcGen.Graph;
 using Jmodot.Core.ProcGen.Spatial;
@@ -91,9 +92,9 @@ public sealed partial class FaceContinuationWeight : SlotWeight
             return 1;
         }
 
-        // The new node's entry port mirrors SelectOpenPort: first port whose type matches the anchor
-        // port. Determines where the new footprint actually lands.
-        IGraphPort? entry = FirstTypeCompatible(p.Template, slot.Port.Type);
+        // The new node's entry port mirrors SelectOpenPort: the first door that fits the anchor's. It decides
+        // where the new footprint lands.
+        IGraphPort? entry = p.Template.Ports.FirstOrDefault(port => PortCompatibility.Matches(slot.Port, port));
         if (entry is not ISpatialPort entrySpatial)
         {
             return 1;
@@ -137,19 +138,6 @@ public sealed partial class FaceContinuationWeight : SlotWeight
         foreach (IGraphPort port in template.Ports)
         {
             if (port.Name == name)
-            {
-                return port;
-            }
-        }
-
-        return null;
-    }
-
-    private static IGraphPort? FirstTypeCompatible(INodeTemplate template, StringName requiredType)
-    {
-        foreach (IGraphPort port in template.Ports)
-        {
-            if (PortTypes.Matches(port.Type, requiredType))
             {
                 return port;
             }

@@ -77,46 +77,21 @@ internal static class GraphGenerator
 #if TOOLS
     #region Test Helpers
     internal static bool HasCompatibleOpenPortPair(INodeTemplate x, INodeTemplate y, Func<StringName, bool> isPortOpen)
-        => HasCompatibleOpenPortPair(x.Ports, y.Ports, port => isPortOpen(port.Name), port => isPortOpen(port.Name));
+        => FittingDoorPairs(x.Ports, y.Ports, port => isPortOpen(port.Name), port => isPortOpen(port.Name)).Any();
     #endregion
 #endif
 
-    /// <summary>
-    ///     Whether some open X port and open Y port can join: a spatial pair by <see cref="PortCompatibility" />, any
-    ///     other pair by <see cref="PortTypes" />.
-    /// </summary>
-    private static bool HasCompatibleOpenPortPair(
+    // Every open door of one room beside every open door of the other that fits it, in template order.
+    private static IEnumerable<(IGraphPort X, IGraphPort Y)> FittingDoorPairs(
         IReadOnlyList<IGraphPort> xPorts,
         IReadOnlyList<IGraphPort> yPorts,
         Func<IGraphPort, bool> isXPortOpen,
         Func<IGraphPort, bool> isYPortOpen)
-    {
-        foreach (IGraphPort xPort in xPorts)
-        {
-            if (!isXPortOpen(xPort))
-            {
-                continue;
-            }
-
-            foreach (IGraphPort yPort in yPorts)
-            {
-                if (!isYPortOpen(yPort))
-                {
-                    continue;
-                }
-
-                bool fits = xPort is ISpatialPort && yPort is ISpatialPort
-                    ? PortCompatibility.Matches(xPort, yPort)
-                    : PortTypes.Matches(xPort.Type, yPort.Type);
-                if (fits)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        => from xPort in xPorts
+           where isXPortOpen(xPort)
+           from yPort in yPorts
+           where isYPortOpen(yPort) && PortCompatibility.Matches(xPort, yPort)
+           select (xPort, yPort);
 
     /// <summary>
     ///     Adjusts a drawn route length so the resulting loop CYCLE has an EVEN edge count and can close
@@ -424,7 +399,7 @@ internal static class GraphGenerator
 
             INodeTemplate? forcedFirst = forcedByIndex.GetValueOrDefault(0)?.AsNodeTemplate;
             (GraphNode? first, PortSlot? _) = this.PlaceNode(
-                "spine", Array.Empty<PortSlot>(), requiredType: default, weights, constraints, forcedFirst);
+                "spine", Array.Empty<PortSlot>(), weights, constraints, forcedFirst);
             if (first == null)
             {
                 cause = forcedFirst != null
@@ -459,7 +434,7 @@ internal static class GraphGenerator
                 int minPorts = i < length - 1 ? 2 : 1;
                 INodeTemplate? forced = forcedByIndex.GetValueOrDefault(i)?.AsNodeTemplate;
                 (GraphNode? node, PortSlot? slot) = this.PlaceNode(
-                    "spine", anchors, requiredType: default, weights, constraints, forced, minPorts: minPorts);
+                    "spine", anchors, weights, constraints, forced, minPorts: minPorts);
                 if (node == null || slot == null)
                 {
                     cause = forced != null
@@ -468,7 +443,7 @@ internal static class GraphGenerator
                     return forced != null ? FloorOutcome.PinUnsatisfiable : FloorOutcome.SpineInfeasible;
                 }
 
-                IGraphPort? entry = this.SelectOpenPort(node, requiredType: slot.Port.Type);
+                IGraphPort? entry = this.SelectOpenPort(node, slot.Port);
                 if (entry == null)
                 {
                     cause = SpineInfeasible($"spine node {i} exposes no port compatible with its predecessor.");
@@ -601,32 +576,27 @@ internal static class GraphGenerator
                 return false;
             }
 
-            var eligible = new List<(GraphNode X, GraphNode Y, IGraphPort XPort, IGraphPort YPort)>();
-            foreach ((GraphNode X, GraphNode Y) in this.EnumerateEligiblePairs(metrics, minSep, spec.MaxAnchorSeparation))
-            {
-                IGraphPort? xPort = this.SelectAnchorPort(X);
-                IGraphPort? yPort = this.SelectAnchorPort(Y);
-                if (xPort != null && yPort != null)
-                {
-                    eligible.Add((X, Y, xPort, yPort));
-                }
-            }
-
-            eligible = eligible
-                .OrderBy(p => this._advisor.BridgeEstimate(p.X.Id, p.XPort.Name, p.Y.Id, p.YPort.Name) ?? int.MaxValue)
+            // Each pair of rooms keeps its fitting doors with the shortest corridor; unknown distances sort last.
+            List<AnchorPair> eligible = this.EnumerateEligiblePairs(metrics, minSep, spec.MaxAnchorSeparation)
+                .Select(rooms => this.FittingDoorPairs(rooms.X, rooms.Y)
+                    .Select(doors => (
+                        Pair: new AnchorPair(rooms.X, doors.X, rooms.Y, doors.Y),
+                        Cells: this._advisor.BridgeEstimate(rooms.X.Id, doors.X.Name, rooms.Y.Id, doors.Y.Name) ?? int.MaxValue))
+                    .MinBy(candidate => candidate.Cells))
+                .OrderBy(candidate => candidate.Cells)
+                .Select(candidate => candidate.Pair)
                 .ToList();
 
             int pairsTried = 0;
             int trialsSpent = 0;
             long sequencesScanned = 0;
-            foreach ((GraphNode X, GraphNode Y, IGraphPort xPort, IGraphPort yPort) in eligible)
+            foreach (AnchorPair pair in eligible)
             {
                 if (pairsTried >= RouteCompositionPairs)
                 {
                     break;
                 }
 
-                var pair = new AnchorPair(X, xPort, Y, yPort);
                 (List<INodeTemplate> openers, List<INodeTemplate> closers) = this.RouteEnds(pair, spec.EffectiveConstraints);
                 if (openers.Count == 0 || closers.Count == 0)
                 {
@@ -634,8 +604,8 @@ internal static class GraphGenerator
                 }
 
                 pairsTried++;
-                this._anchorReservedPorts.Add(PortKey(X.Id, xPort.Name));
-                this._anchorReservedPorts.Add(PortKey(Y.Id, yPort.Name));
+                this._anchorReservedPorts.Add(PortKey(pair.X.Id, pair.XPort.Name));
+                this._anchorReservedPorts.Add(PortKey(pair.Y.Id, pair.YPort.Name));
 
                 bool laid = this.ComposeRoute(pair, openers, closers, spec, passKey, out int spent, out long rejected);
                 trialsSpent += spent;
@@ -645,8 +615,8 @@ internal static class GraphGenerator
                     return true;
                 }
 
-                this._anchorReservedPorts.Remove(PortKey(X.Id, xPort.Name));
-                this._anchorReservedPorts.Remove(PortKey(Y.Id, yPort.Name));
+                this._anchorReservedPorts.Remove(PortKey(pair.X.Id, pair.XPort.Name));
+                this._anchorReservedPorts.Remove(PortKey(pair.Y.Id, pair.YPort.Name));
             }
 
             failureDetail =
@@ -668,11 +638,12 @@ internal static class GraphGenerator
         {
             List<INodeTemplate> alphabet = this.RouteAlphabet();
             var openers = alphabet
-                .Where(t => FirstSparePort(t, pair.XPort.Type, new HashSet<StringName>()) != null
+                .Where(t => FirstFittingPort(t, pair.XPort) != null
                     && this.PassesConstraints(t, new PortSlot(pair.X, pair.XPort), constraints))
                 .ToList();
             var closers = alphabet
-                .Where(t => this.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
+                .Where(t => FirstFittingPort(t, pair.YPort) != null
+                    && this.PassesConstraints(t, new PortSlot(pair.Y, pair.YPort), constraints))
                 .ToList();
             return (openers, closers);
         }
@@ -854,12 +825,7 @@ internal static class GraphGenerator
                 long total = WeightedPick.TotalWeight(choices);
                 (GraphNode X, GraphNode Y) chosen = WeightedPick.Pick(choices, rng.GetRndLong(total));
 
-                IGraphPort? xPort = this.SelectAnchorPort(chosen.X);
-                IGraphPort? yPort = this.SelectAnchorPort(chosen.Y);
-                if (xPort == null || yPort == null)
-                {
-                    break; // ports exhausted between enumeration and reservation — stop
-                }
+                (IGraphPort xPort, IGraphPort yPort) = this.FittingDoorPairs(chosen.X, chosen.Y).First();
 
                 this._anchorReservedPorts.Add(PortKey(chosen.X.Id, xPort.Name));
                 this._anchorReservedPorts.Add(PortKey(chosen.Y.Id, yPort.Name));
@@ -887,9 +853,8 @@ internal static class GraphGenerator
 
         private List<(GraphNode X, GraphNode Y)> EnumerateEligiblePairs(IGraphMetrics metrics, int minSep, int maxSep)
         {
-            var nodes = this._g.Nodes;
-            var withSpare = nodes
-                .Where(n => this._spineNodeIds.Contains(n.Id) && this.SelectAnchorPort(n) != null)
+            var withSpare = this._g.Nodes
+                .Where(n => this._spineNodeIds.Contains(n.Id) && n.Template.Ports.Any(p => this.IsAnchorDoorOpen(n, p)))
                 .ToList();
 
             var pairs = new List<(GraphNode X, GraphNode Y)>();
@@ -911,7 +876,7 @@ internal static class GraphGenerator
                     int dy = metrics.DistanceFromSource(y);
                     if (IsAnchorPairEligible(dx, dy, minSep, maxSep) // X ≺ Y, within [minSep, maxSep] separation
                         && this.GatesBefore(x) == this.GatesBefore(y)
-                        && HasCompatibleOpenPortPair(x, y))
+                        && this.FittingDoorPairs(x, y).Any())
                     {
                         pairs.Add((x, y));
                     }
@@ -947,14 +912,16 @@ internal static class GraphGenerator
             return this._pinsByIndex.Count(pin => pin.Key < index && pin.Value.GateExitEdge);
         }
 
-        private bool HasCompatibleOpenPortPair(GraphNode x, GraphNode y)
-        {
-            return GraphGenerator.HasCompatibleOpenPortPair(
+        private IEnumerable<(IGraphPort X, IGraphPort Y)> FittingDoorPairs(GraphNode x, GraphNode y)
+            => GraphGenerator.FittingDoorPairs(
                 x.Template.Ports,
                 y.Template.Ports,
-                port => this.IsPortOpen(x.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(x.Id, port.Name)),
-                port => this.IsPortOpen(y.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(y.Id, port.Name)));
-        }
+                port => this.IsAnchorDoorOpen(x, port),
+                port => this.IsAnchorDoorOpen(y, port));
+
+        // Open, and not already reserved as a loop end, so two loops cannot claim one door.
+        private bool IsAnchorDoorOpen(GraphNode node, IGraphPort port)
+            => this.IsPortOpen(node.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(node.Id, port.Name));
 
         /// <summary>
         ///     Lays a route of routing nodes from <c>pair.X</c> and closes onto <c>pair.Y</c>. Template
@@ -1005,7 +972,7 @@ internal static class GraphGenerator
 
                 // minPorts 2: a route node must pass through (entry + exit).
                 (INodeTemplate? template, PortSlot? _) = this.SelectTemplate(
-                    id, Array.Empty<PortSlot>(), prevPort.Type, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
+                    id, Array.Empty<PortSlot>(), prevPort, Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(),
                     passKey, ord, forced: null, pref: TemplateRole.Connector, minPorts: 2,
                     admits: t => this.RouteRoomPorts(t, prevNode, prevPort, pair, closing, spec.EffectiveConstraints) != null);
                 if (template == null)
@@ -1057,29 +1024,32 @@ internal static class GraphGenerator
         }
 
         // The doors a route room would use when entered from prevPort, or null when they do not chain or a placement
-        // rule refuses the room there. Route nodes obey the same hard filters as every other placement; the closing room
-        // also neighbours Y, so it is judged from that side too.
+        // rule refuses the room there. The entry is the first fitting door that leaves a way on; the closing room's way on
+        // must fit Y's door, and that room also neighbours Y, so it is judged from that side too.
         private (IGraphPort Entry, IGraphPort Exit)? RouteRoomPorts(
             INodeTemplate template, GraphNode prevNode, IGraphPort prevPort, AnchorPair pair, bool closing,
             IReadOnlyList<SlotConstraint> constraints)
         {
-            var claimed = new HashSet<StringName>();
-            IGraphPort? entry = FirstSparePort(template, prevPort.Type, claimed);
-            if (entry == null)
+            foreach (IGraphPort entry in template.Ports)
             {
-                return null;
+                if (!PortCompatibility.Matches(prevPort, entry))
+                {
+                    continue;
+                }
+
+                IGraphPort? exit = template.Ports.FirstOrDefault(
+                    p => p.Name != entry.Name && (!closing || PortCompatibility.Matches(p, pair.YPort)));
+                if (exit == null)
+                {
+                    continue;
+                }
+
+                bool admitted = this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
+                    && (!closing || this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints));
+                return admitted ? (entry, exit) : null;
             }
 
-            claimed.Add(entry.Name);
-            IGraphPort? exit = FirstSparePort(template, requiredType: default, claimed);
-            if (exit == null
-                || !this.PassesConstraints(template, new PortSlot(prevNode, prevPort), constraints)
-                || (closing && !this.PassesConstraints(template, new PortSlot(pair.Y, pair.YPort), constraints)))
-            {
-                return null;
-            }
-
-            return (entry, exit);
+            return null;
         }
 
         private (GraphNode Node, IGraphPort Exit) AppendRouteRoom(
@@ -1094,21 +1064,6 @@ internal static class GraphGenerator
         // Closure onto Y is topological (Y's reserved spare port).
         private void CloseRoute(AnchorPair pair, GraphNode last, IGraphPort lastExit, int routeOrdinal)
             => this._g.Connect(last, lastExit, pair.Y, pair.YPort, provenance: new EdgeProvenance(EdgeProvenanceKind.Loop, routeOrdinal));
-
-        // Template-order, wildcard-aware spare-port pick for a FRESH route node: a port is spare when
-        // not yet claimed by this room (a fresh node has no graph edges). Mirrors SelectOpenPort.
-        private static IGraphPort? FirstSparePort(INodeTemplate template, StringName requiredType, HashSet<StringName> claimed)
-        {
-            foreach (IGraphPort port in template.Ports)
-            {
-                if (!claimed.Contains(port.Name) && TypeMatches(port.Type, requiredType))
-                {
-                    return port;
-                }
-            }
-
-            return null;
-        }
 
         private Dictionary<int, PinnedPlacement> ResolvePins(int length)
         {
@@ -1168,7 +1123,7 @@ internal static class GraphGenerator
                     }
 
                     GraphNode host = this._spineNodes[idx];
-                    IGraphPort? exit = this.SelectOpenPort(host, requiredType: default);
+                    IGraphPort? exit = this.SelectOpenPort(host);
                     if (exit == null)
                     {
                         cause = PinUnsatisfiable(
@@ -1178,7 +1133,7 @@ internal static class GraphGenerator
 
                     PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
                     (GraphNode? child, PortSlot? _) = this.PlaceNode(
-                        "pinned", new List<PortSlot> { new PortSlot(host, exit) }, requiredType: default,
+                        "pinned", new List<PortSlot> { new PortSlot(host, exit) },
                         Array.Empty<SlotWeight>(), Array.Empty<SlotConstraint>(), forced: neighbor);
                     if (child == null)
                     {
@@ -1187,7 +1142,7 @@ internal static class GraphGenerator
                         return false;
                     }
 
-                    IGraphPort? entry = this.SelectOpenPort(child, exit.Type);
+                    IGraphPort? entry = this.SelectOpenPort(child, exit);
                     if (entry == null)
                     {
                         cause = PinUnsatisfiable(
@@ -1324,7 +1279,7 @@ internal static class GraphGenerator
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
         {
             var candidates = this._g.Nodes
-                .Where(n => this.SelectOpenPort(n, requiredType: default) != null)
+                .Where(n => this.SelectOpenPort(n) != null)
                 .ToList();
             var doomed = new HashSet<StringName>();
 
@@ -1340,7 +1295,7 @@ internal static class GraphGenerator
                 bool placed = false;
                 foreach (GraphNode anchor in candidates)
                 {
-                    if (doomed.Contains(anchor.Id) || this.SelectOpenPort(anchor, requiredType: default) == null)
+                    if (doomed.Contains(anchor.Id) || this.SelectOpenPort(anchor) == null)
                     {
                         continue;
                     }
@@ -1409,7 +1364,7 @@ internal static class GraphGenerator
                 // rooms; only routing passes prefer Connector (design-se §2). The joint draw selects
                 // the (anchor slot, template) pair, so the branch's attachment node+port is seed-varying.
                 (GraphNode? child, PortSlot? slot) = this.PlaceNode(
-                    "branch", openSlots, requiredType: default, weights, constraints, forced: null);
+                    "branch", openSlots, weights, constraints, forced: null);
                 if (child == null || slot == null)
                 {
                     return; // no admissible (slot, template) — soft-skip the rest of this branch
@@ -1417,7 +1372,7 @@ internal static class GraphGenerator
 
                 parent = (GraphNode)slot.Node;
 
-                IGraphPort? entry = this.SelectOpenPort(child, slot.Port.Type);
+                IGraphPort? entry = this.SelectOpenPort(child, slot.Port);
                 if (entry == null)
                 {
                     return;
@@ -1443,7 +1398,7 @@ internal static class GraphGenerator
             var anchors = new List<PortSlot>();
             foreach (GraphNode node in this._g.Nodes)
             {
-                anchors.AddRange(this.OpenPortSlots(node, requiredType: default));
+                anchors.AddRange(this.OpenPortSlots(node));
             }
 
             return anchors;
@@ -1458,7 +1413,7 @@ internal static class GraphGenerator
         ///     (a mid-spine failure re-rolls the floor).
         /// </summary>
         private (GraphNode? Node, PortSlot? Slot) PlaceNode(
-            string passKey, IReadOnlyList<PortSlot> anchors, StringName requiredType,
+            string passKey, IReadOnlyList<PortSlot> anchors,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
             INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1)
         {
@@ -1466,7 +1421,7 @@ internal static class GraphGenerator
             var nodeId = new StringName($"{passKey}{Sep}{ord}");
 
             (INodeTemplate? template, PortSlot? slot) = this.SelectTemplate(
-                nodeId, anchors, requiredType, weights, constraints, passKey, ord, forced, pref, minPorts);
+                nodeId, anchors, door: null, weights, constraints, passKey, ord, forced, pref, minPorts);
             if (template == null)
             {
                 return (null, null);
@@ -1483,7 +1438,7 @@ internal static class GraphGenerator
         ///     pair is admissible. Does NOT touch the graph — caller commits.
         /// </summary>
         private (INodeTemplate?, PortSlot?) SelectTemplate(
-            StringName nodeId, IReadOnlyList<PortSlot> anchors, StringName requiredType,
+            StringName nodeId, IReadOnlyList<PortSlot> anchors, IGraphPort? door,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints,
             string passKey, int ordinal,
             INodeTemplate? forced = null, TemplateRole pref = TemplateRole.Body, int minPorts = 1,
@@ -1493,27 +1448,27 @@ internal static class GraphGenerator
             {
                 // A pin overrides free selection (and the constraint + minPorts filters — it is
                 // authored intent); it still requires a port compatible with its predecessor. With a
-                // placement context the forced template must match some anchor slot; without one (the
-                // spine-source pin) it must match the caller's requiredType.
+                // placement context the forced template must fit some anchor slot; without one (the
+                // spine-source pin) it must fit the caller's door, when there is one.
                 if (anchors.Count > 0)
                 {
                     PortSlot? slot = this.FirstCompatibleSlot(anchors, forced);
                     return slot == null ? (null, null) : (forced, slot);
                 }
 
-                return HasOpenTypeMatch(forced, requiredType)
+                return FirstFittingPort(forced, door) != null
                     ? (forced, (PortSlot?)null)
                     : (null, null);
             }
 
-            // Candidates are filtered by minPorts + constraints; per-slot type compatibility and the
+            // Candidates are filtered by minPorts + constraints; per-slot door fit and the
             // per-(slot, template) constraints are applied inside the joint draw, because a template
             // admissible for one slot need not be for another. Empty anchors (spine source / route
-            // node) keep the caller's requiredType filter.
+            // node) keep the caller's door filter.
             List<INodeTemplate> candidates = OrderByRolePreference(
                 this._config.TemplatePool
                     .Where(t => t.Ports.Count >= minPorts)
-                    .Where(t => anchors.Count == 0 ? HasOpenTypeMatch(t, requiredType) : true)
+                    .Where(t => anchors.Count > 0 || FirstFittingPort(t, door) != null)
                     .Where(t => admits == null || admits(t))
                     .ToList(),
                 pref).ToList();
@@ -1528,7 +1483,7 @@ internal static class GraphGenerator
 
         /// <summary>
         ///     The joint weighted draw over the (slot, template) cross-product: each open anchor slot ×
-        ///     each type-compatible, constraint-admissible candidate scores its placement weight, and one
+        ///     each candidate with a fitting door that the constraints admit scores its placement weight, and one
         ///     pair is rolled. With zero authored weights every pair scores 1, so the draw is uniform
         ///     over all open ports (the default behavior). The seed label is content-addressed per node,
         ///     so widening the table does not shift any other draw stream.
@@ -1555,7 +1510,7 @@ internal static class GraphGenerator
                 {
                     foreach (INodeTemplate t in candidates)
                     {
-                        if (!HasOpenTypeMatch(t, slot.Port.Type) || !this.PassesConstraints(t, slot, constraints))
+                        if (FirstFittingPort(t, slot.Port) == null || !this.PassesConstraints(t, slot, constraints))
                         {
                             continue;
                         }
@@ -1620,15 +1575,14 @@ internal static class GraphGenerator
         }
 
         /// <summary>
-        ///     First open, type-compatible port on <paramref name="node" /> in template order. A port is
-        ///     open when no edge references it; types match when equal OR either side is the empty
-        ///     wildcard (Decision E). Null when the node exposes no compatible spare port.
+        ///     First open port on <paramref name="node" />, in template order, that fits <paramref name="door" />; any open
+        ///     port when there is no door to fit. A port is open when no edge references it. Null when none qualifies.
         /// </summary>
-        private IGraphPort? SelectOpenPort(GraphNode node, StringName requiredType)
+        private IGraphPort? SelectOpenPort(GraphNode node, IGraphPort? door = null)
         {
             foreach (IGraphPort port in node.Template.Ports)
             {
-                if (this.IsPortOpen(node.Id, port.Name) && TypeMatches(port.Type, requiredType))
+                if (this.IsPortOpen(node.Id, port.Name) && (door == null || PortCompatibility.Matches(door, port)))
                 {
                     return port;
                 }
@@ -1638,15 +1592,15 @@ internal static class GraphGenerator
         }
 
         /// <summary>
-        ///     Every open, type-compatible port on <paramref name="node" /> as a <see cref="PortSlot" />,
-        ///     in template order. The candidate universe for the joint (slot, template) draw.
+        ///     Every open port on <paramref name="node" /> as a <see cref="PortSlot" />, in template order. The candidate
+        ///     universe for the joint (slot, template) draw.
         /// </summary>
-        private List<PortSlot> OpenPortSlots(GraphNode node, StringName requiredType = default)
+        private List<PortSlot> OpenPortSlots(GraphNode node)
         {
             var slots = new List<PortSlot>();
             foreach (IGraphPort port in node.Template.Ports)
             {
-                if (this.IsPortOpen(node.Id, port.Name) && TypeMatches(port.Type, requiredType))
+                if (this.IsPortOpen(node.Id, port.Name))
                 {
                     slots.Add(new PortSlot(node, port));
                 }
@@ -1659,23 +1613,9 @@ internal static class GraphGenerator
         {
             foreach (PortSlot slot in anchors)
             {
-                if (HasOpenTypeMatch(template, slot.Port.Type))
+                if (FirstFittingPort(template, slot.Port) != null)
                 {
                     return slot;
-                }
-            }
-
-            return null;
-        }
-
-        // An open port not already tentatively reserved for an anchor (so two loops can't claim one port).
-        private IGraphPort? SelectAnchorPort(GraphNode node)
-        {
-            foreach (IGraphPort port in node.Template.Ports)
-            {
-                if (this.IsPortOpen(node.Id, port.Name) && !this._anchorReservedPorts.Contains(PortKey(node.Id, port.Name)))
-                {
-                    return port;
                 }
             }
 
@@ -1748,20 +1688,8 @@ internal static class GraphGenerator
         private static string PortKey(StringName nodeId, StringName portName)
             => $"{nodeId}{Sep}{portName}";
 
-        private static bool HasOpenTypeMatch(INodeTemplate t, StringName requiredType)
-        {
-            foreach (IGraphPort port in t.Ports)
-            {
-                if (TypeMatches(port.Type, requiredType))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool TypeMatches(StringName portType, StringName requiredType)
-            => PortTypes.Matches(portType, requiredType);
+        // The template's first door that fits the given one; its first door when there is none to fit.
+        private static IGraphPort? FirstFittingPort(INodeTemplate template, IGraphPort? door)
+            => template.Ports.FirstOrDefault(port => door == null || PortCompatibility.Matches(door, port));
     }
 }
