@@ -13,14 +13,16 @@ internal sealed class SpinePass
     private readonly FloorNeeds _needs;
     private readonly RoomDraw _draw;
     private readonly PartialGraph _graph;
+    private readonly int _budgetMax;
     private readonly List<GraphNode> _rooms = new();
 
-    internal SpinePass(ISkeletonConfig config, FloorNeeds needs, RoomDraw draw, PartialGraph graph)
+    internal SpinePass(ISkeletonConfig config, FloorNeeds needs, RoomDraw draw, PartialGraph graph, int budgetMax)
     {
         this._config = config;
         this._needs = needs;
         this._draw = draw;
         this._graph = graph;
+        this._budgetMax = budgetMax;
     }
 
     /// <summary>The main-path rooms in order, once laid.</summary>
@@ -50,7 +52,7 @@ internal sealed class SpinePass
             IReadOnlyList<PortSlot> doors = Array.Empty<PortSlot>();
             if (i > 0)
             {
-                if (this._graph.NodeCount >= (this._config.NodeBudget?.Max ?? int.MaxValue))
+                if (this._graph.NodeCount >= this._budgetMax)
                 {
                     break; // live node-budget ceiling
                 }

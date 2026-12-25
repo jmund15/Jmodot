@@ -92,7 +92,7 @@ internal static class GraphGenerator
             this._layout = layout;
             this._g = new PartialGraph(layout);
             this._draw = new RoomDraw(config, this._g, this._dice);
-            this._mainPath = new SpinePass(config, needs, this._draw, this._g);
+            this._mainPath = new SpinePass(config, needs, this._draw, this._g, this.BudgetMax);
         }
 
         private int BudgetMax => this._config.NodeBudget?.Max ?? int.MaxValue;
