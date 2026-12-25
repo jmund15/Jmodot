@@ -322,8 +322,8 @@ using Shared.GodotExceptions;
         // A Final state may sit first: winning that tie for good is what its guard says.
         private IEnumerable<string> RuleOrderWarnings()
         {
-            var states = GetChildren().OfType<State>().Where(state => state.EntryRules.Any(CanFire)).ToList();
-            var first = states.Find(state => state.EntryRules.Any(rule => CanFire(rule) && rule.Strength == EntryStrength.Unstoppable));
+            var states = GetChildren().OfType<State>().Where(state => state.EntryRules.Any(rule => rule is { CanHappen: true })).ToList();
+            var first = states.Find(state => state.EntryRules.Any(rule => rule is { CanHappen: true, Strength: EntryStrength.Unstoppable }));
             if (first == null) { yield break; }
 
             foreach (var above in states.TakeWhile(state => state != first).Where(state => state.Guard != StateGuard.Final))
@@ -332,8 +332,6 @@ using Shared.GodotExceptions;
                              $"wins when both pass on one tick. Move '{first.Name}' above it.";
             }
         }
-
-        private static bool CanFire(StateEntryRule? rule) => rule != null && rule.Conditions.Count > 0;
 
         internal State? FindStartState()
             => InitialSubState.IsValid() ? InitialSubState : GetChildren().OfType<State>().FirstOrDefault(child => child.EntryRules.Count == 0);

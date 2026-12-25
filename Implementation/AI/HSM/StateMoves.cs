@@ -28,7 +28,7 @@ public static class StateMoves
         var moves = Entries(state).ToList();
         foreach (var transition in state.Routes)
         {
-            if (transition.Conditions.Count > 0 && transition.TargetStatePath is { } path && state.GetNodeOrNull<State>(path) is { } target)
+            if (transition.CanHappen && transition.TargetStatePath is { } path && state.GetNodeOrNull<State>(path) is { } target)
             {
                 moves.Add(new StateMove(transition, target, transition.CanPropagateUp));
             }
@@ -72,7 +72,7 @@ public static class StateMoves
     {
         if (state.GetParent() is not CompoundState compound) { return true; }
         if (compound.FindStartState() == state) { return true; }
-        if (state.EntryRules.Any(rule => rule != null && rule.Conditions.Count > 0)) { return true; }
+        if (state.EntryRules.Any(rule => rule is { CanHappen: true })) { return true; }
 
         State machine = compound;
         while (machine.GetParent() is State above) { machine = above; }
@@ -82,7 +82,7 @@ public static class StateMoves
 
     private static bool LeadsTo(Node node, State target)
         => (node is State from && from.Routes.Any(route =>
-               route.Conditions.Count > 0 && from.GetNodeOrNull(route.TargetStatePath) == target))
+               route.CanHappen && from.GetNodeOrNull(route.TargetStatePath) == target))
            || ExportMembers.Of(node.GetType()).Any(member =>
                typeof(State).IsAssignableFrom(member.ValueType) && ReferenceEquals(member.GetValue(node), target));
 
@@ -104,7 +104,7 @@ public static class StateMoves
         {
             foreach (var rule in sibling.EntryRules)
             {
-                if (rule == null || rule.Conditions.Count == 0) { continue; }
+                if (rule is not { CanHappen: true }) { continue; }
                 if (sibling == state && !rule.Restarts) { continue; }
                 yield return new StateMove(rule, sibling, false);
             }

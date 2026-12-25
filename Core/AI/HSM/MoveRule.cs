@@ -20,7 +20,16 @@ public abstract partial class MoveRule : Resource, IResourceConfigurationWarning
     /// <summary>Whether the move happens even when the running state asks to finish first (its <c>CanExit</c>).</summary>
     public abstract bool Urgent { get; protected set; }
 
-    /// <summary>Whether every condition passes. An empty list is true; an empty slot is false.</summary>
+    /// <summary>
+    /// Whether this move can ever happen: it holds at least one condition. A move without one is a mistake, not a
+    /// move that is always open, so whoever lists the moves leaves it out.
+    /// </summary>
+    public bool CanHappen => Conditions.Count > 0;
+
+    /// <summary>
+    /// Whether every condition passes; an empty slot is false. With no condition it is true and says nothing, so ask
+    /// it only of a move that <see cref="CanHappen"/>.
+    /// </summary>
     public bool AreConditionsMet(Node agent, IBlackboard bb) => AreConditionsMet(agent, bb, CombatLogMark.Origin);
 
     /// <summary>
@@ -53,7 +62,7 @@ public abstract partial class MoveRule : Resource, IResourceConfigurationWarning
     }
 
     public string[] GetResourceConfigurationWarnings()
-        => Conditions.Count > 0
+        => CanHappen
             ? System.Array.Empty<string>()
             : new[] { "has no Conditions, so this move never happens. Add the check that should cause it." };
 

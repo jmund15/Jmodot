@@ -65,9 +65,9 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
     {
         var scores = directions.Directions.ToDictionary(dir => dir, _ => 0f);
 
-        if (FindAssignedSlot(blackboard) is not { } targetSlotPosition) { return scores; }
+        if (FindSlotPosition(blackboard) is not { } targetSlotPosition) { return scores; }
 
-        // 1. Calculate direction to assigned slot
+        // Calculate direction to assigned slot
         Vector3 agentPosition = context3D.AgentPosition;
         Vector3 toSlot = targetSlotPosition - agentPosition;
 
@@ -76,22 +76,22 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
 
         float distanceToSlot = toSlot.Length();
 
-        // 2. Check arrival - no steering needed if we're close enough
+        // Check arrival - no steering needed if we're close enough
         if (distanceToSlot < _arrivalRadius)
         {
             return scores;
         }
 
-        // 3. Past the influence cutoff the member is lost from formation - contribute nothing.
+        // Past the influence cutoff the member is lost from formation - contribute nothing.
         if (distanceToSlot > _maxInfluenceDistance)
         {
             return scores;
         }
 
-        // 4. Calculate ideal direction
+        // Calculate ideal direction
         Vector3 idealDirection = toSlot.Normalized();
 
-        // 5. Band-relative [0,1] ramp: zero at the arrival radius, saturating at _fullPullDistance.
+        // Band-relative [0,1] ramp: zero at the arrival radius, saturating at _fullPullDistance.
         // Normalising against the influence CEILING instead would fold an absolute distance scale into
         // the magnitude, leaving Weight only nominally in charge of cross-consideration loudness.
         float scoreBase = Mathf.Clamp(
@@ -104,42 +104,24 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
     /// <summary>The slot, at the agent's own height: the term steers on the ground.</summary>
     protected override Vector3? FindChasedPosition(SteeringDecisionContext3D context3D, IBlackboard blackboard,
         AIConsiderationRuntime? runtime)
-        => FindAssignedSlot(blackboard) is { } slot ? slot with { Y = context3D.AgentPosition.Y } : null;
+        => FindSlotPosition(blackboard) is { } slot ? slot with { Y = context3D.AgentPosition.Y } : null;
 
     /// <summary>
-    /// Where this member's slot is, or null when it has none to go to: no active formation, no slot, or it leads.
-    /// The squad scope holds the formation and the member's own blackboard its slot index. The graph carries the
-    /// walk between the two; a member without a graph reads all of it from its own blackboard.
+    /// Where this member belongs in the formation. Null while the squad has no active formation, while this member
+    /// holds no slot, and for a leader left out by <see cref="_excludeLeader"/>.
     /// </summary>
-    private Vector3? FindAssignedSlot(IBlackboard blackboard)
+    private Vector3? FindSlotPosition(IBlackboard blackboard)
     {
+        // The formation lives on the squad scope and the slot index on the agent's own.
         var graph = blackboard.FindParentGraph();
-
-        bool isActive;
-        if (graph != null)
-        {
-            if (!graph.TryGetUp<bool>(BBDataSig.FormationActive, out isActive) || !isActive) { return null; }
-        }
-        else
-        {
-            if (!blackboard.TryGet<bool>(BBDataSig.FormationActive, out isActive) || !isActive) { return null; }
-        }
-
+        if (!TryGetFromSquad<bool>(blackboard, graph, BBDataSig.FormationActive, out var isActive) || !isActive) { return null; }
         if (!blackboard.TryGet<int>(BBDataSig.FormationSlotIndex, out var slotIndex) || slotIndex < 0) { return null; }
-
         if (_excludeLeader && slotIndex == 0 && HasDesignatedLeader(blackboard, graph)) { return null; }
 
-        Dictionary<int, Vector3>? slotPositions;
-        if (graph != null)
-        {
-            if (!graph.TryGetUp<Dictionary<int, Vector3>>(BBDataSig.FormationSlotPositions, out slotPositions)) { return null; }
-        }
-        else
-        {
-            if (!blackboard.TryGet<Dictionary<int, Vector3>>(BBDataSig.FormationSlotPositions, out slotPositions)) { return null; }
-        }
-
-        return slotPositions != null && slotPositions.TryGetValue(slotIndex, out var slot) ? slot : null;
+        return TryGetFromSquad<Dictionary<int, Vector3>>(blackboard, graph, BBDataSig.FormationSlotPositions, out var slots)
+               && slots != null && slots.TryGetValue(slotIndex, out var position)
+            ? position
+            : null;
     }
 
     /// <summary>
@@ -149,12 +131,9 @@ public partial class FormationConsideration3D : BaseAIConsideration3D
     /// the leader exclusion cannot re-enable itself on a squad that no longer has a leader.
     /// </summary>
     private static bool HasDesignatedLeader(IBlackboard blackboard, IBlackboardGraph? graph)
-    {
-        if (graph != null)
-        {
-            return graph.TryGetUp<Node3D>(BBDataSig.FormationLeader, out var chainLeader) && chainLeader != null;
-        }
+        => TryGetFromSquad<Node3D>(blackboard, graph, BBDataSig.FormationLeader, out var leader) && leader != null;
 
-        return blackboard.TryGet<Node3D>(BBDataSig.FormationLeader, out var localLeader) && localLeader != null;
-    }
+    /// <summary>Reads up the agent's blackboard graph, or its own blackboard when it has none.</summary>
+    private static bool TryGetFromSquad<T>(IBlackboard blackboard, IBlackboardGraph? graph, StringName key, out T? value)
+        => graph != null ? graph.TryGetUp(key, out value) : blackboard.TryGet(key, out value);
 }

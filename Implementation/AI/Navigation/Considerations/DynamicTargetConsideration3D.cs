@@ -3,7 +3,6 @@ namespace Jmodot.Implementation.AI.Navigation.Considerations;
 using Jmodot.Core.Shared.Attributes;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Core.AI.BB;
 using Core.AI.Navigation.Considerations;
 using Core.Movement;
@@ -97,9 +96,16 @@ public partial class DynamicTargetConsideration3D : BaseAIConsideration3D, IAgen
         var sample = NarrowRuntime<TargetRuntime>(runtime)?.Sample;
         if (sample is not { State: TargetSampleState.Resolved, HasMembers: true }) { return null; }
 
-        return sample.Members
-            .Select(member => member.Position)
-            .MinBy(position => position.DistanceSquaredTo(context3D.AgentPosition));
+        var nearest = sample.Members[0].Position;
+        var nearestSquared = nearest.DistanceSquaredTo(context3D.AgentPosition);
+        for (var i = 1; i < sample.Members.Count; i++)
+        {
+            var position = sample.Members[i].Position;
+            var squared = position.DistanceSquaredTo(context3D.AgentPosition);
+            if (squared < nearestSquared) { (nearest, nearestSquared) = (position, squared); }
+        }
+
+        return nearest;
     }
 
     private static readonly Func<TargetMember, Vector3, float, Vector3> ChaseResponse =

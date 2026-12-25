@@ -39,6 +39,9 @@ public class CombatLog
     public CombatLogMark Mark() => new(CombatTimeElapsed,
         _resultsByCombatTime.TryGetValue(CombatTimeElapsed, out var list) ? list.Count : 0);
 
+    /// <summary>The combat time that has passed since <paramref name="mark"/> was taken on this log.</summary>
+    public float SecondsSince(in CombatLogMark mark) => CombatTimeElapsed - mark.CombatTime;
+
     /// <summary>
     /// The largest sum taken at the arrival of a result strictly after the mark, where each earlier result counts
     /// linearly decayed by its gap to that arrival and drops out at <paramref name="withinSeconds"/>. An arrival counts once it
