@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.Movement.Quirks;
 
-using System.Collections.Generic;
 using Core.AI.BB;
 using Core.Movement.Quirks;
 using Core.Shared;
@@ -21,7 +20,7 @@ using Shared;
 /// </para>
 /// </summary>
 [GlobalClass, Tool]
-public partial class CadenceQuirk3D : MovementQuirk3D, IResourceConfigurationWarnings
+public partial class CadenceQuirk3D : MovementQuirk3D
 {
     /// <summary>
     /// Seconds of voluntary movement before the pause. All active gaits must permit movement.
@@ -61,26 +60,6 @@ public partial class CadenceQuirk3D : MovementQuirk3D, IResourceConfigurationWar
         if (runtime is not CadenceRuntime cadence) { return true; }
         return cadence.Clock.Advance(MoveSeconds, PauseSeconds, delta);
     }
-
-    /// <summary>
-    /// One entry per invalid period, naming the Inspector label the author would look for. A valid
-    /// default-constructed gait yields none.
-    /// </summary>
-    public string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>(2);
-        if (!IsUsablePeriod(MoveSeconds))
-        {
-            warnings.Add("Move Seconds must be a finite, positive number of seconds; drive is left unrestricted.");
-        }
-        if (!IsUsablePeriod(PauseSeconds))
-        {
-            warnings.Add("Pause Seconds must be a finite, positive number of seconds; drive is left unrestricted.");
-        }
-        return warnings.ToArray();
-    }
-
-    private static bool IsUsablePeriod(float seconds) => float.IsFinite(seconds) && seconds > 0f;
 
     internal sealed class CadenceRuntime : MovementQuirkRuntime
     {

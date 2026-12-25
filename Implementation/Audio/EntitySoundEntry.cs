@@ -45,13 +45,13 @@ public partial class EntitySoundEntry : Resource, IResourceConfigurationWarnings
             : System.Array.Empty<string>();
 
     /// <summary>
-    /// Faults the name when <paramref name="agent"/> has clips and none is called <see cref="Animation"/>,
+    /// Faults the name when <paramref name="agent"/>'s entity has clips and none is called <see cref="Animation"/>,
     /// with or without a direction ending.
     /// </summary>
     public string[] GetAgentWarnings(Node agent)
     {
         if (HasNoName) { return System.Array.Empty<string>(); }
-        var clips = agent.GetChildrenOfType<AnimationPlayer>()
+        var clips = ConfigWarnings.EntityOf(agent).GetChildrenOfType<AnimationPlayer>()
             .SelectMany(player => player.GetAnimationList())
             .ToArray();
         string name = Animation;

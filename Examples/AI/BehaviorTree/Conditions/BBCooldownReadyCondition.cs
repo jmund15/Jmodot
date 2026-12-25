@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.BehaviorTree.Conditions;
 using Core.Shared.Attributes;
@@ -26,6 +27,8 @@ public partial class BBCooldownReadyCondition : BTCondition
         base.Init(owner, agent, bb);
         this.ValidateRequiredExports();
     }
+
+    public override string RowText => $"{RowWords.Key(Channel?.ReadyAtKey)} has recharged";
 
     /// <summary>
     /// Whether the channel is elapsed on the agent's blackboard. Callers must run

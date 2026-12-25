@@ -74,6 +74,9 @@ public partial class RandomTimeLimit : BTCondition
         _isActive = false;
     }
 
+    public override string RowText
+        => $"For {RowWords.Number(_minDuration)} to {RowWords.Number(_maxDuration)} s";
+
     public override bool Check()
     {
         if (!_isActive) { return true; }

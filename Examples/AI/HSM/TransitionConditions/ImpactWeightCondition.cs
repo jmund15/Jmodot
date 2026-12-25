@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.Combat;
 using Core.Combat.EffectDefinitions;
@@ -15,7 +16,7 @@ using Implementation.Shared;
 /// earlier hits decayed by their gap to it. A hit keeps its band until it leaves the window, however late the check runs.
 /// </summary>
 [GlobalClass, Tool]
-public partial class ImpactWeightCondition : CombatLogCondition, Jmodot.Core.Shared.IResourceConfigurationWarnings
+public partial class ImpactWeightCondition : CombatLogCondition
 {
     /// <summary>
     /// Defers this transition while the victim's own push is pending (held, or queued and not yet applied by its
@@ -43,6 +44,9 @@ public partial class ImpactWeightCondition : CombatLogCondition, Jmodot.Core.Sha
     /// <summary>Only count results logged after the emitting state entered; disable on escalation edges.</summary>
     [Export] public bool CountOnlyAfterStateEntry { get; private set; } = true;
 
+    public override string RowText
+        => $"Hit weight from {RowWords.Slot(MinWeight)}{(MaxWeight == null ? " up" : $" to {RowWords.Slot(MaxWeight)}")}";
+
     public override bool Check(Node agent, IBlackboard bb) => Check(agent, bb, CombatLogMark.Origin);
 
     public override bool Check(Node agent, IBlackboard bb, in CombatLogMark entry)
@@ -62,15 +66,6 @@ public partial class ImpactWeightCondition : CombatLogCondition, Jmodot.Core.Sha
         if (!(qualifying > 0f)) { return false; }
         float weight = log.PeakDecayedSince<HitReport>(mark, WithinSeconds, static r => r.Sustained ? 0f : r.Weight, push.Seconds);
         return float.IsFinite(weight) && weight >= min && (!max.HasValue || weight < max.Value);
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new System.Collections.Generic.List<string>();
-        if (MinWeight == null) { warnings.Add("Min Weight is required."); }
-        if (PoiseAttribute == null) { warnings.Add("Poise Attribute is required."); }
-        if (!(WithinSeconds > 0f) || !float.IsFinite(WithinSeconds)) { warnings.Add("Within Seconds must be finite and positive."); }
-        return warnings.ToArray();
     }
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb) => false;

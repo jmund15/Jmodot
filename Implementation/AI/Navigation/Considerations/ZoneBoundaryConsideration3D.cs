@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Considerations;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using Core.AI.BB;
 using Core.AI.Navigation.Considerations;
@@ -51,7 +52,7 @@ public partial class ZoneBoundaryConsideration3D : BaseAIConsideration3D
     /// Also enables the legacy Vector4 path when <see cref="_zoneShape"/> is null.
     /// </summary>
     [ExportGroup("Zone Center")]
-    [Export]
+    [Export, BBKey]
     private StringName? _boundaryZoneKey;
 
     /// <summary>

@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Core.Combat.Reactions;
 using Godot;
 using Jmodot.Core.Combat;
@@ -61,6 +62,9 @@ public partial class KnockbackCondition : CombatLogCondition
     /// transition can fire while the push is pending.
     /// </summary>
     [Export] public bool DeferWhilePushPending { get; set; } = true;
+
+    public override string RowText
+        => $"Knockback {RowWords.Band(MinForce, MaxForce) ?? "of any force"}{TagWords(RequiredTags)}";
 
     protected override bool CheckEvent(CombatLog log, IBlackboard bb)
     {

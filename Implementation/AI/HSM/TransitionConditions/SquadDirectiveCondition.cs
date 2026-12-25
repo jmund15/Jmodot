@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Godot;
 using BB;
 using Core.AI.BB;
@@ -18,6 +19,8 @@ public partial class SquadDirectiveCondition : TransitionCondition
 {
     [Export, RequiredExport]
     private SquadDirectiveDefinition _directive = null!;
+
+    public override string RowText => $"Squad order is {RowWords.Slot(_directive)}";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

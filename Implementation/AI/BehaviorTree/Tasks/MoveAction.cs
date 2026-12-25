@@ -9,6 +9,7 @@ using Core.AI.Navigation.Considerations;
 using Core.AI.Perception;
 using Core.AI;
 using Core.Shared;
+using Core.Shared.Attributes;
 using Jmodot.AI.Navigation;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.AI.Navigation.Goals;
@@ -30,7 +31,7 @@ public partial class MoveAction : SteeringBehaviorAction
     /// Where this step goes and when it ends. Required: an empty slot warns in the Inspector and
     /// throws at init. Empty targets follow the primary target, so the common case needs no key.
     /// </summary>
-    [Export] public MovementGoal3D? Goal { get; private set; }
+    [Export, RequiredExport] public MovementGoal3D? Goal { get; private set; }
 
     private GoalSteeringTerm? _adapter;
     private AIConsiderationRuntime? _runtime;
@@ -55,8 +56,6 @@ public partial class MoveAction : SteeringBehaviorAction
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>(base._GetConfigurationWarnings());
-        // The editor has no Init'ed agent, so the action itself stands in for the entity walk.
-        warnings.AddRange(ConfigWarnings.SlotWarnings("Goal", Goal, (Node?)Agent ?? this, required: true));
         if (Goal == null) { return warnings.ToArray(); }
 
         if (Goal.Steers && Goal.SteeringWeight == 0f)
@@ -70,7 +69,7 @@ public partial class MoveAction : SteeringBehaviorAction
             foreach (var consideration in Considerations)
             {
                 if (consideration == null || consideration is IAmbientSteeringConsideration) { continue; }
-                warnings.Add($"Style term '{ResourceLabel(consideration)}' will not score while this goal claims NavigationOnly. " +
+                warnings.Add($"Style term '{consideration.RowLabel()}' will not score while this goal claims NavigationOnly. " +
                              "Keep only ambient terms on a navigation-only step.");
             }
         }
@@ -81,10 +80,7 @@ public partial class MoveAction : SteeringBehaviorAction
     }
 
     private string GoalName()
-        => Goal == null ? "?" : string.IsNullOrEmpty(Goal.ResourceName) ? Goal.GetType().Name : Goal.ResourceName;
-
-    private static string ResourceLabel(Resource resource)
-        => string.IsNullOrEmpty(resource.ResourceName) ? resource.GetType().Name : resource.ResourceName;
+        => Goal == null ? "?" : Goal.RowLabel();
 
     protected override void OnEnter()
     {
@@ -110,7 +106,7 @@ public partial class MoveAction : SteeringBehaviorAction
             if (steering.IsConsiderationRegistered(consideration))
             {
                 JmoLogger.Error(this,
-                    $"{nameof(MoveAction)} '{Name}': style term '{ResourceLabel(consideration)}' is already " +
+                    $"{nameof(MoveAction)} '{Name}': style term '{consideration.RowLabel()}' is already " +
                     "registered by another owner; this step will not take it over.");
                 Status = TaskStatus.Failure;
                 return;

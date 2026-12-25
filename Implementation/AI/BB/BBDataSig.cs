@@ -1,11 +1,14 @@
 namespace Jmodot.Implementation.AI.BB;
 
+using Jmodot.Core.Shared.Attributes;
+
 /// <summary>
 ///     Provides a centralized and performant registry of StringName keys for use with the Blackboard system.
 ///     Using a static registry combines the performance benefits of StringName with the discoverability and
 ///     typo-prevention of enums.
 /// </summary>
 /// <remarks>Use partial to allow for extensions for each new Godot Project.</remarks>
+[BBKeyClass]
 public static partial class BBDataSig
 {
     #region CORE_PROPERTIES
@@ -40,6 +43,8 @@ public static partial class BBDataSig
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
     public static readonly StringName HitboxComponent = new("HitboxComponent");
     public static readonly StringName StatusEffects = new("StatusEffectComponent");
+    /// <summary>A bool: true while a <c>BehaviorSuppressedState</c> runs on this entity, false otherwise.</summary>
+    public static readonly StringName BehaviorSuppressed = new("BehaviorSuppressed");
     public static readonly StringName AINavComp = new("AINavComp");
     public static readonly StringName DetectComp = new("DetectComp");
     public static readonly StringName SquadComp = new("SquadComp");

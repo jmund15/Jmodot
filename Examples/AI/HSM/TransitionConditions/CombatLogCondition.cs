@@ -6,6 +6,7 @@ using Implementation.AI.BB;
 using Implementation.Combat;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.AI.HSM;
+using Jmodot.Core.Shared;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
@@ -35,4 +36,8 @@ public abstract partial class CombatLogCondition : TransitionCondition
     /// serves every entity that authors it.
     /// </summary>
     protected abstract bool CheckEvent(CombatLog log, IBlackboard bb);
+
+    /// <summary>The tail of a check's row words that names the tags it asks for, or nothing when it asks for none.</summary>
+    protected static string TagWords(System.Collections.Generic.IEnumerable<CombatTag?>? tags, string joiner = "or")
+        => RowWords.List(tags, joiner, string.Empty) is { Length: > 0 } names ? $", tagged {names}" : string.Empty;
 }

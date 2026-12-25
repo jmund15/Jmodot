@@ -12,13 +12,15 @@ using Implementation.Shared;
 /// <see cref="OnTransitionCommitted"/>, ensuring the flag survives if CanExit() blocks.
 /// </summary>
 [GlobalClass, Tool]
-public partial class BBFlagCondition : TransitionCondition, IResourceConfigurationWarnings
+public partial class BBFlagCondition : TransitionCondition
 {
     /// <summary>
     /// The key/name of the boolean variable on the blackboard to check.
     /// </summary>
-    [Export, RequiredExport]
+    [Export, BBKey, RequiredExport]
     public StringName BBFlagSignature { get; private set; } = null!;
+
+    public override string RowText => $"{RowWords.Key(BBFlagSignature)} was raised";
 
     /// <summary>
     /// Pure read — returns true if the flag is set, false otherwise.
@@ -50,15 +52,6 @@ public partial class BBFlagCondition : TransitionCondition, IResourceConfigurati
         {
             bb.Set(BBFlagSignature, false);
         }
-    }
-
-    public string[] GetResourceConfigurationWarnings()
-    {
-        if (string.IsNullOrEmpty(BBFlagSignature))
-        {
-            return new[] { "'BB Flag Signature' cannot be empty." };
-        }
-        return [];
     }
 
     #region Test Helpers

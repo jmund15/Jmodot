@@ -18,7 +18,7 @@ using Implementation.Shared;
 ///     `PerceptionInfo` records. It provides the AI Brain with a clean, processed, and efficiently
 ///     queryable view of the game world.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPanelProvider, IBlackboardProvider
 {
     /// <summary>
@@ -63,8 +63,12 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
     public event EventHandler<Perception3DInfo> MemoryUpdatedEventHandler = delegate { };
     public event EventHandler<Perception3DInfo> MemoryForgottenEventHandler = delegate { };
 
+    public override string[] _GetConfigurationWarnings() => ConfigWarnings.SetupFaults(this);
+
     public override void _Ready()
     {
+        if (Engine.IsEditorHint()) { return; }
+
         foreach (var node in this._sensors)
         {
             if (node is IAISensor3D sensor)

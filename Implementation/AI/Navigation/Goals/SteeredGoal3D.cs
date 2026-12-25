@@ -1,5 +1,6 @@
 namespace Jmodot.Implementation.AI.Navigation.Goals;
 
+using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using Core.AI;
 using Core.AI.BB;
@@ -32,7 +33,7 @@ public abstract partial class SteeredGoal3D : TargetedMovementGoal3D
     /// positive this goal's pull is suppressed; it keeps running and still owns its completion.
     /// Empty means never suppressed.
     /// </summary>
-    [Export] public StringName? SuppressWhileZoneKey { get; private set; }
+    [Export, BBKey] public StringName? SuppressWhileZoneKey { get; private set; }
 
     public sealed override bool Steers => true;
 
@@ -105,16 +106,6 @@ public abstract partial class SteeredGoal3D : TargetedMovementGoal3D
 
     protected static Dictionary<Vector3, float> ZeroScores(DirectionSet3D directions)
         => Considerations.DirectionScoring.ZeroScores(directions);
-
-    public override string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>(base.GetResourceConfigurationWarnings());
-        if (!HasValidWeight)
-        {
-            warnings.Add($"Weight must be a finite number from 0 to {MaxWeight} (it is {Weight}).");
-        }
-        return warnings.ToArray();
-    }
 
     #region Test Helpers
 #if TOOLS

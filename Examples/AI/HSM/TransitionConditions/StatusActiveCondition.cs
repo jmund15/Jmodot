@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.HSM.TransitionConditions;
 
+using Jmodot.Core.Shared;
 using Godot;
 using Implementation.AI.BB;
 using Implementation.Combat;
@@ -26,6 +27,8 @@ public partial class StatusActiveCondition : TransitionCondition
     /// Useful for exit conditions: "exit freeze when freeze is no longer active".
     /// </summary>
     [Export] public bool Inverted { get; set; } = false;
+
+    public override string RowText => $"{RowWords.Slot(RequiredTag)} is {(Inverted ? "not " : "")}active";
 
     public override bool Check(Node agent, IBlackboard bb)
     {

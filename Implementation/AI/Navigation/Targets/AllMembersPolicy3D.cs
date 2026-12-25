@@ -1,6 +1,5 @@
 namespace Jmodot.Implementation.AI.Navigation.Targets;
 
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -30,22 +29,6 @@ public partial class AllMembersPolicy3D : TargetPolicy3D
         => sample.Seal(Geometry, Resolution, Focus);
 
     public override bool IsUsable => IsUnitRange(Resolution) && IsUnitRange(Focus);
-
-    public override string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>();
-        if (!IsUnitRange(Resolution))
-        {
-            warnings.Add($"Resolution must be a finite number between 0 and 1 (it is {Resolution}).");
-        }
-
-        if (!IsUnitRange(Focus))
-        {
-            warnings.Add($"Focus must be a finite number between 0 and 1 (it is {Focus}).");
-        }
-
-        return warnings.ToArray();
-    }
 
     private static bool IsUnitRange(float value) => float.IsFinite(value) && value >= 0f && value <= 1f;
 

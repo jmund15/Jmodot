@@ -372,7 +372,7 @@ public partial class SegmentedBodyComponent3D : Node3D, IComponent, IBlackboardP
             warnings.Add(missingHealth);
         }
 
-        warnings.AddRange(ConfigWarnings.RequiredExports(this));
+        warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.Concat(base._GetConfigurationWarnings() ?? []).ToArray();
     }
 

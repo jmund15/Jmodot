@@ -14,16 +14,16 @@ using Jmodot.Core.Shared.Attributes;
 /// <see cref="BehaviorSuppressedState"/>, which reads the same set to end itself, so a new status is one row in it.
 /// </summary>
 [GlobalClass, Tool]
-public partial class StatusActiveAnyTagCondition : TransitionCondition, IResourceConfigurationWarnings
+public partial class StatusActiveAnyTagCondition : TransitionCondition
 {
     /// <summary>The shared list of statuses that take over a creature's behavior. Any one of them on the body counts.</summary>
-    [Export, RequiredExport] public SuppressionProfileSet Statuses { get; set; } = null!;
+    [Export, RequiredExport("This check is never true.")] public SuppressionProfileSet Statuses { get; set; } = null!;
+
+    public override string RowText
+        => $"Has status: {RowWords.List(Statuses?.Defaults.Keys, "or", "nothing")}";
 
     public override bool Check(Node agent, IBlackboard bb)
         => Statuses != null
            && bb.TryGet<StatusEffectComponent>(BBDataSig.StatusEffects, out var statuses) && statuses != null
            && Statuses.IsAnyActive(statuses);
-
-    public string[] GetResourceConfigurationWarnings()
-        => Statuses == null ? ["Statuses is empty, so this check is never true. Assign the project's suppression profile set."] : [];
 }

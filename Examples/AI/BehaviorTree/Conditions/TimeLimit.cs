@@ -1,5 +1,6 @@
 namespace Jmodot.Examples.AI.BehaviorTree.Conditions;
 
+using Jmodot.Core.Shared;
 using Core.AI.BB;
 using Core.AI.BehaviorTree.Conditions;
 using Implementation.Shared;
@@ -29,6 +30,8 @@ public partial class TimeLimit : BTCondition
     {
         _isActive = false;
     }
+
+    public override string RowText => $"For {RowWords.Number(Limit)} s";
 
     public override bool Check()
     {
