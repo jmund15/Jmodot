@@ -120,7 +120,7 @@ internal static class GraphGenerator
                     continue;
                 }
 
-                if (xPort.Type == yPort.Type)
+                if (PortTypes.Matches(xPort.Type, yPort.Type))
                 {
                     return true;
                 }
