@@ -95,3 +95,4 @@ What a game must change when it updates the library. One line for each public ty
 - `FloorSetup` runs the library's room and door checks on every room, also on a room class with a check of its own: such a check only adds faults, and a room need not return `FloorSetup.FaultsOf(this)`.
 - `FloorSetup.FaultsOf` asks a config or room that is no Resource for its `IResourceConfigurationWarnings` too; before, that check was never run.
 - `FloorSetup` refuses a room with two doors of one name (unnamed doors included): every door is looked up by name, and a loop through such a room crashed. Name each door.
+- `Placement.OtherSlot` is new: the second door a loop's last room closes on. `DepthRangeConstraint` counts that room by the shorter of its two ways in, so a `Max` no longer refuses a loop whose last room is in range, and a seed of a config with a depth range on its loops can give another floor. A rule of yours about a room's own depth reads both slots.

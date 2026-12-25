@@ -172,7 +172,7 @@ internal sealed class RoomDraw
                     return new List<(Choice Item, long Weight)> { (new Choice(room, door, entry), 1L) };
                 }
 
-                var placement = new Placement(door, entry, room, part);
+                var placement = new Placement(door, entry, room, part) { OtherSlot = farDoor };
                 choices.Add((new Choice(room, door, entry), this.PlacementWeightProduct(placement, rules.Weights)));
             }
         }
@@ -213,7 +213,7 @@ internal sealed class RoomDraw
         PortSlot door, INodeTemplate room, RoomRules rules, EdgeProvenanceKind part, PortSlot? farDoor, INodeTemplate? nextRoom)
     {
         if (EntryDoor(room, door.Port, farDoor, nextRoom) is not { } entry
-            || !this.PassesConstraints(new Placement(door, entry, room, part), rules.Constraints))
+            || !this.PassesConstraints(new Placement(door, entry, room, part) { OtherSlot = farDoor }, rules.Constraints))
         {
             return null;
         }
@@ -226,7 +226,9 @@ internal sealed class RoomDraw
 
         IGraphPort exit = room.Ports.First(
             port => !ReferenceEquals(port, entry) && PortCompatibility.Matches(port, farDoor.Port));
-        return this.PassesConstraints(new Placement(farDoor, exit, room, part), rules.Constraints) ? entry : null;
+        return this.PassesConstraints(new Placement(farDoor, exit, room, part) { OtherSlot = door }, rules.Constraints)
+            ? entry
+            : null;
     }
 
     // The first door that fits `from` and still leaves a door for what is known to come next.
