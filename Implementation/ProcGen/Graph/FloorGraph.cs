@@ -7,7 +7,8 @@ using Jmodot.Core.ProcGen.Graph;
 
 /// <summary>
 ///     Concrete <see cref="IFloorGraph" />. Validates terminals, builds directed-outgoing
-///     adjacency, and computes metrics exactly once at construction (cached). Plain CLR —
+///     adjacency, and computes metrics on first read (cached). The node and edge lists are kept, not copied, so a
+///     caller must not change them afterwards. Plain CLR —
 ///     the generator constructs it at runtime; it is never .tres-authored.
 /// </summary>
 public sealed class FloorGraph : IFloorGraph
@@ -15,7 +16,7 @@ public sealed class FloorGraph : IFloorGraph
     private static readonly IReadOnlyList<IGraphEdge> EmptyEdges = Array.Empty<IGraphEdge>();
 
     private readonly Dictionary<StringName, List<IGraphEdge>> _forwardAdjacency;
-    private readonly IGraphMetrics _metrics;
+    private IGraphMetrics? _metrics;
 
     public FloorGraph(
         IReadOnlyList<IGraphNode> nodes,
@@ -36,12 +37,33 @@ public sealed class FloorGraph : IFloorGraph
             }
         }
 
+        var rooms = new HashSet<StringName>();
+        foreach (var node in nodes)
+        {
+            rooms.Add(node.Id);
+        }
+
+        RequireRoom(rooms, source, "the source");
+        RequireRoom(rooms, sink, "the sink");
+        foreach (var edge in edges)
+        {
+            RequireRoom(rooms, edge.From, "an edge");
+            RequireRoom(rooms, edge.To, "an edge");
+        }
+
         this.Nodes = nodes;
         this.Edges = edges;
         this.Source = source;
         this.Sink = sink;
         this._forwardAdjacency = GraphAnalyzer.BuildForwardAdjacency(edges);
-        this._metrics = new GraphAnalyzer(nodes, edges, source, sink).Compute();
+    }
+
+    private static void RequireRoom(HashSet<StringName> rooms, IGraphNode node, string namedBy)
+    {
+        if (!rooms.Contains(node.Id))
+        {
+            throw new ArgumentException($"Room '{node.Id}' is named by {namedBy} but is not one of the graph's rooms.");
+        }
     }
 
     public IReadOnlyList<IGraphNode> Nodes { get; }
@@ -55,5 +77,13 @@ public sealed class FloorGraph : IFloorGraph
     public IReadOnlyList<IGraphEdge> EdgesFrom(IGraphNode node) =>
         this._forwardAdjacency.TryGetValue(node.Id, out var list) ? list : EmptyEdges;
 
-    public IGraphMetrics Metrics => this._metrics;
+    public IGraphMetrics Metrics =>
+        this._metrics ??= new GraphAnalyzer(this.Nodes, this.Edges, this.Source, this.Sink).Compute();
+
+    #region Test Helpers
+#if TOOLS
+    /// <summary>Whether this graph's metrics have been worked out.</summary>
+    internal bool HasMetricsForTest => this._metrics != null;
+#endif
+    #endregion
 }

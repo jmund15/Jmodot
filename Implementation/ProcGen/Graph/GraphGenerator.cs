@@ -82,9 +82,8 @@ internal static class GraphGenerator
 #endif
 
     /// <summary>
-    ///     Whether some open X port and open Y port can join. A spatial pair must match by
-    ///     <see cref="PortCompatibility" /> and a mixed pair by type; when no open pair is spatial, any open pair
-    ///     passes. No open pair at all is incompatible.
+    ///     Whether some open X port and open Y port can join: a spatial pair by <see cref="PortCompatibility" />, any
+    ///     other pair by <see cref="PortTypes" />.
     /// </summary>
     private static bool HasCompatibleOpenPortPair(
         IReadOnlyList<IGraphPort> xPorts,
@@ -92,8 +91,6 @@ internal static class GraphGenerator
         Func<IGraphPort, bool> isXPortOpen,
         Func<IGraphPort, bool> isYPortOpen)
     {
-        bool sawAnyOpenPair = false;
-        bool sawSpatialPair = false;
         foreach (IGraphPort xPort in xPorts)
         {
             if (!isXPortOpen(xPort))
@@ -108,26 +105,17 @@ internal static class GraphGenerator
                     continue;
                 }
 
-                sawAnyOpenPair = true;
-                if (xPort is ISpatialPort xSpatial && yPort is ISpatialPort ySpatial)
-                {
-                    sawSpatialPair = true;
-                    if (PortCompatibility.Matches((IGraphPort)xSpatial, (IGraphPort)ySpatial))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                if (xPort.Type == yPort.Type)
+                bool fits = xPort is ISpatialPort && yPort is ISpatialPort
+                    ? PortCompatibility.Matches(xPort, yPort)
+                    : PortTypes.Matches(xPort.Type, yPort.Type);
+                if (fits)
                 {
                     return true;
                 }
             }
         }
 
-        return sawAnyOpenPair && !sawSpatialPair;
+        return false;
     }
 
     /// <summary>
@@ -921,7 +909,9 @@ internal static class GraphGenerator
                     }
 
                     int dy = metrics.DistanceFromSource(y);
-                    if (IsAnchorPairEligible(dx, dy, minSep, maxSep) && HasCompatibleOpenPortPair(x, y)) // X ≺ Y, within [minSep, maxSep] separation
+                    if (IsAnchorPairEligible(dx, dy, minSep, maxSep) // X ≺ Y, within [minSep, maxSep] separation
+                        && this.GatesBefore(x) == this.GatesBefore(y)
+                        && HasCompatibleOpenPortPair(x, y))
                     {
                         pairs.Add((x, y));
                     }
@@ -948,6 +938,13 @@ internal static class GraphGenerator
             });
 
             return pairs;
+        }
+
+        // The gated spine edges between the Source and this spine room. A loop whose ends differ here walks around a gate.
+        private int GatesBefore(GraphNode spineRoom)
+        {
+            int index = this._spineNodes.IndexOf(spineRoom);
+            return this._pinsByIndex.Count(pin => pin.Key < index && pin.Value.GateExitEdge);
         }
 
         private bool HasCompatibleOpenPortPair(GraphNode x, GraphNode y)
@@ -1271,8 +1268,6 @@ internal static class GraphGenerator
                 return;
             }
 
-            int depth = this.DrawCount(spec.Depth, fallback: 1, "branch", "depth");
-
             // A branch with fanout 0 grows no children — a degenerate "branch" that silently breaks
             // Count.Min's promise of at least one branch. FanOut.Min defaults to 0 (an unset IntRange),
             // so this single per-floor draw can roll 0 and zero EVERY branch on the floor. Floor the
@@ -1287,7 +1282,7 @@ internal static class GraphGenerator
             // stateless picker re-selecting the same doomed node every iteration.
             if (this._advisor != null)
             {
-                this.LayBranchesValidated(spec, count, depth, fanout, weights, constraints);
+                this.LayBranchesValidated(spec, count, fanout, weights, constraints);
                 return;
             }
 
@@ -1303,7 +1298,7 @@ internal static class GraphGenerator
                 }
 
                 int before = this._g.NodeCount;
-                this.GrowBranch(anchors, depth, fanout, weights, constraints, b);
+                this.GrowBranch(anchors, this.DrawDepth(spec, b), fanout, weights, constraints, b);
                 if (this._g.NodeCount > before)
                 {
                     grown++;
@@ -1325,7 +1320,7 @@ internal static class GraphGenerator
         // the retry-across-distinct-anchors the stateless PickBranchAnchor lacked. Candidate order is
         // graph-insertion (deterministic); a good anchor with spare ports left can host later branches too.
         private void LayBranchesValidated(
-            BranchSpec spec, int count, int depth, int fanout,
+            BranchSpec spec, int count, int fanout,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints)
         {
             var candidates = this._g.Nodes
@@ -1336,6 +1331,12 @@ internal static class GraphGenerator
             int grown = 0;
             for (int b = 0; b < count; b++)
             {
+                int depth = this.DrawDepth(spec, b);
+                if (depth <= 0)
+                {
+                    continue; // an empty branch says nothing about the anchors, so none may be written off for it
+                }
+
                 bool placed = false;
                 foreach (GraphNode anchor in candidates)
                 {
@@ -1371,9 +1372,13 @@ internal static class GraphGenerator
             }
         }
 
+        private int DrawDepth(BranchSpec spec, int branch)
+            => this.DrawCount(spec.Depth, fallback: 1, "branch", $"depth{Sep}{branch}");
+
         // rootOrdinal = the b-th branch growth (the LayBranches loop index); the whole tree under this
-        // root shares it, even when a branch roots on a node an earlier branch created. anchors = the
-        // candidate open (node, port) slots; the joint draw selects one per child.
+        // root shares it, even when a branch roots on a node an earlier branch created. anchors = the open
+        // (node, port) slots the first child may leave from; the other children leave the same node, and
+        // a node with no open slot ends the branch.
         private void GrowBranch(
             IReadOnlyList<PortSlot> anchors, int depth, int fanout,
             IReadOnlyList<SlotWeight> weights, IReadOnlyList<SlotConstraint> constraints, int rootOrdinal)
@@ -1383,7 +1388,7 @@ internal static class GraphGenerator
                 return;
             }
 
-            List<PortSlot> openSlots = anchors.Count > 0 ? anchors.ToList() : this.PickBranchAnchors();
+            GraphNode? parent = null;
             for (int f = 0; f < fanout; f++)
             {
                 if (this._g.NodeCount >= this.BudgetMax)
@@ -1391,16 +1396,11 @@ internal static class GraphGenerator
                     return; // live ceiling
                 }
 
-                // A prior fanout sibling consumed a port; re-derive so it is never re-drawn. The
-                // caller's anchors seed the first iteration (identical to a fresh enumerate then).
-                if (f > 0)
-                {
-                    openSlots = this.PickBranchAnchors();
-                }
-
+                // Re-read per child: a sibling has consumed one of the parent's ports.
+                IReadOnlyList<PortSlot> openSlots = parent == null ? anchors : this.OpenPortSlots(parent);
                 if (openSlots.Count == 0)
                 {
-                    return; // no node has a spare port — stop this branch
+                    return; // no spare port to grow from — stop this branch
                 }
 
                 PartialGraph.GraphCheckpoint cp = this._g.Checkpoint();
@@ -1415,13 +1415,15 @@ internal static class GraphGenerator
                     return; // no admissible (slot, template) — soft-skip the rest of this branch
                 }
 
+                parent = (GraphNode)slot.Node;
+
                 IGraphPort? entry = this.SelectOpenPort(child, slot.Port.Type);
                 if (entry == null)
                 {
                     return;
                 }
 
-                this._g.Connect((GraphNode)slot.Node, slot.Port, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal));
+                this._g.Connect(parent, slot.Port, child, entry, provenance: new EdgeProvenance(EdgeProvenanceKind.Branch, rootOrdinal));
 
                 // Geometry gate (advisor mode): a branch child that cannot be placed on the grid is rolled
                 // back and the next fanout slot is tried, rather than shipping an unembeddable branch. No

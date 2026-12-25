@@ -53,8 +53,8 @@ public static class FloorPipeline
         envelope.Validate();
         embedder ??= new GridFloorEmbedder();
 
-        bool parityUniform = PoolIsParityUniform(config.TemplatePool);
         ConnectorRules connectorRules = config.AlternateRoutes?.ConnectorRules ?? default;
+        bool parityUniform = PoolIsParityUniform(config.TemplatePool, connectorRules);
 
         IReadOnlyList<Violation> lastViolations = new List<Violation>
         {
@@ -124,9 +124,9 @@ public static class FloorPipeline
         return FloorGenerationResult.Failure(settings.MaxFloorAttempts, lastViolations, settings.UseProgressiveEmbed);
     }
 
-    // One parity class (or none) means ClosureParity is seed-independent: re-drawing templates can
-    // never change a cycle's joint parity, so retrying is provably futile.
-    private static bool PoolIsParityUniform(IReadOnlyList<INodeTemplate> templatePool)
+    // One class (or none) means ClosureParity is seed-independent: re-drawing templates can never change a cycle's joint
+    // parity, nor whether a corridor may lift the parity rule from it, so retrying is provably futile.
+    private static bool PoolIsParityUniform(IReadOnlyList<INodeTemplate> templatePool, ConnectorRules rules)
     {
         var descriptors = new HashSet<string>(StringComparer.Ordinal);
         foreach (INodeTemplate template in templatePool)
@@ -137,7 +137,9 @@ public static class FloorPipeline
             }
 
             var spatialPorts = template.Ports.OfType<ISpatialPort>().ToList();
-            descriptors.Add(SpatialParity.DescriptorOf(spatial.FootprintCells, spatialPorts));
+            bool takesCorridors = rules.Policy != ConnectorPolicy.AbutmentOnly &&
+                                  spatialPorts.Any(spatial.CanRealizeConnectorAt);
+            descriptors.Add($"{takesCorridors} {SpatialParity.DescriptorOf(spatial.FootprintCells, spatialPorts)}");
         }
 
         return descriptors.Count <= 1;

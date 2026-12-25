@@ -11,13 +11,15 @@ using System.Collections.Generic;
 /// </summary>
 internal readonly struct GraphGenerationResult
 {
+    private readonly IReadOnlyList<Violation>? _violations;
+
     public GraphGenerationResult(
         IFloorGraph? graph,
         IReadOnlyList<Violation> violations,
         bool succeeded)
     {
         this.Graph = graph;
-        this.Violations = violations;
+        this._violations = violations;
         this.Succeeded = succeeded;
     }
 
@@ -25,7 +27,7 @@ internal readonly struct GraphGenerationResult
     public IFloorGraph? Graph { get; }
 
     /// <summary>All violations encountered (fatal and advisory).</summary>
-    public IReadOnlyList<Violation> Violations { get; }
+    public IReadOnlyList<Violation> Violations => this._violations ?? System.Array.Empty<Violation>();
 
     /// <summary>True iff generation produced a usable result (no fatal violation).</summary>
     public bool Succeeded { get; }

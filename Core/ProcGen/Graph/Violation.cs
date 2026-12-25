@@ -22,4 +22,6 @@ public readonly struct Violation
 
     /// <summary>Engine-authored, PP-free description of the problem.</summary>
     public string Detail { get; }
+
+    public override string ToString() => $"{this.Reason} ({this.Severity}): {this.Detail}";
 }
