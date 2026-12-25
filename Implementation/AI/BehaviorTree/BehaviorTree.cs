@@ -168,17 +168,7 @@ public partial class BehaviorTree : Node, IDebugPanelProvider
         RootTask = rootTask;
         RootTask.Init(AgentNode, Blackboard);
 
-        // Walk up to find the entity root and check for dashboard presence
-        bool dashboardPresent = false;
-        var entityRoot = GetParent()?.GetParent(); // BT → BTState → CompoundState → Entity (or BT → Entity)
-        if (GetParent() is BTState)
-        {
-            entityRoot = GetParent()?.GetParent()?.GetParent(); // BT → BTState → CompoundState → Entity
-        }
-        if (entityRoot != null)
-        {
-            dashboardPresent = entityRoot.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
-        }
+        bool dashboardPresent = AgentNode.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
         if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
         {
             var debugComponent = new DebugBTComponent();

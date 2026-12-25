@@ -143,7 +143,7 @@ using Shared.GodotExceptions;
         {
             StartState = FindStartState();
 
-            bool dashboardPresent = GetParent()?.TryGetFirstChildOfType<AIDebugDashboard>(out _, true) == true;
+            bool dashboardPresent = Agent.TryGetFirstChildOfType<AIDebugDashboard>(out _, true);
             if (_enableDebugView && !Engine.IsEditorHint() && !dashboardPresent)
             {
                 _debugComponent = new DebugSMComponent();

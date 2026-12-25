@@ -188,49 +188,27 @@ public abstract partial class DebugAIPanel : Control
     private void ApplyPositionAnchors()
     {
         Size = PanelSize;
-
-        switch (DisplayPosition)
-        {
-            case DebugViewPosition.TopLeft:
-                SetAnchorsPreset(LayoutPreset.TopLeft);
-                break;
-            case DebugViewPosition.TopRight:
-                SetAnchorsPreset(LayoutPreset.TopRight);
-                break;
-            case DebugViewPosition.BottomLeft:
-                SetAnchorsPreset(LayoutPreset.BottomLeft);
-                break;
-            case DebugViewPosition.BottomRight:
-                SetAnchorsPreset(LayoutPreset.BottomRight);
-                break;
-            case DebugViewPosition.FollowOwner:
-                // Position is updated each frame in _Process
-                break;
-        }
+        if (DisplayPosition != DebugViewPosition.FollowOwner) { SetAnchorsPreset(CornerPreset); }
     }
+
+    private LayoutPreset CornerPreset => DisplayPosition switch
+    {
+        DebugViewPosition.TopRight => LayoutPreset.TopRight,
+        DebugViewPosition.BottomLeft => LayoutPreset.BottomLeft,
+        DebugViewPosition.BottomRight => LayoutPreset.BottomRight,
+        _ => LayoutPreset.TopLeft,
+    };
 
     private void ApplySlotOffset()
     {
         if (SlotIndex < 0) { return; }
 
-        float yOffset = SlotIndex * (PanelSize.Y + SLOT_MARGIN);
-        float margin = SLOT_MARGIN;
+        SetAnchorsAndOffsetsPreset(CornerPreset, LayoutPresetMode.KeepSize, (int)SLOT_MARGIN);
 
-        switch (DisplayPosition)
-        {
-            case DebugViewPosition.TopLeft:
-                Position = new Vector2(margin, margin + yOffset);
-                break;
-            case DebugViewPosition.TopRight:
-                Position = new Vector2(-margin - PanelSize.X, margin + yOffset);
-                break;
-            case DebugViewPosition.BottomLeft:
-                Position = new Vector2(margin, -margin - PanelSize.Y - yOffset);
-                break;
-            case DebugViewPosition.BottomRight:
-                Position = new Vector2(-margin - PanelSize.X, -margin - PanelSize.Y - yOffset);
-                break;
-        }
+        var fromTop = DisplayPosition is DebugViewPosition.TopLeft or DebugViewPosition.TopRight;
+        var stacked = SlotIndex * (PanelSize.Y + SLOT_MARGIN) * (fromTop ? 1f : -1f);
+        OffsetTop += stacked;
+        OffsetBottom += stacked;
     }
 
     private void UpdateFollowPosition()
