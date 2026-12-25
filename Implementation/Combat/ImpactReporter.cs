@@ -60,6 +60,9 @@ internal sealed class ImpactReporter
         _owner = owner;
     }
 
+    /// <summary>A new life's death must not pair with a hit from the last one.</summary>
+    internal void ForgetLastHit() => _lastHit = null;
+
     internal PayloadScope BeginPayload(HitContext context, float effectivenessScale = 1f)
     {
         var scope = new PayloadScope(

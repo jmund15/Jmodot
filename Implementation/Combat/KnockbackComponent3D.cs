@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Jmodot.Core.Components;
+using Jmodot.Core.Pooling;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Actors;
 using Jmodot.Core.Combat;
@@ -42,7 +43,7 @@ namespace Jmodot.Implementation.Combat;
 ///   true prevents or ends a hold.
 /// </summary>
 [GlobalClass, Tool]
-public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvider, IKnockbackReceiver3D
+public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvider, IKnockbackReceiver3D, IPoolResetable
 {
 	#region IBlackboardProvider Implementation
 	public (StringName Key, object Value)? Provision => (BBDataSig.KnockbackComponent, this);
@@ -283,15 +284,21 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 			JmoLogger.Warning(this, $"Knockback skipped: invalid force={incomingForce:F2}.");
 			return;
 		}
+		if (!IsAlive(_movementProcessor))
+		{
+			JmoLogger.Warning(this, "Knockback skipped: no movement processor. Initialize the receiver first.");
+			return;
+		}
 		if (!IsHolding && _movementProcessor.IsSuspended) { return; }
 		var stability = Stability?.ResolveFloatValue(_statProvider) ?? 0f; // 0 = no resistance default
 		var mass = Mass?.ResolveFloatValue(_statProvider) ?? 1f;           // 1.0 preserves existing feel
-		if (mass <= 0f)
+		if (!float.IsFinite(mass) || mass <= 0f)
 		{
 			JmoLogger.Warning(this, $"Knockback skipped: invalid mass={mass:F2}. Set Mass > 0 in Inspector.");
 			return;
 		}
 
+		if (!sustained) { _lastAppliedAt = StampBefore(attributedSource, _unscaledSeconds()); }
 		var now = _unscaledSeconds();
 		var shaping = new KnockbackShaping(
 			Damping: sustained ? 1f : KnockbackPolicy.DampingFactor(now - _lastAppliedAt, RepeatWindowSeconds, RepeatFactor),
@@ -303,7 +310,7 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		var velocityDelta = resolved.Impulse / mass;
 
 		var deltaMagnitude = velocityDelta.Length();
-		KnockbackPolicy.LogApplied(_combatLog, this, attributedSource, resolved.AppliedDirection, deltaMagnitude, sustained);
+		KnockbackPolicy.LogApplied(_combatLog, Entity, ValidSource(attributedSource), resolved.AppliedDirection, deltaMagnitude, sustained);
 		if (IsHolding)
 		{
 			_held.Add(resolved.Impulse, velocityDelta);
@@ -358,6 +365,23 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 		&& (dependency is not GodotObject godot || GodotObject.IsInstanceValid(godot));
 	private bool IsDead => IsAlive(_health) && _health!.IsDead;
 	private static Node? ValidSource(Node? source) => IsAlive(source) ? source : null;
+	private Node Entity => IsAlive(_combatant) ? _combatant.OwnerNode ?? this : this;
+
+	private readonly Dictionary<Node, double> _tickStamps = new();
+	private double _tickAt = double.NaN;
+
+	// Pushes from one source on one tick are one hit, so each damps against the push that preceded the hit.
+	private double StampBefore(Node? source, double now)
+	{
+		if (now != _tickAt)
+		{
+			_tickStamps.Clear();
+			_tickAt = now;
+		}
+		if (source == null) { return _lastAppliedAt; }
+		if (!_tickStamps.TryGetValue(source, out var stamp)) { _tickStamps[source] = stamp = _lastAppliedAt; }
+		return stamp;
+	}
 
 	private bool IsSuppressed()
 	{
@@ -475,6 +499,14 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	}
 
 	public Node GetUnderlyingNode() => this;
+
+	/// <summary>Forgets the last push, so the next life's first push is not damped as a repeat.</summary>
+	public void OnPoolReset()
+	{
+		_lastAppliedAt = double.NegativeInfinity;
+		_tickAt = double.NaN;
+		_tickStamps.Clear();
+	}
 
 	#endregion
 

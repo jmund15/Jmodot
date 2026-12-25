@@ -220,6 +220,7 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
     // A health component clears its subscribers when a pooled owner resets, so this runs again on the next life.
     private void SubscribeReportHooks()
     {
+        _reporter?.ForgetLastHit();
         if (Health == null) { return; }
         Health.OnDamaged -= Reporter.OnDamaged;
         Health.OnDamaged += Reporter.OnDamaged;

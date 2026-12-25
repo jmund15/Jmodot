@@ -91,6 +91,12 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
     /// <param name="force">The magnitude of the knockback force.</param>
     public void ApplyKnockback(Vector2 direction, float force)
     {
+        if (_movementProcessor == null)
+        {
+            JmoLogger.Warning(this, "Knockback skipped: no movement processor. Initialize the receiver first.");
+            return;
+        }
+
         var scaledForce = force * StabilityScaling.CalculateResistanceFactor(Stability);
         var impulse = direction * scaledForce;
 

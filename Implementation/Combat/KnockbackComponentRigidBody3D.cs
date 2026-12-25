@@ -154,10 +154,12 @@ public partial class KnockbackComponentRigidBody3D : Node3D, IComponent, IBlackb
 		// RigidBody3D.ApplyCentralImpulse expects N·s and divides by mass internally — do NOT mass-divide here.
 		_rigidBody.ApplyCentralImpulse(resolved.Impulse);
 
+		var source = attributedSource != null && GodotObject.IsInstanceValid(attributedSource) ? attributedSource : null;
+		var entity = _combatant != null && GodotObject.IsInstanceValid(_combatant) ? _combatant.OwnerNode ?? this : this;
 		// Signal payload reports velocity-magnitude (m/s) for unit-consistency with the CharacterBody regime.
 		var resultingVelocityDelta = resolved.Impulse.Length() / Mathf.Max(_rigidBody.Mass, 0.001f);
-		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, resultingVelocityDelta, attributedSource);
-		KnockbackPolicy.LogApplied(_combatLog, this, attributedSource, resolved.AppliedDirection, resultingVelocityDelta, sustained);
+		KnockbackPolicy.LogApplied(_combatLog, entity, source, resolved.AppliedDirection, resultingVelocityDelta, sustained);
+		EmitSignal(SignalName.KnockbackApplied, resolved.AppliedDirection, resultingVelocityDelta, source);
 
 		JmoLogger.Debug(this, $"[Impact] Knockback applied: dir={resolved.AppliedDirection}, |Δv|={resultingVelocityDelta:F2}");
 	}
