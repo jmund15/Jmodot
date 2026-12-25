@@ -7,7 +7,7 @@ using Godot;
 ///     The embedder's outcome (design-se §4). On success: one <see cref="CellPlacement" /> per node
 ///     and one <see cref="DoorwayPose" /> per edge — the doorway list doubles as the binding record
 ///     (final port pair per edge). On failure: a typed cause + the failing node id; collections are
-///     empty, never null.
+///     empty, never null, as they are on a default-constructed instance, which reports failure.
 /// </summary>
 public readonly struct FloorEmbedResult
 {
@@ -18,6 +18,10 @@ public readonly struct FloorEmbedResult
 
     private static readonly IReadOnlyList<ConnectorRealization> EmptyConnectors = new List<ConnectorRealization>();
 
+    private readonly IReadOnlyDictionary<StringName, CellPlacement>? _layout;
+    private readonly IReadOnlyList<DoorwayPose>? _doorways;
+    private readonly IReadOnlyList<ConnectorRealization>? _connectors;
+
     private FloorEmbedResult(
         bool succeeded,
         IReadOnlyDictionary<StringName, CellPlacement> layout,
@@ -27,21 +31,21 @@ public readonly struct FloorEmbedResult
         StringName? failingNodeId)
     {
         this.Succeeded = succeeded;
-        this.Layout = layout;
-        this.Doorways = doorways;
-        this.Connectors = connectors;
+        this._layout = layout;
+        this._doorways = doorways;
+        this._connectors = connectors;
         this.FailureCause = failureCause;
         this.FailingNodeId = failingNodeId;
     }
 
     public bool Succeeded { get; }
 
-    public IReadOnlyDictionary<StringName, CellPlacement> Layout { get; }
+    public IReadOnlyDictionary<StringName, CellPlacement> Layout => this._layout ?? EmptyLayout;
 
-    public IReadOnlyList<DoorwayPose> Doorways { get; }
+    public IReadOnlyList<DoorwayPose> Doorways => this._doorways ?? EmptyDoorways;
 
     /// <summary>Published loop connectors, empty when none were synthesized.</summary>
-    public IReadOnlyList<ConnectorRealization> Connectors { get; }
+    public IReadOnlyList<ConnectorRealization> Connectors => this._connectors ?? EmptyConnectors;
 
     public EmbedFailureCause? FailureCause { get; }
 
