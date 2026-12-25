@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.BehaviorTree.Tasks;
+namespace Jmodot.Implementation.AI.BehaviorTree.Tasks;
 
 using System;
 using Core.AI;
@@ -17,9 +17,11 @@ using Implementation.Shared;
 [GlobalClass, Tool]
 public partial class Lag : BehaviorAction
 {
+    /// <summary>Seconds this step waits before it succeeds. Bigger makes the creature wait longer.</summary>
     [Export(PropertyHint.Range, "0.1, 10.0, 0.1, or_greater")]
     private float _duration = 1.0f;
 
+    /// <summary>Up to this many extra seconds, rolled again each time the step starts. 0 always waits exactly the duration.</summary>
     [Export(PropertyHint.Range, "0.0, 10.0, 0.1, or_greater")]
     private float _additiveVariation = 0.0f;
 

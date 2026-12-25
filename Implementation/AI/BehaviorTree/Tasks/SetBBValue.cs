@@ -1,4 +1,4 @@
-namespace Jmodot.Examples.AI.BehaviorTree.Tasks;
+namespace Jmodot.Implementation.AI.BehaviorTree.Tasks;
 
 using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
