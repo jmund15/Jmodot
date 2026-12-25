@@ -18,7 +18,8 @@ public static class PointCloudSampler
     /// <summary>
     /// Points inside <paramref name="shape"/> at <paramref name="scale"/>.
     /// <see cref="PointCloudDistribution.Random"/> gives the target count; the Poisson disk stops short when the
-    /// spacing leaves no room; the even grid comes near the count and returns at least one point.
+    /// spacing leaves no room, and with no spacing is a plain random cloud; the even grid comes near the count, never
+    /// past it, and returns at least one point.
     /// </summary>
     public static List<Vector3> Sample(PointCloudShapeStrategy shape, Vector3 scale, PointCloudGenerationParams p)
     {
@@ -29,14 +30,14 @@ public static class PointCloudSampler
         var rng = new Random(p.Seed);
         switch (p.Distribution)
         {
-            case PointCloudDistribution.Random:
-                FillRandom(points, region, p.TargetCount, rng);
-                break;
             case PointCloudDistribution.Uniform:
                 FillGrid(points, region, p.TargetCount, rng);
                 break;
-            default:
+            case PointCloudDistribution.PoissonDisk when p.MinSpacing > 0f:
                 FillPoissonDisk(points, region, p.TargetCount, p.MinSpacing, rng);
+                break;
+            default:
+                FillRandom(points, region, p.TargetCount, rng);
                 break;
         }
         return points;
@@ -53,9 +54,7 @@ public static class PointCloudSampler
     private static void FillGrid(List<Vector3> points, in Region region, int count, Random rng)
     {
         var size = region.Max - region.Min;
-        var step = region.Flat
-            ? Mathf.Sqrt(size.X * size.Y / count)
-            : Mathf.Pow(size.X * size.Y * size.Z / count, 1f / 3f);
+        var step = GridStep(size, count);
 
         if (step > 0f)
         {
@@ -79,6 +78,32 @@ public static class PointCloudSampler
 
         // A thin cap or a shell can fall between every grid point.
         if (points.Count == 0 && region.TryDraw(rng, out var only)) { points.Add(only); }
+        if (points.Count > count) { ThinEvenly(points, count); }
+    }
+
+    // The spacing that puts about `count` points in the box. A side thinner than the spacing holds one layer whatever
+    // its length, so it is left out and the spacing is worked out over the others.
+    private static float GridStep(Vector3 size, int count)
+    {
+        Span<float> sides = stackalloc float[] { size.X, size.Y, size.Z };
+        sides.Sort();
+        for (var thinnest = 0; thinnest < sides.Length; thinnest++)
+        {
+            var product = 1f;
+            for (var i = thinnest; i < sides.Length; i++) { product *= sides[i]; }
+
+            var step = Mathf.Pow(product / count, 1f / (sides.Length - thinnest));
+            if (step > 0f && sides[thinnest] >= step) { return step; }
+        }
+        return 0f;
+    }
+
+    // Keeps `count` points at an even stride, which rounding whole cells can overshoot.
+    private static void ThinEvenly(List<Vector3> points, int count)
+    {
+        var all = points.Count;
+        for (var i = 0; i < count; i++) { points[i] = points[(int)(((2L * i) + 1) * all / (2L * count))]; }
+        points.RemoveRange(count, all - count);
     }
 
     private static int CellsAlong(float extent, float step) => Math.Max(1, Mathf.RoundToInt(extent / step));

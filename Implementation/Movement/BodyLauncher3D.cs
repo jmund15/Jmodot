@@ -8,7 +8,7 @@ using Jmodot.Implementation.AI.BB;
 using Jmodot.Implementation.Shared;
 
 /// <summary>
-/// The one way to throw a body. It asks, in order: the body's own <see cref="ILaunchable3D"/>, the
+/// Launches a body. It asks, in order: the body's own <see cref="ILaunchable3D"/>, the
 /// <see cref="IMovementProcessor3D"/> on its blackboard, then whether it is a <see cref="RigidBody3D"/>.
 /// A launch always adds to the body's speed.
 /// </summary>

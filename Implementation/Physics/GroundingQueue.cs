@@ -62,7 +62,7 @@ public partial class GroundingQueue : Node, ISceneSingleton<GroundingQueue>
     /// <summary>Requires the live queue; throws when the consuming project forgot to host one.</summary>
     public static GroundingQueue Required(GodotObject requester)
         => Current ?? throw new InvalidOperationException(
-            $"{requester} requested grounding but no GroundingQueue is in the tree. Host one under an always-present node.");
+            $"{requester} requested grounding but no GroundingQueue is in the tree. {AbsenceRemedy}");
 
     /// <summary>Test seam: forgets the published instance without touching the tree.</summary>
     internal static void Reset() => Slot.Reset();

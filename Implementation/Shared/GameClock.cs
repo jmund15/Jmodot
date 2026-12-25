@@ -153,12 +153,7 @@ public partial class GameClock : Node, ISceneSingleton<GameClock>
     /// <summary>Publishes this clock as <see cref="Current"/>; a second live clock is refused and frees itself.</summary>
     public override void _EnterTree()
     {
-        if (!Slot.Claim(this))
-        {
-            ProcessMode = ProcessModeEnum.Disabled;
-            QueueFree();
-            return;
-        }
+        if (!Slot.Claim(this)) { return; }
         _timerDriver = this;
         ProcessMode = ProcessModeEnum.Pausable;
         // Lowest priority: a reader that runs earlier in the tick would see the previous tick's time.

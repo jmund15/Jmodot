@@ -21,7 +21,8 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
     // Held so a loaded chart's scripted rows are not collected while the grid shows them.
     private EffectivenessChart? _chart;
 
-    // Provenance color coding, mirroring the SpellStat panel's Override/Inherited/Empty naming.
+    // A cell's colour says where its value comes from: white for a row of its own, grey for an ancestor's row, dark grey
+    // where no row covers the pair.
     private static readonly Color AuthoredColor = new(1.0f, 1.0f, 1.0f);
     private static readonly Color InheritedColor = new(0.6f, 0.6f, 0.6f);
     private static readonly Color DefaultColor = new(0.4f, 0.4f, 0.4f);
@@ -31,7 +32,7 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
     private Tree _statTree = null!;
     private Label _errorLabel = null!;
     private PopupMenu _contextMenu = null!;
-    private ConfirmationDialog _materializeDialog = null!;
+    private Resource? _menuTarget;
 
     // --- Grid data (row-major: [attackerRow * defenderCount + defenderCol]) ---
     private GridCell[] _cells = Array.Empty<GridCell>();
@@ -42,9 +43,9 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
     private VScrollBar? _nameVScroll;
     private bool _scrollWired;
 
-    private const int MaterializeMenuId = 0;
+    private const int OpenRowMenuId = 0;
 
-    // The engine constructs this without arguments; such an instance shows nothing.
+    // The engine constructs this without arguments; such an instance only says that it has no plug-in.
     public EffectivenessDashboardPanel()
     {
     }
@@ -67,7 +68,7 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
 
     private void BuildUI()
     {
-        // The chart is regenerated out-of-band by the seeder, so the grid needs an explicit reload
+        // Whatever writes the chart does so outside this panel, so the grid needs an explicit reload
         // affordance — otherwise it shows the chart as it was when the editor started.
         var refreshButton = new Button
         {
@@ -115,17 +116,9 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
         AddChild(tableArea);
 
         _contextMenu = new PopupMenu();
-        _contextMenu.AddItem("Materialize cell… (visualize-only)", MaterializeMenuId);
+        _contextMenu.AddItem("Open the winning row", OpenRowMenuId);
         _contextMenu.IdPressed += OnContextMenuItemPressed;
         AddChild(_contextMenu);
-
-        _materializeDialog = new ConfirmationDialog
-        {
-            Title = "Materialize Cell (visualize-only)",
-            OkButtonText = "Understood",
-            DialogText = "Materializing this inherited cell as an explicit chart row is a SEMANTIC change — for a multi-category participant it adds a distinct multiplicative factor even at the same displayed value. This dashboard is visualize-only, so confirming writes nothing. To author this row, add it to the chart, or to the table the chart is generated from."
-        };
-        AddChild(_materializeDialog);
     }
 
     // --- Scroll Sync ---
@@ -182,7 +175,11 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
     /// </summary>
     private void LoadChart()
     {
-        if (_findChartPath == null || _loadCategories == null) { return; }
+        if (_findChartPath == null || _loadCategories == null)
+        {
+            ShowError("This dashboard lost its plug-in after a C# rebuild. Disable and enable the plug-in to reload it.");
+            return;
+        }
 
         _errorLabel.Visible = false;
 
@@ -271,8 +268,14 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
 
     private static string FormatMultiplier(float multiplier) => multiplier.ToString("0.0##");
 
-    private static string TooltipFor(GridCell cell) =>
-        $"{cell.Attacker.CategoryName} × {cell.Defender.CategoryName}: {FormatCell(cell)}";
+    private static string TooltipFor(GridCell cell)
+    {
+        var text = $"{cell.Attacker.CategoryName} × {cell.Defender.CategoryName}: {FormatCell(cell)}";
+        return EffectivenessGridModel.MaterializingIsSemanticChange(cell)
+            ? text + "\nInherited from an ancestor's row. A row of its own for this pair changes more than the number: "
+                   + "for a participant with several categories it multiplies on top, even at the same value."
+            : text;
+    }
 
     private static Color ColorFor(GridCell cell) => cell.Provenance switch
     {
@@ -287,7 +290,10 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
         _errorLabel.Visible = true;
     }
 
-    // --- Right-Click Context Menu (Materialize affordance, visualize-only) ---
+    // --- Right-Click Context Menu: from a cell to what decides it ---
+
+    // The row that wins the cell, or the chart itself where no row covers the pair.
+    internal Resource? ResourceToOpen(int row, int col) => (Resource?)_cells[row * _defenderCount + col].Winner ?? _chart;
 
     private void OnTreeGuiInput(InputEvent @event)
     {
@@ -314,23 +320,20 @@ public partial class EffectivenessDashboardPanel : VBoxContainer
             return;
         }
 
-        var cell = _cells[row * _defenderCount + col];
-        if (!EffectivenessGridModel.MaterializingIsSemanticChange(cell))
-        {
-            return;
-        }
-
+        _menuTarget = ResourceToOpen(row, col);
+        _contextMenu.SetItemText(OpenRowMenuId,
+            _menuTarget is EffectivenessEntry ? "Open the winning row" : "Open the chart (no row covers this pair)");
         _contextMenu.Position = new Vector2I((int)mb.GlobalPosition.X, (int)mb.GlobalPosition.Y);
         _contextMenu.Popup();
     }
 
     private void OnContextMenuItemPressed(long id)
     {
-        if (id != MaterializeMenuId)
+        if (id != OpenRowMenuId || _menuTarget == null)
         {
             return;
         }
-        _materializeDialog.PopupCentered(new Vector2I(560, 220));
+        EditorInterface.Singleton.EditResource(_menuTarget);
     }
 }
 #endif

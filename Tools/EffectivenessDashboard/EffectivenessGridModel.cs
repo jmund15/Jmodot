@@ -19,13 +19,15 @@ public enum GridCellProvenance
     Default,
 }
 
-/// <summary>One cell in the two-axis effectiveness grid.</summary>
+/// <summary>One cell in the two-axis effectiveness grid. <paramref name="Winner"/> is the row that decides it, or null
+/// where no row covers the pair.</summary>
 public sealed record GridCell(
     Category Attacker,
     Category Defender,
     float Multiplier,
     EffectivenessCellKind Kind,
-    GridCellProvenance Provenance);
+    GridCellProvenance Provenance,
+    EffectivenessEntry? Winner = null);
 
 /// <summary>
 ///     Editor-facing read path over the effectiveness chart. Builds the two-axis cell matrix — AUTHORED /
@@ -81,6 +83,6 @@ public static class EffectivenessGridModel
         bool exact = winner.Attacker.CategoryName == attacker.CategoryName
             && winner.Defender.CategoryName == defender.CategoryName;
         GridCellProvenance provenance = exact ? GridCellProvenance.Authored : GridCellProvenance.InheritedFromAncestor;
-        return new GridCell(attacker, defender, winner.Multiplier, winner.Kind, provenance);
+        return new GridCell(attacker, defender, winner.Multiplier, winner.Kind, provenance, winner);
     }
 }

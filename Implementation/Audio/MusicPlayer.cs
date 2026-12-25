@@ -103,7 +103,15 @@ public partial class MusicPlayer : Node
     // Equal power, so that two tracks that cross sound equally loud all the way through.
     private static float Loudness(float level) => Mathf.LinearToDb(Mathf.Max(Mathf.Sin(level * Mathf.Pi / 2f), Inaudible));
 
-    private bool IsHeld(MusicTrack track) => _holds.Values.Any(request => request.Track == track);
+    // A plain loop: asked every frame for each waiting track.
+    private bool IsHeld(MusicTrack track)
+    {
+        foreach (var request in _holds.Values)
+        {
+            if (request.Track == track) { return true; }
+        }
+        return false;
+    }
 
     private void OnHoldsChanged()
     {

@@ -63,3 +63,9 @@ What a game must change when it updates the library. One line for each public ty
 - `DispositionResolver` warns about two tied rows once for each pair, by row number, not on every question.
 - `DebugSteeringComponent` and `DebugFormationComponent` warn once when switched on in a project without the debug_draw_3d addon, and then do nothing.
 - `EffectivenessDiagnostics.AmbiguousTie` is now the list `Ties`, one entry for each category pair whose best rows tie. Code that read the flag asks for `Ties.Count > 0`. `EffectivenessResolver` warns once for each such pair, not on every hit.
+- A second copy of a scene singleton (`SceneSingletonSlot<T>`, and so every `ISceneSingleton<T>` built on it) that is in the tree now logs an Error, is disabled and frees itself; the first one stays. A game that swaps one for another frees the old one first. For `SeedManager` and `GroundingQueue` this is new in another way too: before, the newest copy took over.
+- `ILaunchable3D.Launch` and `ILaunchable2D.Launch` add the velocity to the body's motion: an implementer that set its velocity (`Velocity = velocity`) adds instead (`Velocity += velocity`).
+- `DirectionSet3D.Directions` keeps its own copy: a subclass that changes a collection after assigning it assigns it again.
+- `InstantMovementStrategy3D` moved from `Jmodot.Examples.Movement.Strategies` to `Jmodot.Implementation.Movement.Strategies`: change `using` lines and saved script paths (`res://Jmodot/Implementation/Movement/Strategies/InstantMovementStrategy3D.cs`).
+- `Jmodot.Examples.Environment.CorruptedAltar` and `DestructibleBarricade` are removed with no replacement: a game that used one keeps its own copy.
+- `NodePool<TKey, TNode>.Wake` -> `PooledNode.Wake`, which wakes a node whatever type the caller holds it by: change the call.

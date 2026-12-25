@@ -13,7 +13,8 @@ using Godot;
 public sealed class NodeClaims<T>
 {
     private readonly Node _host;
-    private readonly Dictionary<Node, Claim> _claims = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Node, T> _values = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Node, Action> _stopWatches = new(ReferenceEqualityComparer.Instance);
     private Action? _stopHostWatch;
 
     /// <param name="host">The node the values apply to: the one that is protected, paused or slowed.</param>
@@ -30,20 +31,19 @@ public sealed class NodeClaims<T>
     /// </summary>
     public event Action Changed = delegate { };
 
-    public int Count => _claims.Count;
+    public int Count => _values.Count;
 
-    /// <summary>The held values. A freed owner's value stays until the next idle step.</summary>
-    public IEnumerable<T> Values => _claims.Values.Select(claim => claim.Value);
+    /// <summary>The held values; a loop over them allocates nothing. A freed owner's value stays until the next idle
+    /// step.</summary>
+    public Dictionary<Node, T>.ValueCollection Values => _values.Values;
 
     /// <summary>Who holds, for a debug line. A freed owner is left out.</summary>
-    public IEnumerable<Node> Owners => _claims.Keys.Where(GodotObject.IsInstanceValid);
+    public IEnumerable<Node> Owners => _values.Keys.Where(GodotObject.IsInstanceValid);
 
     public bool TryGet(Node owner, out T value)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        bool held = _claims.TryGetValue(owner, out var claim);
-        value = held ? claim!.Value : default!;
-        return held;
+        return _values.TryGetValue(owner, out value!);
     }
 
     /// <summary>
@@ -57,10 +57,10 @@ public sealed class NodeClaims<T>
     public void Hold(Node owner, T value)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        if (_claims.TryGetValue(owner, out var held))
+        if (_values.TryGetValue(owner, out var held))
         {
-            if (EqualityComparer<T>.Default.Equals(held.Value, value)) { return; }
-            held.Value = value;
+            if (EqualityComparer<T>.Default.Equals(held, value)) { return; }
+            _values[owner] = value;
             Changed();
             return;
         }
@@ -69,13 +69,14 @@ public sealed class NodeClaims<T>
         Action? newHostWatch = _stopHostWatch == null ? _host.OnLeftPlay(EndAll) : null;
         try
         {
-            _claims[owner] = new Claim(value, owner.OnLeftPlay(() => Release(owner)));
+            _stopWatches[owner] = owner.OnLeftPlay(() => Release(owner));
         }
         catch
         {
             newHostWatch?.Invoke();
             throw;
         }
+        _values[owner] = value;
         _stopHostWatch ??= newHostWatch;
         Changed();
     }
@@ -85,10 +86,11 @@ public sealed class NodeClaims<T>
     public bool Release(Node owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        if (!_claims.Remove(owner, out var claim)) { return false; }
+        if (!_stopWatches.Remove(owner, out var stopWatch)) { return false; }
 
-        claim.StopWatch();
-        if (_claims.Count == 0) { StopHostWatch(); }
+        _values.Remove(owner);
+        stopWatch();
+        if (_values.Count == 0) { StopHostWatch(); }
         RaiseChanged();
         return true;
     }
@@ -96,11 +98,12 @@ public sealed class NodeClaims<T>
     private void EndAll()
     {
         _stopHostWatch = null;
-        if (_claims.Count == 0) { return; }
+        if (_values.Count == 0) { return; }
 
-        var ended = _claims.Values.ToList();
-        _claims.Clear();
-        foreach (var claim in ended) { claim.StopWatch(); }
+        var ended = _stopWatches.Values.ToList();
+        _stopWatches.Clear();
+        _values.Clear();
+        foreach (var stopWatch in ended) { stopWatch(); }
         RaiseChanged();
     }
 
@@ -113,18 +116,5 @@ public sealed class NodeClaims<T>
     private void RaiseChanged()
     {
         if (GodotObject.IsInstanceValid(_host)) { Changed(); }
-    }
-
-    private sealed class Claim
-    {
-        public Claim(T value, Action stopWatch)
-        {
-            Value = value;
-            StopWatch = stopWatch;
-        }
-
-        public T Value { get; set; }
-
-        public Action StopWatch { get; }
     }
 }

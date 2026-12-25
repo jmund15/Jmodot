@@ -440,9 +440,10 @@ public static class JmoLogger
     /// and silently drops re-entrant error calls).
     /// </summary>
     /// <param name="ex">The unhandled exception.</param>
-    public static void LogUnhandledException(Exception ex)
+    public static void LogUnhandledException(Exception ex, string? calledFrom = null)
     {
         var message = $"ERROR: [UNHANDLED EXCEPTION] {ex.GetType().FullName}: {ex.Message}\n{ex.StackTrace}";
+        if (calledFrom != null) { message += $"\n   called from {calledFrom}"; }
         try
         {
             var logPath = System.IO.Path.Combine(

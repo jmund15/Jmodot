@@ -32,7 +32,7 @@ internal sealed class StatMassLink
     {
         _stats = stats;
         Bind(stats, attribute);
-        Write(stats.GetStatValue<float>(attribute, EngineDefaultMass));
+        Write(NumberStat.Read(stats, attribute, EngineDefaultMass));
     }
 
     /// <summary>Stops following and puts the engine's default mass back. Does nothing before <see cref="Follow"/>.</summary>

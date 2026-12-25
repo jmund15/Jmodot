@@ -47,19 +47,21 @@ public abstract partial class FollowStrategy3D : Resource, IResourceConfiguratio
 
     /// <summary>
     /// The fastest the follow drives its follower, after the modifiers. Zero sets no limit. A follower that something
-    /// else already moves faster keeps that speed, and the follow only turns it.
+    /// else already moves faster keeps that speed, and the follow only turns it, except inside Arrive Radius, where all
+    /// of its speed, a fall or a shove included, is held down.
     /// </summary>
     [Export(PropertyHint.Range, "0.0,100.0,0.1,or_greater,suffix:u/s")]
     public float MaxSpeed { get; set; }
 
     /// <summary>
-    /// Inside this distance the follower is slowed in proportion to the distance left, so it settles on the target
-    /// and does not swing past it. Zero never slows. It needs a Max Speed.
+    /// Inside this distance all of the follower's speed, a fall or a shove included, is held to a share of Max Speed
+    /// that shrinks with the distance left, so it settles on the target and does not swing past it. Zero never slows.
+    /// It needs a Max Speed.
     /// </summary>
     [Export(PropertyHint.Range, "0.0,20.0,0.01,or_greater,suffix:m")]
     public float ArriveRadius { get; set; }
 
-    public string[] GetResourceConfigurationWarnings()
+    public virtual string[] GetResourceConfigurationWarnings()
         => ArriveRadius > 0f && !(MaxSpeed > 0f)
             ? ["'Arrive Radius' is set but 'Max Speed' is zero, so the follower is never slowed."]
             : [];
@@ -97,10 +99,8 @@ public abstract partial class FollowStrategy3D : Resource, IResourceConfiguratio
     /// <summary>
     /// Convenience: computes the base impulse, applies every non-null
     /// <see cref="Modifiers"/> entry in declared order, and then holds the result to <see cref="MaxSpeed"/> and
-    /// <see cref="ArriveRadius"/>. Consumers may call this
-    /// instead of invoking <see cref="ComputeImpulse"/> + modifier iteration
-    /// themselves — equivalent but keeps the modifier-array contract in one
-    /// place for null-safety and ordering guarantees.
+    /// <see cref="ArriveRadius"/>. Consumers call this one:
+    /// <see cref="ComputeImpulse"/> alone applies no modifier and no speed limit.
     /// </summary>
     public Vector3 ComputeAndModifyImpulse(
         ref FollowState3D state,
