@@ -36,6 +36,13 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     public DestroyStrategy? OnFinishDestroyStrategy { get; set; }
 
     /// <summary>
+    /// The longest one <see cref="Play"/> may run, in game seconds: past it the effect finishes as if its
+    /// clip had ended. 0 is no limit. It stands still while the effect is paused and slows with the game.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,60,0.1,or_greater,suffix:s")]
+    public float MaxSeconds { get; set; }
+
+    /// <summary>
     /// The animation component discovered in <see cref="_Ready"/> — this node itself when it
     /// implements <see cref="IAnimComponent"/>, otherwise the first such child. Null for
     /// effects with no art to animate.
@@ -43,6 +50,7 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     protected IAnimComponent? AnimComponent { get; private set; }
 
     private bool _hasFinished;
+    private Timer? _limit;
 
     public override void _Ready()
     {
@@ -62,6 +70,7 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     public void Play(StringName animName)
     {
         _hasFinished = false;
+        _limit?.Stop();
         if (AnimComponent == null || !AnimComponent.HasAnimation(animName) || AnimComponent.IsAnimationLooping(animName))
         {
             JmoLogger.Error(this, $"One-shot clip '{animName}' is missing or loops; the effect finishes at once.");
@@ -69,6 +78,7 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
             return;
         }
 
+        StartLimit();
         AnimComponent.StartAnim(animName);
     }
 
@@ -106,6 +116,7 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     {
         if (_hasFinished) { return; }
         _hasFinished = true;
+        _limit?.Stop();
         OnEffectFinished();
     }
 
@@ -133,6 +144,22 @@ public partial class OneShotAnimEffect : Node3D, IVfxNode
     protected void RaiseEffectFinished()
     {
         EffectFinished.Invoke();
+    }
+
+    private void StartLimit()
+    {
+        if (!(MaxSeconds > 0f) || !float.IsFinite(MaxSeconds) || !IsInsideTree())
+        {
+            return;
+        }
+
+        if (_limit == null)
+        {
+            _limit = GameClock.AddPhysicsTimer(this, "MaxSeconds", oneShot: true);
+            _limit.Timeout += MarkFinished;
+        }
+
+        _limit.Start(MaxSeconds);
     }
 
     private void OnAnimFinished(StringName _)
