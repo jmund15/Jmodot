@@ -59,7 +59,7 @@ public partial class BehaviorAlterationProfile : Resource
     public virtual void OnSuppressionEnter(BehaviorSuppressedState state) { }
 
     /// <summary>
-    /// Per-frame hook called while the entity is in <see cref="BehaviorSuppressedState"/>
+    /// Physics-tick hook called while the entity is in <see cref="BehaviorSuppressedState"/>
     /// and this profile is active. Default: no-op. Override for ticking behavior
     /// (e.g., mash-escape decay, intensity scaling).
     /// </summary>
