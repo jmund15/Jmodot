@@ -186,6 +186,7 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
 
         List<IAISensor3D>? deadKeys = null;
         bool sensing = false;
+        double lastReport = double.MinValue;
         foreach (var kvp in contributions)
         {
             if (!kvp.Value.IsAlive)
@@ -193,7 +194,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
                 (deadKeys ??= new List<IAISensor3D>()).Add(kvp.Key);
                 continue;
             }
-            sensing |= kvp.Value.SensingActive;
+            if (!kvp.Value.SensingActive) { continue; }
+            sensing = true;
+            lastReport = System.Math.Max(lastReport, kvp.Value.LastUpdateTime);
         }
 
         if (deadKeys != null)
@@ -224,7 +227,9 @@ public partial class AIPerceptionManager3D : Node, IGodotNodeInterface, IDebugPa
             velocity: best.Velocity,
             identity: identity,
             confidence: fusedConfidence,
-            decayStrategy: best.DecayStrategy
+            decayStrategy: best.DecayStrategy,
+            // Fusing again is not a new sighting: a reader that asks how old the memory is means the last sensor report.
+            timestamp: lastReport
         );
 
         if (this._memoryByTarget.TryGetValue(target, out var existingInfo))

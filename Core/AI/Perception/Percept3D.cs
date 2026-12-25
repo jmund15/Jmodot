@@ -35,8 +35,9 @@ public readonly struct Percept3D
     /// <summary>The game time in seconds (<see cref="GameClock.NowSeconds"/>) when this percept was generated.</summary>
     public readonly double Timestamp;
 
+    /// <param name="timestamp">When the target was sensed. Leave it out for a sensation happening now.</param>
     public Percept3D(Node3D? target, Vector3 position, Vector3 velocity, Identity identity, float confidence,
-        MemoryDecayStrategy? decayStrategy)
+        MemoryDecayStrategy? decayStrategy, double? timestamp = null)
     {
         this.Target = target;
         this.LastKnownPosition = position;
@@ -44,6 +45,6 @@ public readonly struct Percept3D
         this.Identity = identity;
         this.Confidence = Mathf.Clamp(confidence, 0.0f, 1.0f);
         this.DecayStrategy = decayStrategy;
-        this.Timestamp = GameClock.NowSeconds;
+        this.Timestamp = timestamp ?? GameClock.NowSeconds;
     }
 }
