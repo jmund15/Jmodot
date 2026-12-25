@@ -57,11 +57,6 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     /// <inheritdoc />
     /// <remarks>Fires once per registered animator on every directional fan-out.</remarks>
     public event Action<IAnimComponent, StringName?, DirectionalAnimRequest> DirectionalResolutionApplied = delegate { };
-    public override void _PhysicsProcess(double delta)
-    {
-        base._PhysicsProcess(delta);
-    }
-
     public override void _Ready()
     {
         if (Engine.IsEditorHint()) { return; }
@@ -215,7 +210,7 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
             _masterAnimator = null;
             if (warnOnMasterLoss)
             {
-                JmoLogger.Warning(this, "Master animator unregistered; composite has no master. HasAnimation and the length and position queries return defaults until a Master registers.");
+                JmoLogger.Warning(this, "Master animator unregistered; composite has no master. Any part answers HasAnimation, and the length and position queries return defaults, until a Master registers.");
             }
         }
     }
@@ -366,17 +361,9 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
             DirectionalResolutionApplied.Invoke(anim, resolved, request);
         }
 
-        _lastRequestedAnim = masterResolvedName ?? BuildDirectionalFinalName(request);
+        _lastRequestedAnim = masterResolvedName
+            ?? DirectionalClipResolver.BuildFinalName(request.BaseName, request.DirectionLabel, request.Separator);
         return _masterAnimator != null ? masterResolvedName != null : anyResolved;
-    }
-
-    private static StringName BuildDirectionalFinalName(DirectionalAnimRequest request)
-    {
-        if (string.IsNullOrEmpty(request.DirectionLabel))
-        {
-            return request.BaseName;
-        }
-        return new StringName($"{request.BaseName}{request.Separator}{request.DirectionLabel}");
     }
 
     private void SyncChildToMaster(IAnimComponent child)
@@ -423,16 +410,15 @@ public partial class CompositeAnimatorComponent : Node, IAnimComponent, IDirecti
     }
 
     /// <summary>
-    /// True iff the MASTER animator has this animation. Strict by design — the master
-    /// defines the composite's canonical animation set, so an animation "exists" on
-    /// the composite only when the master can drive it.
+    /// True when the MASTER animator has this animation. The master defines the composite's
+    /// animation set. With no master, true when any registered animator has it.
     /// </summary>
     /// <remarks>
-    /// Slave-only animations (e.g., an overlay hat flip) return false here. Use
+    /// Under a master, slave-only animations (e.g., an overlay hat flip) return false here. Use
     /// <see cref="HasAnimationAnywhere"/> if you need "any registered animator has it".
     /// </remarks>
     public bool HasAnimation(StringName animName) =>
-        _masterAnimator?.HasAnimation(animName) ?? false;
+        _masterAnimator?.HasAnimation(animName) ?? HasAnimationAnywhere(animName);
 
     /// <summary>
     /// True iff ANY registered animator (master or slave) has this animation.
