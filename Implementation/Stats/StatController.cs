@@ -244,6 +244,19 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
             ? typedProp.ApplyModifiersTo(number)
             : number;
 
+    /// <inheritdoc/>
+    public float SlowFactor(Attribute attribute)
+    {
+        if (!_stats.TryGetValue(attribute, out var prop) || prop is not ModifiableProperty<float> stat
+            || !(stat.BaseValue > 0f))
+        {
+            return 1f;
+        }
+
+        var slowed = stat.ApplyLoweringModifiersTo(stat.BaseValue, owner => owner is StatContext);
+        return Mathf.Clamp(slowed / stat.BaseValue, 0f, 1f);
+    }
+
     public void LogAllStatValues()
     {
         StringBuilder sb = new();

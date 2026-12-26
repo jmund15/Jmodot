@@ -21,6 +21,12 @@ public abstract partial class BaseMovementStrategy3D : Resource, IMovementStrate
     /// </summary>
     public virtual bool HasInternalTurnLogic => false;
 
+    /// <summary>
+    /// Override to return true if this strategy changes speed at a constant rate (so half the speed is gone in half the
+    /// time and a quarter of the distance) rather than by a share of it each tick.
+    /// </summary>
+    public virtual bool ChangesSpeedAtConstantRate => false;
+
     public BaseMovementStrategy3D() { }
     public abstract Vector3 CalculateVelocity(Vector3 currentVelocity, Vector3 desiredDirection,
         Vector3 previousDirection, IStatProvider stats, float delta);

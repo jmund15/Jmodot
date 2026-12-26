@@ -33,6 +33,14 @@ public interface IStatProvider
     T ApplyModifiers<T>(Attribute attribute, T number) => number;
 
     /// <summary>
+    ///     The share of <paramref name="attribute"/> that its active slows leave: 1 with none, 0.9 under a 10% slow.
+    ///     A slow is any modifier that would lower the stat on its own, except one a <see cref="StatContext"/> holds,
+    ///     which is a state's chosen pace. A raise never counts. Multiply a speed the entity authors apart from the
+    ///     stat by this, so whatever slows the stat slows that speed by the same share.
+    /// </summary>
+    float SlowFactor(Attribute attribute) => 1f;
+
+    /// <summary>
     /// The "scalpel": Applies a modifier and returns a handle for precise removal later.
     /// Use this return handle for buffs/debuffs that may have multiple stacks or need to be removed individually.
     /// </summary>

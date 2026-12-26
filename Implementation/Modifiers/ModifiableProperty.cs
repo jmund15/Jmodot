@@ -127,6 +127,24 @@ public class ModifiableProperty<T> : IModifiableProperty
     /// <summary>What <paramref name="number"/> comes to with this property's active modifiers, in place of <see cref="BaseValue"/>.</summary>
     public T ApplyModifiersTo(T number) => _calculationStrategy.Calculate(number, GetFinalModifiers());
 
+    /// <summary>
+    /// What <paramref name="number"/> comes to with only the active modifiers that would each lower it on their own,
+    /// leaving out those whose owner <paramref name="skipOwner"/> matches.
+    /// </summary>
+    public T ApplyLoweringModifiersTo(T number, Func<object, bool>? skipOwner = null)
+    {
+        // A cancel or a context gate is decided among every modifier, skipped owners' included.
+        var active = GetFinalModifiers().ToHashSet();
+        var lowering = _modifierEntries
+            .Where(entry => skipOwner == null || !skipOwner(entry.Owner))
+            .Select(entry => entry.Modifier)
+            .Where(modifier => active.Contains(modifier) && Comparer<T>.Default.Compare(
+                _calculationStrategy.Calculate(number, new[] { modifier }), number) < 0)
+            .OrderByDescending(modifier => modifier.Priority)
+            .ToList();
+        return _calculationStrategy.Calculate(number, lowering);
+    }
+
     protected List<IModifier<T>> GetFinalModifiers()
     {
         if (_modifierEntries.Count == 0)

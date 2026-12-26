@@ -25,6 +25,9 @@ public partial class LinearMovementStrategy3D : BaseMovementStrategy3D
     /// <summary>How fast it stops with no input, in m/s per second. Bigger stops sooner.</summary>
     [Export, RequiredExport] private BaseFloatValueDefinition _friction = null!;
 
+    /// <inheritdoc/>
+    public override bool ChangesSpeedAtConstantRate => true;
+
     public override Vector3 CalculateVelocity(Vector3 currentVelocity, Vector3 desiredDirection, Vector3 previousDirection, IStatProvider stats, float delta)
     {
         // Horizontal-plane navigation only. Y is owned by external forces (gravity) and
