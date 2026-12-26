@@ -65,6 +65,12 @@ public class ModifiableProperty<T> : IModifiableProperty
     public virtual T Value => GetValue();
 
     /// <summary>
+    /// What this property's modifiers make of another starting number, such as an attack's own seconds. Nothing here
+    /// changes and no one is told.
+    /// </summary>
+    public T ValueFrom(T start) => _calculationStrategy.Calculate(start, GetFinalModifiers());
+
+    /// <summary>
     /// The core internal method for adding a modifier. It creates a new entry, assigns it a
     /// unique Guid, and returns that Guid to the calling StatController.
     /// </summary>

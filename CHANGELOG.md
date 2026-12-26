@@ -117,3 +117,4 @@ What a game must change when it updates the library. One line for each public ty
 - `ParallelComposite` with both policies on `RequireAll`: a mix of successes and failures now ends in Failure once every child has ended (before, the step never ended). Children that end while they are entered are now counted (before, never); if both policies are met at once, the failure wins.
 - `BehaviorTree.Tick` and `Frame` do nothing while the tree node cannot process, so a disabled tree (or ancestor) stops deciding although its state still calls it.
 - `TickEffectFactory.Duration` and `Interval`, `DurationEffectFactory.Duration` and `DelayedEffectFactory.Delay` are required: an emptied slot throws `ResourceConfigurationException` from `Create` (before, a null reference) and the Inspector warns.
+- `IStatProvider.SecondsOnTopOf` (new) works a stat out on top of another time, so a modifier on the stat acts on both.
