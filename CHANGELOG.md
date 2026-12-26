@@ -118,3 +118,4 @@ What a game must change when it updates the library. One line for each public ty
 - `BehaviorTree.Tick` and `Frame` do nothing while the tree node cannot process, so a disabled tree (or ancestor) stops deciding although its state still calls it.
 - `TickEffectFactory.Duration` and `Interval`, `DurationEffectFactory.Duration` and `DelayedEffectFactory.Delay` are required: an emptied slot throws `ResourceConfigurationException` from `Create` (before, a null reference) and the Inspector warns.
 - `IStatProvider.SecondsOnTopOf` (new) works a stat out on top of another time, so a modifier on the stat acts on both.
+- `IAnimationOrchestrator.EndAnimFit` (new, does nothing by default) ends the fit of `StartAnimOverDuration` before the clip does. A game whose own orchestrator fits clips implements it.

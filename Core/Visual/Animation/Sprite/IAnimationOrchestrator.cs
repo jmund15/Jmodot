@@ -88,6 +88,13 @@ public interface IAnimationOrchestrator : IAnimComponent
     void StartAnimOverDuration(StringName baseName, float seconds);
 
     /// <summary>
+    /// Ends the fit of <see cref="StartAnimOverDuration" /> now: the clip goes on from where it is, at the body's own
+    /// speed. For a clip that is fitted up to one moment in it, such as the frame a swing lands. Does nothing while no
+    /// fit holds, and for an orchestrator that fits nothing.
+    /// </summary>
+    void EndAnimFit() { }
+
+    /// <summary>
     /// The name that was asked for behind a resolved clip name: the inverse of the art variant and the
     /// direction suffix this orchestrator applies to <see cref="IAnimComponent.AnimStarted"/>. A consumer
     /// that maps on the animation a request NAMED (an anim-mapped sound profile) reads this rather than

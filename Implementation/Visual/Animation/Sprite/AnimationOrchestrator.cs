@@ -277,7 +277,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     private void OnTargetAnimFinished(StringName n)
     {
         // Before the listeners run, so a fit one of them starts is not ended here.
-        if (_fittedSpeed != null && GetBaseAnimName(n) == BaseAnimName) { EndFit(); }
+        if (_fittedSpeed != null && GetBaseAnimName(n) == BaseAnimName) { EndAnimFit(); }
         AnimFinished.Invoke(n);
     }
     private void OnTargetAnimStopped(StringName n) => AnimStopped.Invoke(n);
@@ -364,7 +364,8 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         ApplyEffectiveSpeed();
     }
 
-    private void EndFit()
+    /// <inheritdoc />
+    public void EndAnimFit()
     {
         if (_fittedSpeed == null) { return; }
 
@@ -383,7 +384,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         BaseAnimName = baseName;
         if (stemChanged || mode == AnimUpdateMode.Reset)
         {
-            EndFit();
+            EndAnimFit();
             _variedAnimName = AnimationBaseNameComposer.Compose(baseName, VariantSources, ActiveNamingConvention());
             _requestedNameByVaried[_variedAnimName] = baseName;
         }
@@ -589,7 +590,7 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
     public void StopAnim()
     {
         _stemAnimName = null;
-        EndFit();
+        EndAnimFit();
         _targetAnimator.StopAnim();
     }
 
