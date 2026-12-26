@@ -7,7 +7,7 @@ using Implementation.Shared;
 
 /// <summary>
 /// One named cooldown, authored once: the blackboard key the ready-at timestamp lives under and the
-/// duration an arm buys. Writers call <see cref="Arm"/> when the gated event happens; readers (a
+/// duration an arm buys. Writers call <see cref="Arm(IBlackboard)"/> when the gated event happens; readers (a
 /// <see cref="BBCooldownReadyCondition"/>, or any other gate) call <see cref="IsReady"/>.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ public partial class CooldownChannel : Resource
     /// <summary>Blackboard key the ready-at timestamp is stored under. Required — a channel with no key gates nothing.</summary>
     [Export, RequiredExport] public StringName ReadyAtKey { get; private set; } = null!;
 
-    /// <summary>Seconds an <see cref="Arm"/> blocks for.</summary>
+    /// <summary>Seconds an <see cref="Arm(IBlackboard)"/> blocks for.</summary>
     [Export(PropertyHint.Range, "0.0, 60.0, 0.1, or_greater")]
     public float DurationSeconds { get; private set; } = 3f;
 

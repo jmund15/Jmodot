@@ -13,7 +13,7 @@ using Implementation.AI.BehaviorTree.Tasks;
 /// </summary>
 /// <remarks>
 /// This condition never arms the cooldown; the system that performs the gated event calls
-/// <see cref="CooldownChannel.Arm"/> on the SAME authored channel resource.
+/// <see cref="CooldownChannel.Arm(IBlackboard)"/> on the SAME authored channel resource.
 /// </remarks>
 [GlobalClass, Tool]
 public partial class BBCooldownReadyCondition : AICondition
