@@ -15,8 +15,8 @@ public static class StatProviderExtensions
     {
         if (stats != null && stat != null && !float.IsNaN(stats.GetStatValue(stat, float.NaN)))
         {
-            var property = stats.GetStat<float>(stat);
-            float whole = property.ValueFrom(seconds + property.BaseValue);
+            float own = stats.GetStat<float>(stat).BaseValue;
+            float whole = stats.ApplyModifiers(stat, seconds + own);
             if (float.IsFinite(whole)) { return Math.Max(0f, whole); }
         }
 
