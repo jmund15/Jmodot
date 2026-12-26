@@ -52,8 +52,8 @@ using AI.BB;
         public event Action OnAttackFinished = delegate { };
 
         /// <summary>
-        /// Fired as an attack window closes, carrying how many distinct hurtboxes it registered.
-        /// Zero means this hitbox reached nothing — the signal a miss/whiff response hangs on.
+        /// Fired as an attack window closes, carrying how many distinct hurtboxes it reached,
+        /// one that refused the hit included. Zero means this hitbox reached nothing — the signal a miss/whiff response hangs on.
         /// <para>
         /// This reports what the HITBOX observed, not whether the attack connected: those differ
         /// whenever a consumer damages through another path. A punch that shakes an attached rider
@@ -158,6 +158,8 @@ using AI.BB;
         // _ownsHitLedger is false while that set is on loan: the set's lifetime is the injector's,
         // so start/end of an attack must not empty someone else's record.
         private HashSet<HurtboxComponent3D> _hitHurtboxes = new();
+        // Targets that refused this attack's hit. An overlap is announced once, so nothing else offers it to them again.
+        private readonly List<HurtboxComponent3D> _refusedBy = new();
         private bool _endPending;
         private bool _ownsHitLedger = true;
         // NOT readonly: IntervalClock is a mutable struct.
@@ -267,12 +269,28 @@ using AI.BB;
 
             // Only continue if IsContinuous == true and StartAttack() was called.
             if (!IsActive) { return; }
-            if (!IsContinuous) { return; }
+            if (!IsContinuous)
+            {
+                if (Monitoring) { RetryRefusedHits(); }
+                return;
+            }
 
             // A pending end ends the walk: the pass in flight lands, and no later fire starts this frame.
             for (int n = _tickClock.Advance(delta, ContinuousTickInterval); n > 0 && IsActive && !_endPending; n--)
             {
                 ProcessContinuousTick();
+            }
+        }
+
+        /// <summary>Offers this attack's hit again to each target that refused it and can be hit now, if the two still overlap.</summary>
+        private void RetryRefusedHits()
+        {
+            // A hit can end the attack, which empties the list under the walk.
+            for (int i = _refusedBy.Count - 1; i >= 0 && i < _refusedBy.Count; i--)
+            {
+                var hurtbox = _refusedBy[i];
+                if (!IsInstanceValid(hurtbox) || _hitHurtboxes.Contains(hurtbox) || !hurtbox.CanReceiveHit() || !OverlapsArea(hurtbox)) { continue; }
+                TryHitHurtbox(hurtbox);
             }
         }
 
@@ -461,6 +479,7 @@ using AI.BB;
             CurrentPayload = payload;
             _endPending = false;
             if (_ownsHitLedger) { _hitHurtboxes.Clear(); }
+            _refusedBy.Clear();
             _tickClock.Reset();
             _acceptedHits = 0;
             _cachedStatProvider = payload.Stats;
@@ -502,10 +521,11 @@ using AI.BB;
 
             // Captured before the clear — subscribers of OnAttackFinished cannot read the count,
             // which is why the outcome needs its own signal rather than a property.
-            int hitsThisAttack = _hitHurtboxes.Count;
+            int hitsThisAttack = _hitHurtboxes.Count + _refusedBy.Count;
 
             CurrentPayload = null;
             if (_ownsHitLedger) { _hitHurtboxes.Clear(); }
+            _refusedBy.Clear();
             _acceptedHits = 0;
             _cachedStatProvider = null;
 
@@ -535,6 +555,7 @@ using AI.BB;
         public void OnPoolReset()
         {
             _pendingOverlapRetries = 0;  // Clear pending scan for clean pool state
+            _refusedBy.Clear();
             _endPending = false;
 
             // CRITICAL: Clear accumulated event handlers BEFORE the early return.
@@ -899,6 +920,7 @@ using AI.BB;
             if (wasAccepted)
             {
                 Shared.JmoLogger.Debug(this, $"[HIT] HIT ACCEPTED by {ResolveHitTarget(hurtbox).Name}");
+                _refusedBy.Remove(hurtbox);
                 // Always notify with the ORIGINAL payload — interceptor must not affect observers.
                 OnHitRegistered?.Invoke(hurtbox, payload);
 
@@ -915,7 +937,19 @@ using AI.BB;
             else
             {
                 Shared.JmoLogger.Debug(this, $"[HIT] HIT REJECTED by {hurtbox.Owner?.Name}");
+                RememberRefusal(hurtbox, continuous);
             }
+        }
+
+        /// <summary>
+        /// A refused hit is not used up: the target may be struck again this attack. A hit that repeats on its own,
+        /// a continuous hitbox's or a held source's, only needs the record cleared.
+        /// </summary>
+        private void RememberRefusal(HurtboxComponent3D hurtbox, bool continuous)
+        {
+            _hitHurtboxes.Remove(hurtbox);
+            if (IsContinuous || continuous || _refusedBy.Contains(hurtbox)) { return; }
+            _refusedBy.Add(hurtbox);
         }
 
         /// <summary>
