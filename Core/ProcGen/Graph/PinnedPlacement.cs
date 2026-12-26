@@ -41,7 +41,10 @@ public sealed partial class PinnedPlacement : Resource, IResourceConfigurationWa
     /// <summary><see cref="Template" /> viewed through the engine contract, or null if unset / not a template.</summary>
     public INodeTemplate? AsNodeTemplate => this.Template as INodeTemplate;
 
-    /// <summary><see cref="RequiredNeighbors" /> projected through the engine contract; non-template / null slots dropped.</summary>
+    /// <summary>
+    ///     <see cref="RequiredNeighbors" /> as rooms. A slot that is empty or holds no room is not listed here, but the
+    ///     setup check reports it and no floor is made until it is filled.
+    /// </summary>
     public IReadOnlyList<INodeTemplate> RequiredNeighborTemplates =>
         this.RequiredNeighbors.OfType<INodeTemplate>().ToList();
 

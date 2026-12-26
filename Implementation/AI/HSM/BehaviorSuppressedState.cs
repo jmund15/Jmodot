@@ -152,7 +152,7 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
         else
         {
             warnings.AddRange(ProfileMap.Keys.Where(tag => tag != null && !SharedDefaults.Defaults.ContainsKey(tag))
-                .Select(tag => $"Profile Map lists the status '{tag.TagId}', which Shared Defaults lacks, so that status never starts this state. Add it to the shared set."));
+                .Select(tag => $"Profile Map lists the status '{tag.CategoryName}', which Shared Defaults lacks, so that status never starts this state. Add it to the shared set."));
         }
         return warnings.Concat(base._GetConfigurationWarnings()).ToArray();
     }

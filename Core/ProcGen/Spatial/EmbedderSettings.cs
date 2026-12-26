@@ -46,8 +46,8 @@ public partial class EmbedderSettings : Resource
     public int BudgetPerNode { get; set; } = 48;
 
     /// <summary>
-    ///     Dynamic-budget repairs granted per loop (cycle) edge — closure constraints are what the
-    ///     conflict-directed backjumper actually spends budget resolving, so loops weigh heaviest.
+    ///     Extra repairs for each loop in the layout. It counts only when a whole floor plan with loops is laid
+    ///     out in one call. A floor made part by part never does that, so there this changes nothing.
     /// </summary>
     [Export(PropertyHint.Range, "0,1024")]
     public int BudgetPerLoopEdge { get; set; } = 128;

@@ -152,7 +152,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         if (ImmuneCategories is { Count: > 0 } immune && runner.Tags.Any(t => t != null &&
             immune.Any(c => c != null && t.IsOrDescendsFrom(c))))
         {
-            JmoLogger.Info(this, $"[Status] Rejected by immunity: {string.Join(", ", runner.Tags.Select(t => t?.TagId ?? "null"))}");
+            JmoLogger.Info(this, $"[Status] Rejected by immunity: {string.Join(", ", runner.Tags.Select(t => t?.CategoryName ?? "null"))}");
             return false;
         }
 
@@ -162,7 +162,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         if (!policyResult.IsAccepted && !policyResult.ShouldRefreshOldest)
         {
             // Fully rejected - don't add
-            JmoLogger.Debug(this, $"[Status] Rejected by stack policy: {string.Join(", ", runner.Tags.Select(t => t?.TagId ?? "null"))}");
+            JmoLogger.Debug(this, $"[Status] Rejected by stack policy: {string.Join(", ", runner.Tags.Select(t => t?.CategoryName ?? "null"))}");
             return false;
         }
 
@@ -182,7 +182,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
         // Step 2: Process category interactions (e.g., Water cancels Fire)
         if (!ProcessCategoryInteractions(runner))
         {
-            JmoLogger.Info(this, $"[Status] Rejected by category interaction: {string.Join(", ", runner.Tags.Select(t => t?.TagId ?? "null"))}");
+            JmoLogger.Info(this, $"[Status] Rejected by category interaction: {string.Join(", ", runner.Tags.Select(t => t?.CategoryName ?? "null"))}");
             return false;
         }
 
@@ -349,7 +349,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
                 {
                     timed.SetDuration(tag.StackPolicy.CalculateDuration(remaining, timed.RemainingDuration));
                 }
-                JmoLogger.Debug(this, $"[Status] Refreshed duration for {tag.TagId}");
+                JmoLogger.Debug(this, $"[Status] Refreshed duration for {tag.CategoryName}");
                 return;
             }
         }
@@ -368,7 +368,7 @@ public partial class StatusEffectComponent : Node, IComponent, IBlackboardProvid
             if (oldest != null)
             {
                 oldest.Stop(wasDispelled: true);
-                JmoLogger.Debug(this, $"[Status] Replaced oldest {tag.TagId} runner");
+                JmoLogger.Debug(this, $"[Status] Replaced oldest {tag.CategoryName} runner");
                 return;
             }
         }

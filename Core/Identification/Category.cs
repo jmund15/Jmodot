@@ -49,10 +49,13 @@ public partial class Category : Resource, IResourceConfigurationWarnings
     /// </summary>
     public static int HierarchyVersion => Volatile.Read(ref _hierarchyVersion);
 
+    /// <summary>False until the category is given its own name. An unnamed one equals every other unnamed one.</summary>
+    public bool IsNamed => !string.IsNullOrWhiteSpace(CategoryName) && CategoryName != UnnamedName;
+
     public virtual string[] GetResourceConfigurationWarnings()
-        => string.IsNullOrWhiteSpace(CategoryName) || CategoryName == UnnamedName
-            ? new[] { "Category Name is not set, so this matches every other unnamed tag. Give it its own name." }
-            : System.Array.Empty<string>();
+        => IsNamed
+            ? System.Array.Empty<string>()
+            : new[] { "Category Name is not set, so this matches every other unnamed tag. Give it its own name." };
 
     /// <summary>
     /// Value equality based on CategoryName. Required because Category is used as a Dictionary key

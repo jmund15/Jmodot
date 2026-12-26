@@ -55,7 +55,7 @@ public partial class ImpactWeightProfile : Resource
         foreach (var tagFloor in TagFloors)
         {
             if (tagFloor?.Tag == null || tagFloor.Floor <= floor) { continue; }
-            if (tags.Any(t => t?.TagId == tagFloor.Tag.TagId)) { floor = tagFloor.Floor; }
+            if (tags.Contains(tagFloor.Tag)) { floor = tagFloor.Floor; }
         }
 
         return floor;
@@ -82,7 +82,7 @@ public partial class ImpactWeightProfile : Resource
             throw new ResourceConfigurationException($"{nameof(DeathPairWindowFrames)} must not be negative (was {DeathPairWindowFrames}).", this);
         }
 
-        var seen = new HashSet<StringName>();
+        var seen = new HashSet<CombatTag>();
         foreach (var tagFloor in TagFloors)
         {
             if (tagFloor?.Tag == null)
@@ -92,12 +92,12 @@ public partial class ImpactWeightProfile : Resource
 
             if (!(tagFloor.Floor >= 0f && tagFloor.Floor <= 1f))
             {
-                throw new ResourceConfigurationException($"{nameof(TagFloors)} floor for '{tagFloor.Tag.TagId}' must be in [0, 1] (was {tagFloor.Floor}).", this);
+                throw new ResourceConfigurationException($"{nameof(TagFloors)} floor for '{tagFloor.Tag.CategoryName}' must be in [0, 1] (was {tagFloor.Floor}).", this);
             }
 
-            if (!seen.Add(tagFloor.Tag.TagId))
+            if (!seen.Add(tagFloor.Tag))
             {
-                throw new ResourceConfigurationException($"{nameof(TagFloors)} lists '{tagFloor.Tag.TagId}' twice.", this);
+                throw new ResourceConfigurationException($"{nameof(TagFloors)} lists '{tagFloor.Tag.CategoryName}' twice.", this);
             }
         }
     }
