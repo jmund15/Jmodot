@@ -21,6 +21,7 @@ public static class HitContextAdapter
         Source = c.Source,
         HitDirection = To3D(c.HitDirection),
         ImpactVelocity = To3D(c.ImpactVelocity),
+        ClosingSpeed = c.ClosingSpeed,
         EpicenterPosition = To3D(c.EpicenterPosition),
         DistanceFromEpicenter = c.DistanceFromEpicenter,
         Kind = c.Kind,

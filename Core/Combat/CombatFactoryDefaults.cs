@@ -45,6 +45,18 @@ public static class CombatFactoryDefaults
     public static Attribute? DefaultCritMultiplierAttr;
 
     /// <summary>
+    /// The stat that says how much of a hit's damage follows the speed it lands with: 0 none of it, 1 half the speed
+    /// for half the damage. Null, or a holder without the stat, follows nothing.
+    /// </summary>
+    public static Attribute? DefaultDamageFromSpeedAttr;
+
+    /// <summary>
+    /// The stat a shot's launch speed comes from: the speed at which it deals the damage on its sheet. Read with
+    /// <see cref="DefaultDamageFromSpeedAttr"/>; null follows nothing.
+    /// </summary>
+    public static Attribute? DefaultLaunchSpeedAttr;
+
+    /// <summary>
     /// Reaction-resolution seam consumed by <c>HurtboxComponent3D.ProcessHit</c>.
     /// When wired, the hurtbox queries this resolver after <c>CanReceiveHit</c> and
     /// before <c>ProcessPayload</c> to apply project-side reaction outcomes (damage
@@ -75,6 +87,8 @@ public static class CombatFactoryDefaults
     {
         DefaultCritChanceAttr = null;
         DefaultCritMultiplierAttr = null;
+        DefaultDamageFromSpeedAttr = null;
+        DefaultLaunchSpeedAttr = null;
         ReactionResolver = null;
         EffectivenessResolver = null;
         ImpactWeight = null;

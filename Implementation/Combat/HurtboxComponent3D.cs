@@ -177,6 +177,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
             Source = payload.Source,
             HitDirection = CalculateHitDirection(payload.Source, hitSeed),
             ImpactVelocity = CalculateImpactVelocity(payload),
+            ClosingSpeed = CalculateClosingSpeed(payload),
             EpicenterPosition = epicenter,
             EpicenterForward = GetEpicenterForward(payload.Source),
             DistanceFromEpicenter = GlobalPosition.DistanceTo(epicenter),
@@ -357,6 +358,15 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
 
         // 3. Default
         return Vector3.Zero;
+    }
+
+    private float? CalculateClosingSpeed(IAttackPayload payload)
+    {
+        if (ReferenceEquals(payload.Source, payload.Attacker)) { return null; }
+        if (payload.Source is not (CharacterBody3D or RigidBody3D)) { return null; }
+
+        var own = (_combatant?.OwnerNode as Node3D)?.ResolveArrivalVelocity() ?? Vector3.Zero;
+        return (((Node3D)payload.Source).ResolveArrivalVelocity() - own).Length();
     }
 
     private Vector3 GetEpicenterPosition(Node source)

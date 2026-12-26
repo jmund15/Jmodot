@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Shared;
 
 using Jmodot.Core.Movement;
+using Jmodot.Core.Physics;
 
 public static class MovementExtensions
 {
@@ -64,6 +65,13 @@ public static class MovementExtensions
         if (collider is IVelocityProvider3D vp) { return vp.LinearVelocity; }
         return Vector3.Zero;
     }
+
+    /// <summary>
+    /// The velocity a body came into its latest contact with. A body that answers its own contacts keeps the speed it had
+    /// before the move that made them; its velocity by then is already the bounce's.
+    /// </summary>
+    public static Vector3 ResolveArrivalVelocity(this Node3D body)
+        => body is ICollisionResponseHost host ? host.CollisionImpactVelocity : body.ResolveLinearVelocity();
 
     #endregion
 }

@@ -91,6 +91,9 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
         float baseDamage = composedBase;
         float baseKnockback = _knockbackDefinition?.ResolveFloatValue(stats) ?? 0f;
 
+        float speedShare = ReadOrZero(stats, CombatFactoryDefaults.DefaultDamageFromSpeedAttr);
+        float launchSpeed = ReadOrZero(stats, CombatFactoryDefaults.DefaultLaunchSpeedAttr);
+
         // Resolve crit attributes: per-factory override wins, else the project-wide CombatFactoryDefaults
         // seam, else crit disabled. Both null = no crit (graceful).
         var critChanceAttr = CritChanceAttrOverride ?? CombatFactoryDefaults.DefaultCritChanceAttr;
@@ -115,6 +118,8 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
                 CritEffectIndex = seed?.EffectIndex ?? 0,
                 BaseKnockback = baseKnockback,
                 KnockbackVelocityScaling = KnockbackVelocityScaling,
+                SpeedShare = speedShare,
+                LaunchSpeed = launchSpeed,
                 DistanceFalloff = DistanceFalloff,
                 ConeAngleFalloff = ConeAngleFalloff,
                 MaxRange = MaxRange,
@@ -144,6 +149,8 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
             Mode = CritResolution.Resolved,
             BaseKnockback = baseKnockback,
             KnockbackVelocityScaling = KnockbackVelocityScaling,
+            SpeedShare = speedShare,
+            LaunchSpeed = launchSpeed,
             DistanceFalloff = DistanceFalloff,
             ConeAngleFalloff = ConeAngleFalloff,
             MaxRange = MaxRange,
@@ -151,6 +158,9 @@ public partial class DamageEffectFactory : CombatEffectFactory, IDamageContribut
             Visual = TargetVisualEffect,
         };
     }
+
+    private static float ReadOrZero(IStatProvider? stats, Attribute? attribute)
+        => stats != null && attribute != null ? stats.GetStatValue(attribute, 0f) : 0f;
 
     #region Test Helpers
 #if TOOLS

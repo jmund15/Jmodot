@@ -31,6 +31,9 @@ public sealed record class HitContext2D
     /// </summary>
     public Vector2 ImpactVelocity { get; init; }
 
+    /// <summary>2D twin of <see cref="HitContext.ClosingSpeed"/>.</summary>
+    public float? ClosingSpeed { get; init; }
+
     /// <summary>
     /// The world-space position of the attack's epicenter (e.g., hitbox center).
     /// Used for distance-based damage/knockback falloff calculations.

@@ -50,6 +50,12 @@ public class DamageEffect : IDamageEffect
     /// <summary>Multiplier for converting ImpactVelocity magnitude to extra force.</summary>
     public float KnockbackVelocityScaling { get; init; } = 1f;
 
+    /// <summary>How much of the damage follows the speed of the hit (<see cref="ImpactSpeedScale"/>). 0 follows nothing.</summary>
+    public float SpeedShare { get; init; }
+
+    /// <summary>The speed at which the hit deals <see cref="DamageAmount"/>: the one the shot was thrown at.</summary>
+    public float LaunchSpeed { get; init; }
+
     /// <summary>Optional distance-falloff curve sampled at <c>distance/MaxRange ∈ [0,1]</c>.</summary>
     public Curve? DistanceFalloff { get; init; }
 
@@ -66,7 +72,7 @@ public class DamageEffect : IDamageEffect
     public VisualEffect? Visual { get; init; }
 
     /// <inheritdoc/>
-    public float DamageFor(in HitContext context) => DamageAmount;
+    public float DamageFor(in HitContext context) => DamageAmount * ImpactSpeedScale.Of(SpeedShare, LaunchSpeed, context);
 
     public float BaseDamage => DamageAmount;
 
@@ -80,6 +86,8 @@ public class DamageEffect : IDamageEffect
         CritMultiplier = CritMultiplier,
         CritEffectIndex = CritEffectIndex,
         KnockbackVelocityScaling = KnockbackVelocityScaling,
+        SpeedShare = SpeedShare,
+        LaunchSpeed = LaunchSpeed,
         DistanceFalloff = DistanceFalloff,
         ConeAngleFalloff = ConeAngleFalloff,
         MaxRange = MaxRange,
@@ -144,11 +152,11 @@ public class DamageEffect : IDamageEffect
         // the multiplier (behavior-preserving). DeferredPerHit: roll now from this hit's lineage seed so
         // each tick of a continuous attack crits independently, then apply the multiplier here.
         bool isCritical = IsCritical;
-        float appliedDamage = DamageAmount;
+        float appliedDamage = DamageFor(context);
         if (Mode == CritResolution.DeferredPerHit)
         {
             isCritical = RollDeferredCrit(context);
-            appliedDamage = isCritical ? DamageAmount * CritMultiplier : DamageAmount;
+            if (isCritical) { appliedDamage *= CritMultiplier; }
         }
 
         float dealtDamage = IncomingMagnitude.ApplyDamage(health, appliedDamage, incomingMagnitudeScale, context);

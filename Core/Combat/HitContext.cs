@@ -32,6 +32,12 @@ public sealed record class HitContext
     public Vector3 ImpactVelocity { get; init; }
 
     /// <summary>
+    /// How fast the Source and the body it struck came together: both sides' speed as the contact was made, before any
+    /// bounce. Null when nothing flew into the target: the attacker's own body, a blast, a beam.
+    /// </summary>
+    public float? ClosingSpeed { get; init; }
+
+    /// <summary>
     /// The world-space position of the attack's epicenter (e.g., hitbox center).
     /// Used for distance-based damage/knockback falloff calculations.
     /// </summary>

@@ -144,6 +144,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
             Source = payload.Source,
             HitDirection = CalculateHitDirection(payload.Source, hitSeed),
             ImpactVelocity = CalculateImpactVelocity(payload),
+            ClosingSpeed = CalculateClosingSpeed(payload),
             EpicenterPosition = epicenter,
             DistanceFromEpicenter = GlobalPosition.DistanceTo(epicenter),
             HitSeed = hitSeed,
@@ -244,6 +245,21 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
 
         return Vector2.Zero;
     }
+
+    private float? CalculateClosingSpeed(IAttackPayload payload)
+    {
+        if (ReferenceEquals(payload.Source, payload.Attacker)) { return null; }
+
+        Vector2? speed = VelocityOf(payload.Source);
+        return speed is { } own ? (own - (VelocityOf(_combatant?.OwnerNode) ?? Vector2.Zero)).Length() : null;
+    }
+
+    private static Vector2? VelocityOf(Node? body) => body switch
+    {
+        CharacterBody2D cb => cb.Velocity,
+        RigidBody2D rb => rb.LinearVelocity,
+        _ => null,
+    };
 
     private Vector2 GetEpicenterPosition(Node source)
     {
