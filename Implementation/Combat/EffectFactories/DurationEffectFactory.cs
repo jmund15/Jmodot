@@ -17,7 +17,7 @@ public partial class DurationEffectFactory : CombatEffectFactory
     /// <summary>The status scene that sits on the target for the duration.</summary>
     [Export, RequiredExport] public PackedScene Runner { get; set; } = null!;
     /// <summary>Seconds the status lasts. 0 or less lasts until something removes it.</summary>
-    [Export] public BaseFloatValueDefinition Duration { get; set; } = new ConstantFloatDefinition(1.0f);
+    [Export, RequiredExport] public BaseFloatValueDefinition Duration { get; set; } = new ConstantFloatDefinition(1.0f);
     /// <summary>Applied to the target once, as the status begins. Empty does nothing.</summary>
     [Export] public CombatEffectFactory? OnStartEffect { get; set; }
     /// <summary>Applied to the target once, as the status ends. Empty does nothing.</summary>

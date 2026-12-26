@@ -19,14 +19,17 @@ public partial class BBBoolCondition : AICondition
     /// </summary>
     [Export, BBKey, RequiredExport] public StringName BBSignature { get; private set; } = null!;
 
-    /// <summary>Ticked: passes while the value is on. Unticked: passes while it is off. A key nothing has written never passes, and logs a warning.</summary>
+    /// <summary>Ticked: passes while the value is on. Unticked: passes while it is off. A key nothing has written never passes, and each creature logs a warning for it once.</summary>
     [Export] public bool Value { get; private set; }
 
     public override bool Check(Node agent, IBlackboard bb)
     {
         if (!bb.TryGet<bool>(BBSignature, out var bbVal))
         {
-            JmoLogger.Warning(this, $"BB key '{BBSignature}' not found — defaulting to false.");
+            if (IsFirstReport(agent, "key"))
+            {
+                JmoLogger.Warning(this, $"BB key '{BBSignature}' not found — defaulting to false.", agent);
+            }
             return false;
         }
 

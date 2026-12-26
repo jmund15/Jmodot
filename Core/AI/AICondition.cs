@@ -1,5 +1,6 @@
 namespace Jmodot.Core.AI;
 
+using System.Collections.Generic;
 using BB;
 using Combat;
 using Shared;
@@ -12,6 +13,15 @@ using Shared;
 [GlobalClass, Tool]
 public abstract partial class AICondition : Resource, IRowText
 {
+    private HashSet<(ulong Creature, string Fault)>? _reported;
+
+    /// <summary>
+    /// True the first time <paramref name="fault"/> is met on <paramref name="agent"/>. A check is asked every tick,
+    /// so it logs a fault only when this says so. It is for the log only and never changes an answer.
+    /// </summary>
+    protected bool IsFirstReport(Node? agent, string fault)
+        => (_reported ??= new()).Add((agent?.GetInstanceId() ?? 0, fault));
+
     /// <summary>What this check tests, in words. The default names its type; a check with numbers or slots says them.</summary>
     public virtual string RowText => RowWords.OfType(GetType());
 

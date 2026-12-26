@@ -24,11 +24,11 @@ public sealed partial class SpineSpec : Resource, IResourceConfigurationWarnings
     /// <summary>Optional forced boss/exit template for the Sink node. The Sink position is sample-dependent, so it cannot use a fixed interior index — it is pinned by this slot. Null leaves the Sink template to the generator. Leave its Anchor empty: this slot is always the exit.</summary>
     [Export] public PinnedPlacement? SinkPin { get; private set; }
 
-    /// <summary>Structure-local HARD filters for spine placements (combined with global constraints). Empty Inspector slots (null) are dropped by <see cref="EffectiveConstraints" />.</summary>
+    /// <summary>Structure-local HARD filters for spine placements (combined with global constraints). An empty slot stops floor generation.</summary>
     [ExportGroup("Placement Rules")]
     [Export] public Godot.Collections.Array<SlotConstraint?> Constraints { get; private set; } = new();
 
-    /// <summary>Structure-local SOFT biases for spine placements (combined with global weights). Empty slots dropped by <see cref="EffectiveWeights" />.</summary>
+    /// <summary>Structure-local SOFT biases for spine placements (combined with global weights). An empty slot stops floor generation.</summary>
     [Export] public Godot.Collections.Array<SlotWeight?> Weights { get; private set; } = new();
 
     /// <summary>Null-filtered view of <see cref="Constraints" />, recomputed per read (no cached backing field — shared config holds zero mutable runtime state).</summary>

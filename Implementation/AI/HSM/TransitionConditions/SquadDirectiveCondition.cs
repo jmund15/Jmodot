@@ -27,7 +27,10 @@ public partial class SquadDirectiveCondition : AICondition
     {
         if (_directive == null)
         {
-            JmoLogger.Warning(this, "SquadDirectiveCondition: _directive is not set.", agent);
+            if (IsFirstReport(agent, "SquadDirectiveCondition: _directive is not set."))
+            {
+                JmoLogger.Warning(this, "SquadDirectiveCondition: _directive is not set.", agent);
+            }
             return false;
         }
 

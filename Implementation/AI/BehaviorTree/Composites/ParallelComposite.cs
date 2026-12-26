@@ -20,7 +20,7 @@ public partial class ParallelComposite : CompositeTask
 
     /// <summary>Whether one child succeeding, or all of them, makes this step succeed.</summary>
     [Export] public Policy SuccessPolicy { get; private set; } = Policy.RequireOne;
-    /// <summary>Whether one child failing, or all of them, makes this step fail.</summary>
+    /// <summary>Whether one child failing, or all of them, makes this step fail. The step also fails when every child has ended and it has not succeeded.</summary>
     [Export] public Policy FailurePolicy { get; private set; } = Policy.RequireOne;
 
     /// <summary>
@@ -57,6 +57,9 @@ public partial class ParallelComposite : CompositeTask
             child.TaskStatusChanged += _childHandlers[i];
             child.Enter();
         }
+
+        // Children that ended while they were entered are judged together, once every child has started.
+        Judge();
     }
 
     protected override void OnExit()
@@ -107,8 +110,12 @@ public partial class ParallelComposite : CompositeTask
         _childHandlers[index] = null;
         child.Exit();
 
-        if (Status != TaskStatus.Running) { return; }
+        if (Status == TaskStatus.Running) { Judge(); }
+    }
 
+    // Sets the status once, so a parent never hears two verdicts. A failure wins when both policies are met.
+    private void Judge()
+    {
         var successCount = 0;
         var failureCount = 0;
         foreach (var recorded in _terminalStatuses)
@@ -117,22 +124,14 @@ public partial class ParallelComposite : CompositeTask
             else if (recorded == TaskStatus.Failure) { failureCount++; }
         }
 
-        if (SuccessPolicy == Policy.RequireOne && successCount >= 1)
-        {
-            Status = TaskStatus.Success;
-        }
-        if (SuccessPolicy == Policy.RequireAll && successCount == ChildTasks.Count)
-        {
-            Status = TaskStatus.Success;
-        }
+        var ended = successCount + failureCount;
+        if (ended == 0) { return; }
 
-        if (FailurePolicy == Policy.RequireOne && failureCount >= 1)
-        {
-            Status = TaskStatus.Failure;
-        }
-        if (FailurePolicy == Policy.RequireAll && failureCount == ChildTasks.Count)
-        {
-            Status = TaskStatus.Failure;
-        }
+        var failed = FailurePolicy == Policy.RequireOne ? failureCount >= 1 : failureCount == ChildTasks.Count;
+        var succeeded = SuccessPolicy == Policy.RequireOne ? successCount >= 1 : successCount == ChildTasks.Count;
+
+        // Every child has ended and neither policy was met: the step did not succeed.
+        if (failed || (!succeeded && ended == ChildTasks.Count)) { Status = TaskStatus.Failure; }
+        else if (succeeded) { Status = TaskStatus.Success; }
     }
 }
