@@ -28,8 +28,9 @@ public readonly record struct EngageSlots(
 /// last one ended, which a <see cref="Sequence"/> or <see cref="Selector"/> cannot express: a refused attack
 /// restarts without recovery, a missed attack enters Miss, a failed Position hands the parent its fallback.
 /// <para>
-/// The cycle never succeeds. It fails only when Position fails (or a refusal chain exceeds
-/// <see cref="MaxTransitionsPerTick"/>), so place it before a pursuing sibling in a
+/// The cycle fails only when Position fails (or a refusal chain exceeds <see cref="MaxTransitionsPerTick"/>). It
+/// succeeds only when it has a <see cref="BehaviorTask.Cooldown"/>: once a pass that attacked is over, recovery
+/// included, it ends and rests, and without one it goes round again. So place it before a pursuing sibling in a
 /// <see cref="Selector"/>/<see cref="ReactiveSelector"/>. Its checks go in <see cref="BehaviorTask.StartWhen"/>;
 /// <see cref="BehaviorTask.RunWhile"/> is hidden here, so no check on the cycle ends a swing half way. Each phase
 /// owns its Run While checks. The one exception is distance: while Position runs, the cycle
@@ -69,7 +70,7 @@ public partial class EngageCycle : CompositeTask
     /// </summary>
     [Export(PropertyHint.Range, "0.0,5.0,0.1,suffix:m")] public float GateClearance { get; private set; } = 0.8f;
 
-    /// <summary>Raised on every transition: from, to (null when the cycle fails), outcome, seconds spent in <c>from</c>.</summary>
+    /// <summary>Raised on every transition: from, to (null when the cycle ends), outcome, seconds spent in <c>from</c>.</summary>
     public event Action<EngagePhase, EngagePhase?, PhaseOutcome, float> PhaseChanged = delegate { };
 
     private EngagePhase _phase;
@@ -176,6 +177,14 @@ public partial class EngageCycle : CompositeTask
                 return entry;
         }
     }
+
+    /// <summary>Whether a pass that attacked is over when <paramref name="from"/> ends that way.</summary>
+    private static bool EndsAPass(EngagePhase from, PhaseOutcome outcome, EngagePhase? next) => from switch
+    {
+        EngagePhase.Recover or EngagePhase.Miss => true,
+        EngagePhase.Attack => outcome != PhaseOutcome.Refused && next is not (EngagePhase.Recover or EngagePhase.Miss),
+        _ => false,
+    };
 
     private static void RequireAttack(EngageSlots present)
     {
@@ -400,7 +409,7 @@ public partial class EngageCycle : CompositeTask
         if (Advance(outcome) is { } next) { StartPhase(next); }
     }
 
-    /// <summary>Logs and routes one finished phase; returns the next phase, or null after failing the cycle.</summary>
+    /// <summary>Logs and routes one finished phase; returns the next phase, or null after ending the cycle.</summary>
     private EngagePhase? Advance(PhaseOutcome outcome)
     {
         var from = _phase;
@@ -411,11 +420,14 @@ public partial class EngageCycle : CompositeTask
             next = null;
         }
 
+        var rests = next != null && EndsAPass(from, outcome, next) && RestSeconds > 0f;
+        if (rests) { next = null; }
+
         var to = next is { } n ? n.ToString() : "exit";
         JmoLogger.Info(this, $"[Engage] {Agent.Name} {from} → {to} ({outcome}, {_secondsInPhase:F2} s)");
         PhaseChanged.Invoke(from, next, outcome, _secondsInPhase);
 
-        if (next == null) { Status = TaskStatus.Failure; }
+        if (next == null) { Status = rests ? TaskStatus.Success : TaskStatus.Failure; }
         return next;
     }
 }

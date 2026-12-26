@@ -58,6 +58,12 @@ using Shared.GodotExceptions;
         /// <summary>Seconds before this step can start again after it succeeds.</summary>
         [Export(PropertyHint.Range, "0,60,0.05,or_greater,suffix:s")] public float Cooldown { get; private set; }
 
+        /// <summary>
+        /// How long the step rests, asked as it succeeds: <see cref="Cooldown"/>. A step whose rest also depends on the
+        /// creature works that in here. A finite number, 0 or more.
+        /// </summary>
+        protected virtual float RestSeconds => Cooldown;
+
         /// <summary>Every check authored on this step: Start When, then Run While.</summary>
         public IEnumerable<AICondition> AllChecks => StartWhen.Concat(RunWhile);
 
@@ -145,9 +151,10 @@ using Shared.GodotExceptions;
         /// <summary>The rest goes on while the state this step sits in is not active.</summary>
         private void StartRest()
         {
-            if (!(Cooldown > 0f)) { return; }
+            var seconds = RestSeconds;
+            if (!(seconds > 0f)) { return; }
 
-            var rest = GameClock.CreateTimer(Agent, Cooldown);
+            var rest = GameClock.CreateTimer(Agent, seconds);
             _rest = rest;
             rest.Timeout += () =>
             {

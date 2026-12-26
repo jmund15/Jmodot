@@ -30,18 +30,24 @@ public partial class CooldownChannel : Resource
 
     /// <summary>Starts (or restarts) the cooldown: ready again <see cref="DurationSeconds"/> from now.</summary>
     /// <exception cref="System.ArgumentNullException"><paramref name="bb"/> is null.</exception>
-    public void Arm(IBlackboard bb)
+    public void Arm(IBlackboard bb) => this.Arm(bb, this.DurationSeconds);
+
+    /// <summary>
+    /// Starts (or restarts) the cooldown for <paramref name="seconds"/>, for a writer that works its own wait out from
+    /// <see cref="DurationSeconds"/> and what the entity adds to it.
+    /// </summary>
+    /// <exception cref="System.ArgumentNullException"><paramref name="bb"/> is null.</exception>
+    public void Arm(IBlackboard bb, float seconds)
     {
         System.ArgumentNullException.ThrowIfNull(bb);
         this.ValidateOnce();
-        var duration = this.DurationSeconds;
-        if (!float.IsFinite(duration) || !(duration >= 0f))
+        if (!float.IsFinite(seconds) || !(seconds >= 0f))
         {
-            JmoLogger.Warning(this, $"[Cooldown] DurationSeconds is {duration}; arming with 0 instead.");
+            JmoLogger.Warning(this, $"[Cooldown] DurationSeconds is {seconds}; arming with 0 instead.");
         }
 
         // The blackboard holds plain values, so the wait is stored as the moment it ends.
-        bb.Set(this.ReadyAtKey, Cooldown.Until(GameClock.NowSeconds, duration).ReadyAt);
+        bb.Set(this.ReadyAtKey, Cooldown.Until(GameClock.NowSeconds, seconds).ReadyAt);
     }
 
     /// <summary>Whether the cooldown has elapsed. A blackboard never armed is ready.</summary>
