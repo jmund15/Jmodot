@@ -13,4 +13,10 @@ public interface IVelocityProvider3D
     /// The current linear velocity of the object in Global Space.
     /// </summary>
     Vector3 LinearVelocity { get; }
+
+    /// <summary>
+    /// The velocity it came into its latest contact with. A hit is counted a step after the bodies touch, and by then
+    /// the contact has bounced, turned or stopped them; a hit is judged by this. The current velocity when nothing was met.
+    /// </summary>
+    Vector3 ArrivalVelocity => LinearVelocity;
 }

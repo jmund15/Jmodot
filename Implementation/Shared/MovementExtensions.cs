@@ -1,7 +1,6 @@
 namespace Jmodot.Implementation.Shared;
 
 using Jmodot.Core.Movement;
-using Jmodot.Core.Physics;
 
 public static class MovementExtensions
 {
@@ -67,11 +66,26 @@ public static class MovementExtensions
     }
 
     /// <summary>
-    /// The velocity a body came into its latest contact with. A body that answers its own contacts keeps the speed it had
-    /// before the move that made them; its velocity by then is already the bounce's.
+    /// The velocity <paramref name="body"/> came into its latest contact with (<see cref="IVelocityProvider3D.ArrivalVelocity"/>).
+    /// A body that does not keep it answers with its current velocity, and a moving platform with the one it carries things at.
     /// </summary>
-    public static Vector3 ResolveArrivalVelocity(this Node3D body)
-        => body is ICollisionResponseHost host ? host.CollisionImpactVelocity : body.ResolveLinearVelocity();
+    public static Vector3 ResolveArrivalVelocity(this Node? body) => body switch
+    {
+        IVelocityProvider3D provider => provider.ArrivalVelocity,
+        StaticBody3D platform => platform.ConstantLinearVelocity,
+        Node3D other => other.ResolveLinearVelocity(),
+        _ => Vector3.Zero,
+    };
+
+    /// <summary>2D twin of <see cref="ResolveArrivalVelocity"/>.</summary>
+    public static Vector2 ResolveArrivalVelocity2D(this Node? body) => body switch
+    {
+        IVelocityProvider2D provider => provider.ArrivalVelocity,
+        StaticBody2D platform => platform.ConstantLinearVelocity,
+        CharacterBody2D character => character.Velocity,
+        RigidBody2D rigid => rigid.LinearVelocity,
+        _ => Vector2.Zero,
+    };
 
     #endregion
 }

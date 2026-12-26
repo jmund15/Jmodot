@@ -32,6 +32,15 @@ public class CharacterBodyController2D : ICharacterController2D
     public Vector2 PreMoveVelocity { get; private set; }
     public Vector2 LastNonZeroVelocity { get; private set; }
 
+    private Vector2 _metAt;
+    private ulong? _metOn;
+
+    /// <summary>Whether a move in this physics step or the one before it met something.</summary>
+    private bool JustMet => _metOn is { } step && Engine.GetPhysicsFrames() - step <= 1;
+
+    /// <inheritdoc/>
+    public Vector2 ArrivalVelocity => JustMet ? _metAt : _body.Velocity;
+
     public void SetVelocity(Vector2 newVelocity)
     {
         _body.Velocity = newVelocity;
@@ -46,6 +55,12 @@ public class CharacterBodyController2D : ICharacterController2D
     {
         PreMoveVelocity = _body.Velocity;
         _body.MoveAndSlide();
+        // The step after a contact can press on it again, slower: the contact is still the one it flew into.
+        if (_body.GetSlideCollisionCount() > 0 && (!JustMet || PreMoveVelocity.LengthSquared() > _metAt.LengthSquared()))
+        {
+            (_metAt, _metOn) = (PreMoveVelocity, Engine.GetPhysicsFrames());
+        }
+
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;

@@ -25,7 +25,7 @@ public sealed record class HitContext2D
     public Vector2 HitDirection { get; init; }
 
     /// <summary>
-    /// The linear velocity of the Source at the moment of impact, when the Source is something other
+    /// The velocity the Source came in with, before any bounce, when the Source is something other
     /// than the Attacker (a projectile, a thrown body). Zero when the Attacker strikes with its own body.
     /// Used for calculating dynamic force (e.g. speed-based knockback).
     /// </summary>

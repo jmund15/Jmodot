@@ -142,7 +142,7 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
         {
             Attacker = payload.Attacker,
             Source = payload.Source,
-            HitDirection = CalculateHitDirection(payload.Source, hitSeed),
+            HitDirection = CalculateHitDirection(payload, hitSeed),
             ImpactVelocity = CalculateImpactVelocity(payload),
             ClosingSpeed = CalculateClosingSpeed(payload),
             EpicenterPosition = epicenter,
@@ -186,28 +186,15 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
         SetPhysicsProcess(false);
     }
 
-    private Vector2 CalculateHitDirection(Node source, int? knockbackSeed)
+    private Vector2 CalculateHitDirection(IAttackPayload payload, int? knockbackSeed)
     {
-        // 1. VELOCITY BASED (projectiles — direction they're traveling)
-        if (source is IVelocityProvider2D velocityProvider && velocityProvider.LinearVelocity.LengthSquared() > 0.01f)
-        {
-            return velocityProvider.LinearVelocity.Normalized();
-        }
+        var source = payload.Source;
 
-        if (source is CharacterBody2D cb && cb.Velocity.LengthSquared() > 0.01f)
-        {
-            return cb.Velocity.Normalized();
-        }
-
-        if (source is RigidBody2D rb && rb.LinearVelocity.LengthSquared() > 0.01f)
-        {
-            return rb.LinearVelocity.Normalized();
-        }
-
-        if (source is StaticBody2D sb && sb.ConstantLinearVelocity.LengthSquared() > 0.01f)
-        {
-            return sb.ConstantLinearVelocity.Normalized();
-        }
+        // 1. VELOCITY BASED (for projectiles - the way they came in). A swing goes the way its attacker moves now.
+        var travel = ReferenceEquals(source, payload.Attacker) && source is CharacterBody2D swinging
+            ? swinging.Velocity
+            : source.ResolveArrivalVelocity2D();
+        if (travel.LengthSquared() > 0.01f) { return travel.Normalized(); }
 
         // 2. POSITION BASED (AOE/explosions — push away from epicenter)
         if (source is Node2D source2D)
@@ -227,39 +214,17 @@ public partial class HurtboxComponent2D : Area2D, IComponent, IBlackboardProvide
         return fallbackRng.GetRndVector2();
     }
 
-    private Vector2 CalculateImpactVelocity(IAttackPayload payload)
-    {
-        var source = payload.Source;
-
-        // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
-        if (ReferenceEquals(source, payload.Attacker)) { return Vector2.Zero; }
-
-        if (source is IVelocityProvider2D velocityProvider)
-        {
-            return velocityProvider.LinearVelocity;
-        }
-
-        if (source is CharacterBody2D cb) { return cb.Velocity; }
-        if (source is RigidBody2D rb) { return rb.LinearVelocity; }
-        if (source is StaticBody2D sb) { return sb.ConstantLinearVelocity; }
-
-        return Vector2.Zero;
-    }
+    // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
+    private static Vector2 CalculateImpactVelocity(IAttackPayload payload)
+        => ReferenceEquals(payload.Source, payload.Attacker) ? Vector2.Zero : payload.Source.ResolveArrivalVelocity2D();
 
     private float? CalculateClosingSpeed(IAttackPayload payload)
     {
         if (ReferenceEquals(payload.Source, payload.Attacker)) { return null; }
+        if (payload.Source is not (CharacterBody2D or RigidBody2D)) { return null; }
 
-        Vector2? speed = VelocityOf(payload.Source);
-        return speed is { } own ? (own - (VelocityOf(_combatant?.OwnerNode) ?? Vector2.Zero)).Length() : null;
+        return (payload.Source.ResolveArrivalVelocity2D() - (_combatant?.OwnerNode).ResolveArrivalVelocity2D()).Length();
     }
-
-    private static Vector2? VelocityOf(Node? body) => body switch
-    {
-        CharacterBody2D cb => cb.Velocity,
-        RigidBody2D rb => rb.LinearVelocity,
-        _ => null,
-    };
 
     private Vector2 GetEpicenterPosition(Node source)
     {

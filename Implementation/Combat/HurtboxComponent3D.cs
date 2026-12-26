@@ -175,7 +175,7 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         {
             Attacker = payload.Attacker,
             Source = payload.Source,
-            HitDirection = CalculateHitDirection(payload.Source, hitSeed),
+            HitDirection = CalculateHitDirection(payload, hitSeed),
             ImpactVelocity = CalculateImpactVelocity(payload),
             ClosingSpeed = CalculateClosingSpeed(payload),
             EpicenterPosition = epicenter,
@@ -296,28 +296,15 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         SetDeferred(PropertyName.Monitorable, false);
         SetPhysicsProcess(false);
     }
-    private Vector3 CalculateHitDirection(Node source, int? knockbackSeed)
+    private Vector3 CalculateHitDirection(IAttackPayload payload, int? knockbackSeed)
     {
-        // 1. VELOCITY BASED (for projectiles - direction they're traveling)
-        if (source is IVelocityProvider3D velocityProvider && velocityProvider.LinearVelocity.LengthSquared() > 0.01f)
-        {
-            return velocityProvider.LinearVelocity.Normalized();
-        }
+        var source = payload.Source;
 
-        if (source is CharacterBody3D cb && cb.Velocity.LengthSquared() > 0.01f)
-        {
-            return cb.Velocity.Normalized();
-        }
-
-        if (source is RigidBody3D rb && rb.LinearVelocity.LengthSquared() > 0.01f)
-        {
-            return rb.LinearVelocity.Normalized();
-        }
-
-        if (source is StaticBody3D sb && sb.ConstantLinearVelocity.LengthSquared() > 0.01f)
-        {
-            return sb.ConstantLinearVelocity.Normalized();
-        }
+        // 1. VELOCITY BASED (for projectiles - the way they came in). A swing goes the way its attacker moves now.
+        var travel = ReferenceEquals(source, payload.Attacker) && source is CharacterBody3D swinging
+            ? swinging.Velocity
+            : source.ResolveArrivalVelocity();
+        if (travel.LengthSquared() > 0.01f) { return travel.Normalized(); }
 
         // 2. POSITION BASED (for AOE/explosions - push away from epicenter)
         if (source is Node3D source3D)
@@ -338,35 +325,16 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
         return fallbackRng.GetRndVector3ZeroY();
     }
 
-    private Vector3 CalculateImpactVelocity(IAttackPayload payload)
-    {
-        var source = payload.Source;
-
-        // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
-        if (ReferenceEquals(source, payload.Attacker)) { return Vector3.Zero; }
-
-        // 1. Check for Interface (Preferred)
-        if (source is Core.Movement.IVelocityProvider3D velocityProvider)
-        {
-            return velocityProvider.LinearVelocity;
-        }
-
-        // 2. Legacy Fallback (Casting)
-        if (source is CharacterBody3D cb) { return cb.Velocity; }
-        if (source is RigidBody3D rb) { return rb.LinearVelocity; }
-        if (source is StaticBody3D sb) { return sb.ConstantLinearVelocity; }
-
-        // 3. Default
-        return Vector3.Zero;
-    }
+    // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
+    private static Vector3 CalculateImpactVelocity(IAttackPayload payload)
+        => ReferenceEquals(payload.Source, payload.Attacker) ? Vector3.Zero : payload.Source.ResolveArrivalVelocity();
 
     private float? CalculateClosingSpeed(IAttackPayload payload)
     {
         if (ReferenceEquals(payload.Source, payload.Attacker)) { return null; }
         if (payload.Source is not (CharacterBody3D or RigidBody3D)) { return null; }
 
-        var own = (_combatant?.OwnerNode as Node3D)?.ResolveArrivalVelocity() ?? Vector3.Zero;
-        return (((Node3D)payload.Source).ResolveArrivalVelocity() - own).Length();
+        return (payload.Source.ResolveArrivalVelocity() - (_combatant?.OwnerNode).ResolveArrivalVelocity()).Length();
     }
 
     private Vector3 GetEpicenterPosition(Node source)
