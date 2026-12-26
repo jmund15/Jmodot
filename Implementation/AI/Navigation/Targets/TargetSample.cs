@@ -113,6 +113,22 @@ public sealed class TargetSample
 
     public bool HasMembers => _members.Count > 0;
 
+    /// <summary>The member held with the most confidence; of equals, the nearest. False when there is none.</summary>
+    public bool TryGetSurest(out TargetMember surest)
+    {
+        surest = default;
+        var found = false;
+        foreach (var member in _members)
+        {
+            if (found && (member.Confidence < surest.Confidence
+                || (member.Confidence == surest.Confidence && member.FlatDistance >= surest.FlatDistance))) { continue; }
+            surest = member;
+            found = true;
+        }
+
+        return found;
+    }
+
     /// <summary>Empties the sample before a resolve, so a failed resolve leaves no stale member or point.</summary>
     public void Clear()
     {

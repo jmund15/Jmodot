@@ -3,7 +3,10 @@ namespace Jmodot.Implementation.AI.Navigation;
 using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using Core.AI.Navigation.Zones;
+using Jmodot.Implementation.AI.BB;
+using Jmodot.Implementation.AI.Perception;
 using Shared;
+using Targets;
 
 /// <summary>
 /// Controls what position the zone is centered on when sampling candidates.
@@ -131,6 +134,27 @@ public abstract partial class WaypointSelectionStrategy : Resource
     public abstract bool TrySelectTarget(
         AINavigator3D nav, WaypointContext context,
         Queue<Vector3> waypointHistory);
+
+    /// <summary>
+    /// Where the threat is: the surest member <paramref name="threat"/> resolves, then the nearest. An empty
+    /// <paramref name="threat"/> reads <paramref name="positionKey"/> from the blackboard instead.
+    /// </summary>
+    protected static bool TryFindThreat(MovementTarget3D? threat, StringName positionKey, WaypointContext context,
+        out Vector3 position)
+    {
+        position = Vector3.Zero;
+        var bb = context.Blackboard;
+        if (bb == null) { return false; }
+        if (threat == null) { return bb.TryGet(positionKey, out position); }
+
+        bb.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception);
+        var sample = new TargetSample();
+        threat.Resolve(context.CurrentPosition, bb, perception, sample);
+        if (!sample.TryGetSurest(out var surest)) { return false; }
+
+        position = surest.Position;
+        return true;
+    }
 
     #region Test Helpers
 #if TOOLS

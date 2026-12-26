@@ -1,34 +1,14 @@
 namespace Jmodot.Implementation.AI.Navigation.Targets;
 
-using System;
-using System.Collections.Generic;
+using System.Linq;
 using Core.AI.BB;
-using Core.AI.Perception;
 using Core.Identification;
-using Core.Shared.Attributes;
 using Godot;
 using Implementation.AI.Perception;
-using Implementation.Shared;
 
-/// <summary>Which sensed memories a category target treats as eligible.</summary>
-public enum TargetEligibility
-{
-    /// <summary>Not chosen. A category target with this value is a configuration fault.</summary>
-    Unset = 0,
-
-    /// <summary>Every active memory, including ones decaying after their sensor lost them.</summary>
-    RememberedTargets = 1,
-
-    /// <summary>Only memories a sensor is still reporting right now.</summary>
-    VisibleNow = 2,
-}
-
-/// <summary>
-/// Resolves every live memory the agent's perception holds in one category and hands them to a
-/// policy, which decides whether the result is one member or the whole set.
-/// </summary>
+/// <summary>Picks every memory in one category.</summary>
 [GlobalClass, Tool]
-public partial class CategoryTarget3D : MovementTarget3D
+public partial class CategoryTarget3D : SensedTarget3D
 {
     /// <summary>
     /// The sensed category this target reads. Required: with no category the target resolves
@@ -36,101 +16,24 @@ public partial class CategoryTarget3D : MovementTarget3D
     /// </summary>
     [Export] public Category? Category { get; private set; }
 
-    /// <summary>
-    /// How the eligible members become a sample: nearest one, or the whole set. Required.
-    /// </summary>
-    [Export, RequiredExport] public TargetPolicy3D? Policy { get; private set; }
+    protected override bool IsUsable => Category != null && base.IsUsable;
 
-    /// <summary>
-    /// Remembered targets include memories decaying after loss; visible-now only what a sensor
-    /// still reports. Unset is a fault, never an implicit default.
-    /// </summary>
-    [Export] public TargetEligibility Eligibility { get; private set; } = TargetEligibility.Unset;
-
-    /// <summary>
-    /// The one validity rule, read every resolve: a required slot is empty or unset, or the policy
-    /// reports itself unusable. Allocation-free; the warnings below word the same faults for the Inspector.
-    /// </summary>
-    private bool IsUsable
-        => Category != null && Eligibility != TargetEligibility.Unset && Policy != null && Policy.IsUsable;
-
-    public override TargetSampleGeometry Geometry => Policy?.Geometry ?? TargetSampleGeometry.Member;
-
-    public override void Resolve(Vector3 agentPosition, IBlackboard bb,
-        AIPerceptionManager3D? memory, TargetSample sample)
+    protected override string? Collect(Vector3 agentPosition, IBlackboard bb, AIPerceptionManager3D memory,
+        TargetSample sample)
     {
-        sample.Clear();
-
-        if (!IsUsable)
-        {
-            sample.State = TargetSampleState.Unavailable;
-            if (sample.TryBeginLog(TargetLogKind.ConfigError))
-            {
-                var faults = ConfigWarnings.SetupFaults(this);
-                JmoLogger.Error(this, $"CategoryTarget3D '{ResourceName}' cannot resolve: " +
-                                      (faults.Length > 0 ? faults[0] : "its policy is unusable."));
-            }
-            return;
-        }
-
-        if (memory == null)
-        {
-            sample.State = TargetSampleState.Unavailable;
-            if (sample.TryBeginLog(TargetLogKind.ConfigError))
-            {
-                JmoLogger.Error(this,
-                    $"CategoryTarget3D '{ResourceName}' cannot resolve: {MissingManager}");
-            }
-            return;
-        }
-
-        foreach (var info in memory.GetSensedByCategory(Category!))
-        {
-            if (!info.IsLiveTarget()) { continue; }
-            if (Eligibility == TargetEligibility.VisibleNow && !info.IsSensing) { continue; }
-            sample.AddMember(TargetMember.FromMemory(info, agentPosition));
-        }
-
-        if (!sample.HasMembers)
-        {
-            sample.State = TargetSampleState.Empty;
-            return;
-        }
-
-        Policy!.Apply(sample);
+        foreach (var info in memory.GetSensedByCategory(Category!)) { Offer(info, agentPosition, sample); }
+        return null;
     }
 
     public override string[] GetResourceConfigurationWarnings()
-    {
-        var warnings = new List<string>();
-        if (Category == null)
-        {
-            warnings.Add("Category is empty. Choose the sensed category this target reads.");
-        }
-
-        if (Eligibility == TargetEligibility.Unset)
-        {
-            warnings.Add("Eligibility is Unset. Choose RememberedTargets to include memories decaying after " +
-                         "loss, or VisibleNow to use only what a sensor currently reports.");
-        }
-
-        return warnings.ToArray();
-    }
-
-    public override string[] GetAgentWarnings(Node agent)
-    {
-        var warning = ConfigWarnings.RequireEntitySibling<AIPerceptionManager3D>(agent, MissingManager);
-        return warning == null ? Array.Empty<string>() : new[] { warning };
-    }
-
-    private const string MissingManager =
-        "Category targeting needs an AIPerceptionManager3D on this entity.";
+        => Category == null
+            ? base.GetResourceConfigurationWarnings()
+                .Prepend("Category is empty. Choose the sensed category this target reads.").ToArray()
+            : base.GetResourceConfigurationWarnings();
 
     #region Test Helpers
 #if TOOLS
     internal void SetCategoryForTest(Category? category) => Category = category;
-    internal void SetPolicyForTest(TargetPolicy3D? policy) => Policy = policy;
-    internal void SetEligibilityForTest(TargetEligibility eligibility) => Eligibility = eligibility;
 #endif
     #endregion
 }

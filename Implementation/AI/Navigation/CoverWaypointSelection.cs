@@ -3,12 +3,10 @@ namespace Jmodot.Implementation.AI.Navigation;
 using Jmodot.Core.Shared.Attributes;
 using System.Collections.Generic;
 using System.Linq;
-using Core.Identification;
 using Core.Shared;
-using Jmodot.Implementation.AI.BB;
-using Jmodot.Implementation.AI.Perception;
 using Physics;
 using Shared;
+using Targets;
 
 /// <summary>
 /// Waypoint selection strategy that finds a cover position behind a nearby obstacle,
@@ -25,20 +23,17 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
 {
     private const int MinOverlapResults = 64;
 
-    /// <summary>
-    /// Category to query from AIPerceptionManager3D for threat position.
-    /// When set, queries perception directly. When null, falls back to BB key.
-    /// </summary>
-    [Export] private Category? _threatCategory;
+    /// <summary>What to run from. Of several, the surest one counts, then the nearest.</summary>
+    [Export] private MovementTarget3D? _threat;
 
     /// <summary>
-    /// Blackboard key holding the threat's position, read when there is no category to query. Name it only where
-    /// something writes it.
+    /// Blackboard key holding the threat's position, read when Threat is empty. Name it only where something
+    /// writes it.
     /// </summary>
     [Export, BBKey] private StringName _threatPositionKey = new("");
 
-    public string[] GetResourceConfigurationWarnings() => _threatCategory == null && _threatPositionKey.IsEmpty
-        ? new[] { "No threat source: set Threat Category, or a Threat Position Key that something writes." }
+    public string[] GetResourceConfigurationWarnings() => _threat == null && _threatPositionKey.IsEmpty
+        ? new[] { "No threat source: set Threat, or a Threat Position Key that something writes." }
         : System.Array.Empty<string>();
 
     /// <summary>How far around the creature to look for cover, in metres.</summary>
@@ -70,21 +65,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
     public override bool TrySelectTarget(
         AINavigator3D nav, WaypointContext context, Queue<Vector3> waypointHistory)
     {
-        if (context.Blackboard == null) { return false; }
-
-        Vector3 threatPos;
-        if (_threatCategory != null
-            && context.Blackboard.TryGet<AIPerceptionManager3D>(BBDataSig.PerceptionComp, out var perception)
-            && perception != null)
-        {
-            var best = perception.GetBestMemoryForCategory(_threatCategory, context.CurrentPosition);
-            if (best == null) { return false; }
-            threatPos = best.LastKnownPosition;
-        }
-        else if (!context.Blackboard.TryGet<Vector3>(_threatPositionKey, out threatPos))
-        {
-            return false;
-        }
+        if (!TryFindThreat(_threat, _threatPositionKey, context, out var threatPos)) { return false; }
 
         Vector3 agentPos = context.CurrentPosition;
         Vector3 toThreat = agentPos - threatPos;
@@ -277,7 +258,7 @@ public partial class CoverWaypointSelection : WaypointSelectionStrategy, IResour
     internal void SetFallbackFleeDistance(float value) => _fallbackFleeDistance = value;
     internal StringName GetThreatPositionKey() => _threatPositionKey;
     internal void SetThreatPositionKey(StringName key) => _threatPositionKey = key;
-    internal void SetThreatCategory(Category? category) => _threatCategory = category;
+    internal void SetThreat(MovementTarget3D? threat) => _threat = threat;
 #endif
     #endregion
 }
