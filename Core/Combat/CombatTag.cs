@@ -1,5 +1,4 @@
 using Jmodot.Core.Identification;
-using Jmodot.Core.Shared.Attributes;
 
 namespace Jmodot.Core.Combat;
 
@@ -13,11 +12,6 @@ namespace Jmodot.Core.Combat;
 [GlobalClass, Tool]
 public partial class CombatTag : Category
 {
-    /// <summary>
-    /// String Identifier of the GameTag. Used for matching in combat effects
-    /// </summary>
-    [Export, RequiredExport] public StringName TagId { get; set; } = null!;
-
     /// <summary>
     /// Priority of this tag for reaction resolution (e.g., Stun > Damage).
     /// Lower value = Higher priority.

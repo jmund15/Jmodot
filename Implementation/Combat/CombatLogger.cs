@@ -222,7 +222,7 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPool
             {
                 if (tag != null)
                 {
-                    tagNames.Add($"{tag.TagId} (P:{tag.Priority})");
+                    tagNames.Add($"{tag.CategoryName} (P:{tag.Priority})");
                 }
             }
             sb.AppendLine(tagNames.Count > 0 ? string.Join(", ", tagNames) : "(none)");
@@ -279,7 +279,7 @@ public partial class CombatLogger : Node, IComponent, IBlackboardProvider, IPool
                     var runnerTagNames = new System.Collections.Generic.List<string>();
                     foreach (var tag in runnerTags)
                     {
-                        if (tag != null) { runnerTagNames.Add(tag.TagId); }
+                        if (tag != null) { runnerTagNames.Add(tag.CategoryName); }
                     }
                     sb.AppendLine(string.Join(", ", runnerTagNames));
                 }
