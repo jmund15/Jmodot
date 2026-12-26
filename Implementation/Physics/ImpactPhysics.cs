@@ -33,13 +33,13 @@ public static class ImpactPhysics
     /// <summary>
     /// Resolves a participating target and applies its new velocity once per pair per physics frame.
     /// A walker retains its post-slide velocity; other callers may apply the returned source velocity.
-    /// A walker without an authored capability uses its movement stability and the default restitution.
+    /// A walker without an authored capability uses its own stats for stability and mass, and the default restitution.
     /// Non-participating targets return before source or stat lookups.
     /// A caller cancels its <see cref="ContinuingContactTracker"/> entry for <see cref="ImpactSolveOutcome.Separating"/> and
     /// <see cref="ImpactSolveOutcome.Inactive"/>: that contact can still resolve later, while a lost claim was resolved by its peer.
     /// </summary>
     public static ImpactSolveResult ResolveEntityContact(Node source, Node target, Vector3 incomingVelocity,
-        Vector3 normal, IStatProvider? fallbackStats = null, Attribute? stabilityAttribute = null)
+        Vector3 normal, IStatProvider? fallbackStats = null, Attribute? stabilityAttribute = null, Attribute? massAttribute = null)
     {
         var other = FindImpactable(target);
         if (other == null) { return ImpactSolveResult.None; }
@@ -52,10 +52,12 @@ public static class ImpactPhysics
         }
         float stability = self?.Stability ?? (stabilityAttribute != null && fallbackStats != null
             ? ClampStability(fallbackStats.GetStatValue<float>(stabilityAttribute, 0f)) : 0f);
+        float mass = self?.Mass ?? (massAttribute != null && fallbackStats != null
+            ? fallbackStats.GetStatValue<float>(massAttribute, 1f) : 1f);
         var result = ResolveElasticCollision(incomingVelocity, other.Velocity,
             stability, other.Stability, normal,
             CombineRestitution(self?.BounceRestitution ?? DefaultRestitution, other.BounceRestitution),
-            ClampMass(self?.Mass ?? 1f), ClampMass(other.Mass));
+            ClampMass(mass), ClampMass(other.Mass));
         if (!result.IsValid) { return result; }
         result = result.WithNewVelocities(
             incomingVelocity + Lift(result.NewVelocityA - incomingVelocity, self?.LaunchLiftDegrees ?? 0f),

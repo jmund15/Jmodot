@@ -239,6 +239,11 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
         return defaultValue;
     }
 
+    public T ApplyModifiers<T>(Attribute attribute, T number)
+        => _stats.TryGetValue(attribute, out var prop) && prop is ModifiableProperty<T> typedProp
+            ? typedProp.ApplyModifiersTo(number)
+            : number;
+
     public void LogAllStatValues()
     {
         StringBuilder sb = new();

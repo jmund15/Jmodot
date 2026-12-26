@@ -25,6 +25,7 @@ public class MovementProcessor3D : IMovementProcessor3D
     private readonly Node3D _owner;
     private readonly IStatProvider _stats;
     private readonly Attribute? _stabilityAttr;
+    private readonly Attribute? _massAttr;
 
     private Vector3 _frameImpulses = Vector3.Zero;
     private bool _frameImpulsesReplace;
@@ -49,13 +50,15 @@ public class MovementProcessor3D : IMovementProcessor3D
         ExternalForceReceiver3D forceReceiver3D,
         Node3D owner,
         Attribute? stabilityAttr = null,
-        IMovementStrategy3D? defaultStrategy = null)
+        IMovementStrategy3D? defaultStrategy = null,
+        Attribute? massAttr = null)
     {
         this._controller = controller;
         this._stats = statsProvider;
         this._forceReceiver3D = forceReceiver3D;
         this._owner = owner;
         this._stabilityAttr = stabilityAttr;
+        this._massAttr = massAttr;
         this._default = defaultStrategy;
     }
 
@@ -212,7 +215,7 @@ public class MovementProcessor3D : IMovementProcessor3D
             if (!_slideContacts.TryBeginContact(id)) { continue; }
             if (collision.GetCollider() is not Node target) { continue; }
             var impact = ImpactPhysics.ResolveEntityContact(
-                _owner, target, moveVelocity, collision.GetNormal(), fallbackStats: _stats, stabilityAttribute: _stabilityAttr);
+                _owner, target, moveVelocity, collision.GetNormal(), fallbackStats: _stats, stabilityAttribute: _stabilityAttr, massAttribute: _massAttr);
             if (impact.Outcome is ImpactSolveOutcome.Separating or ImpactSolveOutcome.Inactive) { _slideContacts.CancelContact(id); }
         }
     }

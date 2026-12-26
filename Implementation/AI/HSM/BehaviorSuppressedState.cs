@@ -7,6 +7,7 @@ using Implementation.AI.BB;
 using Implementation.Combat;
 using Implementation.Combat.Status;
 using Implementation.Visual.Effects;
+using Jmodot.Core.Actors;
 using Jmodot.Core.AI.BB;
 using Jmodot.Core.Combat;
 using Jmodot.Implementation.Movement.Strategies;
@@ -109,7 +110,10 @@ public partial class BehaviorSuppressedState : State, IAnimatedState
     protected override BaseMovementStrategy3D? PickMovementStrategy()
     {
         _activeProfile = ResolveActiveProfile();
-        return _activeProfile?.MovementStrategyOverride;
+        // A body that nothing moves has no movement to override.
+        return BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null
+            ? _activeProfile?.MovementStrategyOverride
+            : null;
     }
 
     protected override void OnEnter()

@@ -2,18 +2,15 @@ namespace Jmodot.Implementation.Combat.EffectFactories;
 
 using Godot;
 using Jmodot.Core.Combat;
+using Jmodot.Core.Combat.EffectDefinitions;
 using Jmodot.Core.Shared.Attributes;
 using Jmodot.Core.Stats;
 using Jmodot.Implementation.Combat.Effects;
 
 /// <summary>
-/// Factory for KnockbackEffect Resource. Designer wires a KnockbackEffect sub-resource
-/// into <c>_effect</c>; factory returns it directly. Wired-resource pattern (vs.
-/// construct-fresh-per-call as in DamageEffectFactory) chosen because KnockbackEffect
-/// has no per-cast snapshot — force resolves at Apply time, direction computes at Apply
-/// time. The only mutable state on KnockbackEffect is a one-time-warning latch
-/// (_curveDeferralWarned), which is race-tolerant. Sharing the same Resource across
-/// concurrent CombatPayload consumers is safe.
+/// Gives out the <see cref="KnockbackEffect"/> a designer authored on it. A push with a fixed strength is shared by
+/// every caller, since applying it changes nothing on it. One whose strength reads stats comes out as a copy that
+/// holds the strength those stats gave.
 /// </summary>
 [GlobalClass, Tool]
 public partial class KnockbackEffectFactory : CombatEffectFactory
@@ -24,7 +21,14 @@ public partial class KnockbackEffectFactory : CombatEffectFactory
     public override ICombatEffect Create(IStatProvider? stats = null, EffectCreationSeed? seed = null)
     {
         this.ValidateRequiredExports();
-        return this._effect;
+        if (this._effect.BaseForce is null or ConstantFloatDefinition)
+        {
+            return this._effect;
+        }
+
+        var made = (KnockbackEffect)this._effect.Duplicate();
+        made.BaseForce = new ConstantFloatDefinition(this._effect.BaseForce.ResolveFloatValue(stats));
+        return made;
     }
 
 #if TOOLS

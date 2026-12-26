@@ -130,6 +130,9 @@ public class ModifiableProperty<T> : IModifiableProperty
         return _cachedValue;
     }
 
+    /// <summary>What <paramref name="number"/> comes to with this property's active modifiers, in place of <see cref="BaseValue"/>.</summary>
+    public T ApplyModifiersTo(T number) => _calculationStrategy.Calculate(number, GetFinalModifiers());
+
     protected List<IModifier<T>> GetFinalModifiers()
     {
         if (_modifierEntries.Count == 0)

@@ -27,6 +27,12 @@ public interface IStatProvider
     T GetStatValue<[MustBeVariant] T>(Attribute attribute, T defaultValue = default!);
 
     /// <summary>
+    ///     What <paramref name="number"/> comes to with every active modifier of <paramref name="attribute"/> applied
+    ///     to it in place of the stat's own base. A provider without the stat, or without modifiers, returns it unchanged.
+    /// </summary>
+    T ApplyModifiers<T>(Attribute attribute, T number) => number;
+
+    /// <summary>
     /// The "scalpel": Applies a modifier and returns a handle for precise removal later.
     /// Use this return handle for buffs/debuffs that may have multiple stacks or need to be removed individually.
     /// </summary>
