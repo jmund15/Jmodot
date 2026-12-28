@@ -106,15 +106,19 @@ public partial class State : Node, IState
     [ExportGroup("Movement Override")]
     [Export] public BaseMovementStrategy3D? MovementStrategyOverride { get; private set; }
 
+    /// <summary>How a 2D body moves while this state runs. Empty keeps the way it moves otherwise.</summary>
+    [Export] public BaseMovementStrategy2D? MovementStrategyOverride2D { get; private set; }
+
     /// <summary>
     /// Whether this state takes the movement processor's one strategy-override slot. A step below it that also takes
     /// the slot is refused, which <see cref="MovementOverrideNesting"/> warns about.
     /// </summary>
-    public bool ClaimsMovementOverride => OffersMovementOverride && MovementStrategyOverride != null;
+    public bool ClaimsMovementOverride
+        => OffersMovementOverride && (MovementStrategyOverride != null || MovementStrategyOverride2D != null);
 
     /// <summary>
     /// False on a state that moves the body in a way of its own, so the inspector hides
-    /// <see cref="MovementStrategyOverride"/>.
+    /// <see cref="MovementStrategyOverride"/> and <see cref="MovementStrategyOverride2D"/>.
     /// </summary>
     protected virtual bool OffersMovementOverride => true;
 
@@ -163,6 +167,7 @@ public partial class State : Node, IState
     private MovementQuirkRegistration _quirkRegistration;
     private StatContextRegistration _statContextRegistration;
     private IMovementProcessor3D? _claimedProcessor;
+    private IMovementProcessor2D? _claimedProcessor2D;
     private StringName? _movementClaimKey;
     private StringName MovementClaimKey => _movementClaimKey ??= OwnedSlot.KeyFor(this);
 
@@ -337,14 +342,24 @@ public partial class State : Node, IState
 
     private void RequireProcessorForOverride()
     {
-        if (!ClaimsMovementOverride || BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) && processor != null) { return; }
-
-        throw new NodeConfigurationException(
-            $"'{Name}' sets a Movement Strategy Override, but this entity has no movement processor to hold it.", this);
+        if (!ClaimsMovementOverride) { return; }
+        if (MovementStrategyOverride != null
+            && (!BB.TryGet<IMovementProcessor3D>(BBDataSig.MovementProcessor, out var processor) || processor == null))
+        {
+            throw new NodeConfigurationException(
+                $"'{Name}' sets a Movement Strategy Override, but this entity has no movement processor to hold it.", this);
+        }
+        if (MovementStrategyOverride2D != null
+            && (!BB.TryGet<IMovementProcessor2D>(BBDataSig.MovementProcessor, out var processor2D) || processor2D == null))
+        {
+            throw new NodeConfigurationException(
+                $"'{Name}' sets a Movement Strategy Override 2D, but this entity has no 2D movement processor to hold it.", this);
+        }
     }
 
     private void ClaimMovement()
     {
+        ClaimMovement2D();
         if (PickMovementStrategy() is not { } strategy) { return; }
         if (!BB.TryGet(BBDataSig.MovementProcessor, out _claimedProcessor) || _claimedProcessor == null)
         {
@@ -352,6 +367,17 @@ public partial class State : Node, IState
             return;
         }
         _claimedProcessor.TryClaimStrategyOverride(MovementClaimKey, (IMovementStrategy3D)strategy);
+    }
+
+    private void ClaimMovement2D()
+    {
+        if (!OffersMovementOverride || MovementStrategyOverride2D == null) { return; }
+        if (!BB.TryGet(BBDataSig.MovementProcessor, out _claimedProcessor2D) || _claimedProcessor2D == null)
+        {
+            JmoLogger.Error(this, $"'{Name}' cannot change how the body moves: this entity has no 2D movement processor.");
+            return;
+        }
+        _claimedProcessor2D.TryClaimStrategyOverride(MovementClaimKey, MovementStrategyOverride2D);
     }
 
     /// <summary>
@@ -372,6 +398,8 @@ public partial class State : Node, IState
             _claimedProcessor.ReleaseStrategyOverride(MovementClaimKey);
         }
         _claimedProcessor = null;
+        _claimedProcessor2D?.ReleaseStrategyOverride(MovementClaimKey);
+        _claimedProcessor2D = null;
     }
 
     /// <summary>
@@ -490,13 +518,36 @@ public partial class State : Node, IState
     public override void _ValidateProperty(GColl.Dictionary property)
     {
         var name = property["name"].AsStringName();
-        if (name == PropertyName.MovementStrategyOverride && !OffersMovementOverride)
+        var moverSlot = name == PropertyName.MovementStrategyOverride || name == PropertyName.MovementStrategyOverride2D;
+        // A filled slot of the wrong kind stays shown, so that it can be emptied.
+        if ((moverSlot && !OffersMovementOverride) || SlotsOfTheOtherKind().Any(slot => slot.Name == name && !slot.Filled))
         {
             property["usage"] = (long)PropertyUsageFlags.NoEditor;
         }
         if (name == PropertyName.Takeovers)
         {
             property["usage"] = (long)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly | PropertyUsageFlags.ScriptVariable);
+        }
+    }
+
+    // The slots a body of this scene's kind can never use. None where the scene is neither 2D nor 3D, such as a state
+    // saved as a scene of its own.
+    private IEnumerable<(StringName Name, bool Filled)> SlotsOfTheOtherKind()
+    {
+        // The nearest scene root that has a place in space: a saved state placed in a body takes the body's kind.
+        var root = Owner;
+        while (root != null && root is not (Node2D or Node3D)) { root = root.Owner; }
+
+        if (root is Node2D)
+        {
+            yield return (PropertyName.MovementStrategyOverride, MovementStrategyOverride != null);
+            yield return (PropertyName.MovementQuirks, MovementQuirks.Count > 0);
+            yield return (PropertyName.FaceTarget, FaceTarget != FaceTargetMode.Inherit);
+            yield return (PropertyName.FaceTargetKey, FaceTargetKey != null && !FaceTargetKey.IsEmpty);
+        }
+        else if (root is Node3D)
+        {
+            yield return (PropertyName.MovementStrategyOverride2D, MovementStrategyOverride2D != null);
         }
     }
 
@@ -527,6 +578,7 @@ public partial class State : Node, IState
     internal void _TestKeepOnlyTransitionsTo(State target)
         => _moves.RemoveAll(move => move.Rule is StateTransition && move.Target != target);
     internal void SetMovementStrategyOverride(BaseMovementStrategy3D? strategy) => MovementStrategyOverride = strategy;
+    internal void SetMovementStrategyOverride2D(BaseMovementStrategy2D? strategy) => MovementStrategyOverride2D = strategy;
 #endif
     #endregion
 
@@ -598,6 +650,8 @@ public partial class State : Node, IState
             }
         }
 
+        warnings.AddRange(SlotsOfTheOtherKind().Where(slot => slot.Filled)
+            .Select(slot => $"'{slot.Name.ToString().Capitalize()}' does not work on this scene's kind of body. Empty it."));
         warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
