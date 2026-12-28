@@ -63,6 +63,8 @@ public static partial class BBDataSig
     public static readonly StringName CombatLogger = new("CombatLogger");
     public static readonly StringName CombatLog = new("CombatLog");
     public static readonly StringName KnockbackComponent = new("KnockbackComponent");
+    /// <summary>An <see cref="Jmodot.Core.Health.IDamageable"/> that takes a hit's damage on a target with no <see cref="HealthComponent"/>.</summary>
+    public static readonly StringName DamageReceiver = new("DamageReceiver");
     #endregion
 
     #region Body
