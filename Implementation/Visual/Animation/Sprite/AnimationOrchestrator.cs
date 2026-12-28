@@ -655,6 +655,38 @@ public partial class AnimationOrchestrator : Node, IAnimationOrchestrator, IComp
         }
     }
 
+    /// <summary>
+    /// Each animation library on the target animator, with the clip it holds for <paramref name="baseName"/> in any
+    /// direction, else null. It reads the libraries themselves, so it answers in the editor, where no animator is bound.
+    /// Empty for an animator that is not an <see cref="AnimationPlayer"/>.
+    /// </summary>
+    internal System.Collections.Generic.IEnumerable<(StringName Library, Animation? Clip)> ClipsByLibrary(StringName baseName)
+    {
+        if (_targetAnimatorNode is not AnimationPlayer player) { yield break; }
+
+        foreach (var name in player.GetAnimationLibraryList())
+        {
+            yield return (name, FindIn(player.GetAnimationLibrary(name), baseName));
+        }
+    }
+
+    private Animation? FindIn(AnimationLibrary library, StringName baseName)
+    {
+        foreach (var stem in AnimationBaseNameComposer.PossibleNames(baseName, VariantSources, ActiveNamingConvention()))
+        {
+            if (library.HasAnimation(stem)) { return library.GetAnimation(stem); }
+            if (DirectionSet == null) { continue; }
+
+            foreach (var label in DirectionLabels.Values)
+            {
+                StringName directed = $"{stem}{DirectionSuffixSeparator}{label}";
+                if (library.HasAnimation(directed)) { return library.GetAnimation(directed); }
+            }
+        }
+
+        return null;
+    }
+
     #region Test Helpers
 #if TOOLS
     // Substitutes the animator _Ready would have resolved, so a case can drive the orchestrator's

@@ -77,6 +77,22 @@ public static class ConfigWarnings
     }
 
     /// <summary>
+    /// Whether <paramref name="node"/> runs the script <typeparamref name="T"/> or one that inherits it. It answers in
+    /// the editor too, where a script that is not <c>[Tool]</c> is only a placeholder and <c>node is T</c> is false.
+    /// </summary>
+    public static bool RunsScript<T>(Node node) where T : Node
+    {
+        if (node is T) { return true; }
+
+        for (var script = node.GetScript().As<Script>(); script != null; script = script.GetBaseScript())
+        {
+            if (script.GetGlobalName() == typeof(T).Name) { return true; }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether the editor has a part of an entity open, such as a state saved as its own scene. What the rest
     /// of the entity holds is not there to check, so it is checked where the part is used.
     /// </summary>

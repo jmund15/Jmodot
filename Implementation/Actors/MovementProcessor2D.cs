@@ -38,8 +38,8 @@ public class MovementProcessor2D : IMovementProcessor2D
     private readonly ContinuingContactTracker _slideContacts = new();
 
     // A tile map is one collider for all its walls, so the way a wall faces is part of which contact it is.
-    private List<(ulong Collider, Vector2 Normal)> _walls = new();
-    private List<(ulong Collider, Vector2 Normal)> _wallsBefore = new();
+    private List<(ulong Collider, Vector2 Normal, uint Layers)> _walls = new();
+    private List<(ulong Collider, Vector2 Normal, uint Layers)> _wallsBefore = new();
 
     private readonly IMovementStrategy2D? _default;
     private readonly OwnedSlot<IMovementStrategy2D> _overrideSlot = new("Movement");
@@ -227,13 +227,23 @@ public class MovementProcessor2D : IMovementProcessor2D
             var normal = collision.GetNormal();
             if (IsFloorOrCeiling(body, normal)) { continue; }
             var id = collision.GetColliderId();
+            var layers = PhysicsServer2D.BodyGetCollisionLayer(collision.GetColliderRid());
             var touching = Touches(_wallsBefore, id, normal) || Touches(_walls, id, normal);
-            _walls.Add((id, normal));
-            if (!touching && collision.GetCollider() is Node met) { WallHit(new WallHit2D(normal, moveVelocity, met)); }
+            _walls.Add((id, normal, layers));
+            if (!touching && collision.GetCollider() is Node met) { WallHit(new WallHit2D(normal, moveVelocity, met, layers)); }
         }
     }
 
-    private static bool Touches(List<(ulong Collider, Vector2 Normal)> walls, ulong collider, Vector2 normal)
+    /// <summary>The normal of each wall on <paramref name="layers"/> that the last move was touching.</summary>
+    internal IEnumerable<Vector2> TouchedWalls(uint layers)
+    {
+        foreach (var wall in _walls)
+        {
+            if ((wall.Layers & layers) != 0) { yield return wall.Normal; }
+        }
+    }
+
+    private static bool Touches(List<(ulong Collider, Vector2 Normal, uint Layers)> walls, ulong collider, Vector2 normal)
     {
         foreach (var wall in walls)
         {

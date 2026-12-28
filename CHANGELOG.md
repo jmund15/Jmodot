@@ -139,3 +139,13 @@ What a game must change when it updates the library. One line for each public ty
 - `KnockbackComponent3D.GetPushEvidence` returns `default` for a 2D or rigid-body receiver instead of logging an error, so `KnockbackCondition` and the other rules that read it work on those bodies.
 - `Shake2D` (new): trauma-driven shake for a `Node2D` or `Camera2D`.
 - `HitContext.HitDirection` of a swing (the attacker's own body is the source, and it is a `CharacterBody3D` or `CharacterBody2D`) no longer copies the attacker's movement. The movement counts as far as it drives into the target, and the rest points straight away from the attacker, so an attacker that backs up or steps aside while it strikes no longer drags its target. In 3D it is level with the attacker's ground, so a swing keeps its full push whatever the height between the two. Nothing to change in code or files.
+- `ExternalForceReceiver2D` and `ExternalForceReceiver3D` take a provider that is a plain C# class, where they threw `InvalidCastException` on every tick. A caller that wrapped such a provider in a node can drop the node.
+- `EntityCore` (new): a child that starts and runs any body, so the body needs no script.
+- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator and an optional pivot.
+- `ClipState` (new): a state that plays one clip and ends by time, by speed or not at all.
+- `InputAngle2D` and `WallImpact2D` (new): 2D move conditions.
+- `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
+- `WallHit2D` has a fourth value, `ColliderLayers`. Code that builds one passes the layers of what was met.
+- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still) and `TouchedWalls(layers)`.
+- `PhysicsOrder` has `States` (10) and `Facing2D` (30).
+- `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.

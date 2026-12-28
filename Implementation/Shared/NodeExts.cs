@@ -31,6 +31,13 @@ public static class NodeExts
     }
 
     /// <summary>
+    ///     True when <paramref name="candidate"/> is a Godot object that was freed. A plain C# object never is, so
+    ///     a list that may hold either asks this before it uses an entry.
+    /// </summary>
+    public static bool IsFreed(object candidate)
+        => candidate is GodotObject godot && !GodotObject.IsInstanceValid(godot);
+
+    /// <summary>
     ///     True when <paramref name="node"/> or any ancestor is queued for deletion. Godot's
     ///     <c>IsQueuedForDeletion</c> is per-node and is not propagated to descendants: freeing a scene queues only
     ///     its root. <paramref name="node"/> must be a valid instance.
