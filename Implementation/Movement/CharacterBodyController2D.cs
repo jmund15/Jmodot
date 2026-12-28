@@ -32,14 +32,26 @@ public class CharacterBodyController2D : ICharacterController2D
     public Vector2 PreMoveVelocity { get; private set; }
     public Vector2 LastNonZeroVelocity { get; private set; }
 
-    private Vector2 _metAt;
-    private ulong? _metOn;
-
-    /// <summary>Whether a move in this physics step or the one before it met something.</summary>
-    private bool JustMet => _metOn is { } step && Engine.GetPhysicsFrames() - step <= 1;
+    // The velocity the last two moves that met something came in with, and the physics step of each.
+    private (Vector2 Velocity, ulong Step)? _met;
+    private (Vector2 Velocity, ulong Step)? _metBefore;
 
     /// <inheritdoc/>
-    public Vector2 ArrivalVelocity => JustMet ? _metAt : _body.Velocity;
+    public Vector2 ArrivalVelocity
+    {
+        get
+        {
+            if (!IsRecent(_met)) { return _body.Velocity; }
+
+            // The step after a contact can press on it again, slower: the faster one is the one it flew into.
+            return IsRecent(_metBefore) && _metBefore!.Value.Velocity.LengthSquared() > _met!.Value.Velocity.LengthSquared()
+                ? _metBefore.Value.Velocity
+                : _met!.Value.Velocity;
+        }
+    }
+
+    private static bool IsRecent((Vector2 Velocity, ulong Step)? met)
+        => met is { } contact && Engine.GetPhysicsFrames() - contact.Step <= 1;
 
     public void SetVelocity(Vector2 newVelocity)
     {
@@ -55,10 +67,9 @@ public class CharacterBodyController2D : ICharacterController2D
     {
         PreMoveVelocity = _body.Velocity;
         _body.MoveAndSlide();
-        // The step after a contact can press on it again, slower: the contact is still the one it flew into.
-        if (_body.GetSlideCollisionCount() > 0 && (!JustMet || PreMoveVelocity.LengthSquared() > _metAt.LengthSquared()))
+        if (_body.GetSlideCollisionCount() > 0)
         {
-            (_metAt, _metOn) = (PreMoveVelocity, Engine.GetPhysicsFrames());
+            (_metBefore, _met) = (_met, (PreMoveVelocity, Engine.GetPhysicsFrames()));
         }
 
         if (_body.Velocity.LengthSquared() > 1e-6f)

@@ -53,7 +53,7 @@ using AI.BB;
 
         /// <summary>
         /// Fired as an attack window closes, carrying how many distinct hurtboxes it reached,
-        /// one that refused the hit included. Zero means this hitbox reached nothing — the signal a miss/whiff response hangs on.
+        /// one that refused the hit included, unless this hitbox hits again on its own. Zero means this hitbox reached nothing — the signal a miss/whiff response hangs on.
         /// <para>
         /// This reports what the HITBOX observed, not whether the attack connected: those differ
         /// whenever a consumer damages through another path. A punch that shakes an attached rider
@@ -926,7 +926,7 @@ using AI.BB;
 
                 // Capacity Cap Check (post-accept)
                 // Re-evaluate after the accept so cap-of-1 hitboxes deactivate synchronously.
-                // This blocks subsequent same-tick overlaps via `IsActive=false` guard at line 375.
+                // This blocks subsequent same-tick overlaps via the `IsActive` guard in TryHitHurtbox.
                 _acceptedHits++;
                 if (!HasCapacityForAnotherHit())
                 {

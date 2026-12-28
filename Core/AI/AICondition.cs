@@ -7,8 +7,8 @@ using Shared;
 
 /// <summary>
 /// One thing that must be true, asked by a move between states or by a step of a behavior tree. Any check goes in
-/// any slot. One Resource serves every creature that authors it, so a check keeps nothing between calls; what it has
-/// to remember goes on the creature's blackboard.
+/// any slot. One Resource serves every creature that authors it, so a check keeps nothing between calls that
+/// could change an answer; what it has to remember goes on the creature's blackboard.
 /// </summary>
 [GlobalClass, Tool]
 public abstract partial class AICondition : Resource, IRowText

@@ -300,9 +300,9 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
     {
         var source = payload.Source;
 
-        // 1. VELOCITY BASED (for projectiles - the way they came in). A swing goes the way its attacker moves now.
+        // 1. VELOCITY BASED (for projectiles - the way they came in). A swing goes the way it strikes.
         var travel = ReferenceEquals(source, payload.Attacker) && source is CharacterBody3D swinging
-            ? swinging.Velocity
+            ? StrikeOf(swinging)
             : source.ResolveArrivalVelocity();
         if (travel.LengthSquared() > 0.01f) { return travel.Normalized(); }
 
@@ -323,6 +323,19 @@ public partial class HurtboxComponent3D : Area3D, IComponent, IBlackboardProvide
             ? new JmoRng(SeedManager.DeriveChild(knockbackSeed.Value, SeedKinds.Knockback))
             : JmoRng.UnseededByDesign();
         return fallbackRng.GetRndVector3ZeroY();
+    }
+
+    // The attacker's movement counts as far as it drives into the target, and the rest of the push is straight away
+    // from the attacker, both along the ground. So a lunge keeps its line, and stepping back or aside while striking
+    // never drags the target.
+    private Vector3 StrikeOf(CharacterBody3D attacker)
+    {
+        var moving = attacker.Velocity.Slide(attacker.UpDirection);
+        var away = (GlobalPosition - attacker.GlobalPosition).Slide(attacker.UpDirection);
+        if (away.LengthSquared() <= 0.01f) { return moving; }
+
+        (moving, away) = (moving.Normalized(), away.Normalized());
+        return away.Lerp(moving, Mathf.Max(0f, moving.Dot(away)));
     }
 
     // A lunge, leap or chase is part of the attacker's own swing, and the authored force already is that swing.
