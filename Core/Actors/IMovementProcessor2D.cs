@@ -8,6 +8,29 @@ public interface IMovementProcessor2D : IImpulseReceiver2D
     void ProcessExternalForcesOnly(float delta);
     void ClearImpulses();
 
+    // The three override-slot members carry bodies so a processor written without the slot still compiles.
+
+    /// <summary>The claimed override, else the processor's default. Null when it has neither.</summary>
+    IMovementStrategy2D? ActiveStrategy => null;
+
+    /// <summary>
+    /// Claims the single override slot for <paramref name="owner"/>. The same owner swaps its strategy;
+    /// a null <paramref name="strategy"/> releases that owner's claim and returns true. While another
+    /// owner holds the slot the claim is rejected (false, with a warning). A processor without an override slot
+    /// refuses every claim.
+    /// </summary>
+    /// <param name="owner">
+    /// One key per claimant, from <see cref="Jmodot.Implementation.Shared.OwnedSlot.KeyFor"/>. Every claim
+    /// must be released, or it blocks all later claimants.
+    /// </param>
+    bool TryClaimStrategyOverride(StringName owner, IMovementStrategy2D? strategy) => false;
+
+    /// <summary>
+    /// Releases the override slot so <see cref="ActiveStrategy"/> falls back to the default. Silent no-op unless
+    /// <paramref name="owner"/> holds the slot.
+    /// </summary>
+    void ReleaseStrategyOverride(StringName owner) { }
+
     /// <summary>
     /// Claim exclusive positional authority, suspending the processor's own movement pump.
     /// While suspended the owner is responsible for the body's position: the strategy, gravity,

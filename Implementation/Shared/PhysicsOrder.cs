@@ -4,12 +4,13 @@ using Godot;
 
 /// <summary>
 /// Named physics-process priorities. Godot runs a higher <c>ProcessPhysicsPriority</c> later within a
-/// physics frame; movement pumps sit at the default 0 and <see cref="GameClock"/> at
-/// <see cref="int.MinValue"/>, so every value here runs after movement and after the clock steps.
+/// physics frame; 3D movement pumps sit at the default 0 and <see cref="GameClock"/> at
+/// <see cref="int.MinValue"/>, so every value here runs after 3D movement and after the clock steps.
+/// A 2D body moves later, at <see cref="Movement2D"/>.
 /// </summary>
 public static class PhysicsOrder
 {
-    /// <summary>Runs after movement pumps at the default 0, so it reads this tick's moved poses and slide collisions.</summary>
+    /// <summary>Runs after 3D movement pumps at the default 0, so it reads this tick's moved poses and slide collisions.</summary>
     public const int AfterMovement = 10;
 
     /// <summary>
@@ -20,6 +21,12 @@ public static class PhysicsOrder
     /// <see cref="AfterMovement"/>, before the rider's follow at this priority.
     /// </remarks>
     public const int AfterFollowers = 20;
+
+    /// <summary>
+    /// <see cref="Jmodot.Implementation.Actors.MovementComponent2D"/>: after hitboxes (0) and states (10), so a hit or a
+    /// state's choice moves the body on the tick it is made.
+    /// </summary>
+    public const int Movement2D = 20;
 
     /// <summary>Sets <paramref name="node"/>'s <c>ProcessPhysicsPriority</c> to <paramref name="priority"/> only when it is still 0, so a scene-authored order wins.</summary>
     public static void ApplyIfDefault(Node node, int priority)

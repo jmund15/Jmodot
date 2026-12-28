@@ -130,3 +130,6 @@ What a game must change when it updates the library. One line for each public ty
 - `TargetSample.TryGetSurest` (new): the member held with the most confidence, then the nearest.
 - `VectorBindingBase.GetVectorInput(Node3D)` -> `GetVectorInput(Node)`: a game's own binding changes its override. `VectorMouseCursorBinding` still needs a `Node3D` body: on any other it reads zero and logs one error.
 - `PlayerIntentSource` now reads sticks and direction keys for any owner node, where it read them only for a `Node3D`: a 2D body gets its move input with no change.
+- `IMovementProcessor2D` gains `ActiveStrategy`, `TryClaimStrategyOverride` and `ReleaseStrategyOverride`, as `IMovementProcessor3D` has. They have default bodies that refuse the claim, so a game's own processor still compiles; override them to let states change how the body moves.
+- `MovementProcessor2D` takes no force receiver (`null`) and a `defaultStrategy` as a new last argument: existing calls need no change.
+- `MovementComponent2D` (new): moves a `CharacterBody2D` from its default or claimed strategy and its move input, and logs each new wall contact to the body's `CombatLog` as a `WallHit2D` (new). A scene that uses it has no other caller of `MoveAndSlide` for that body. `BBDataSig.Movement2D` and `PhysicsOrder.Movement2D` are new.

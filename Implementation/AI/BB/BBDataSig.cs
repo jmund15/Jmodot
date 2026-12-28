@@ -39,6 +39,12 @@ public static partial class BBDataSig
     public static readonly StringName PrimaryTargetMemory = new("PrimaryTargetMemory");
     public static readonly StringName CharacterController = new("CharacterController");
     public static readonly StringName MovementProcessor = new("MovementProcessor");
+
+    /// <summary>
+    /// The entity's <see cref="Jmodot.Implementation.Actors.MovementComponent2D"/>, set while components initialize:
+    /// a sibling component reads it in its <c>OnPostInitialize</c>.
+    /// </summary>
+    public static readonly StringName Movement2D = new("Movement2D");
     public static readonly StringName Stats = new("Stats");
     public static readonly StringName HealthComponent = new("HealthComponent");
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
