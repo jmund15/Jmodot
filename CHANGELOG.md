@@ -131,3 +131,4 @@ What a game must change when it updates the library. One line for each public ty
 - `DamageEffect` now damages a target that has no `HealthComponent` but has an `IDamageable` under `BBDataSig.DamageReceiver` (new); nothing to change unless a game already used that key name.
 - `KnockbackComponent2D` gains `Mode` (default `Add`, as before) and `ForceScale` (default 1; 0 ignores the push).
 - `KnockbackComponent3D.GetPushEvidence` returns `default` for a 2D or rigid-body receiver instead of logging an error, so `KnockbackCondition` and the other rules that read it work on those bodies.
+- `Shake2D` (new): trauma-driven shake for a `Node2D` or `Camera2D`.
