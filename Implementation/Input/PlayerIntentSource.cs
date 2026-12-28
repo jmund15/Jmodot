@@ -48,7 +48,7 @@ public partial class PlayerIntentSource : IntentSourceNode
         }
     }
 
-    private Node3D? _owner;
+    private Node? _owner;
 
     // C3: last applied profile reference, exposed for UI/HUD systems that need
     // to resolve bindings to on-screen prompts (InputPromptResolver consumers).
@@ -93,7 +93,7 @@ public partial class PlayerIntentSource : IntentSourceNode
     {
         base._Ready();
         if (Engine.IsEditorHint()) { return; }
-        _owner = GetOwnerOrNull<Node3D>();
+        _owner = GetOwnerOrNull<Node>();
 
         // Auto-apply inspector profile if set (otherwise caller must use ApplyMappingProfile)
         if (_inputProfile != null)
@@ -239,7 +239,7 @@ public partial class PlayerIntentSource : IntentSourceNode
             }
         }
 
-        // Process all vector actions — _owner is set in _Ready() before ValidateRequiredExports
+        // A vector binding reads for a body, so a source that no scene owns reads none.
         if (_owner == null) { return; }
 
         foreach (var binding in _vectorBindings)

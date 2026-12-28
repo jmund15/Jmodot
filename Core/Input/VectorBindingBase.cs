@@ -7,7 +7,8 @@ public abstract partial class VectorBindingBase : Resource
 {
     /// <summary>The game action that receives this direction, such as move or aim.</summary>
     [Export, RequiredExport] public InputAction Action { get; set; } = null!;
-    public abstract Vector2 GetVectorInput(Node3D entity);
+    /// <summary>The direction this binding reads now, for the body <paramref name="entity"/>. A binding that measures from a position says which kind of node it needs.</summary>
+    public abstract Vector2 GetVectorInput(Node entity);
 
     /// <summary>
     /// Declares what the emitted Vector2 semantically represents so consumers
