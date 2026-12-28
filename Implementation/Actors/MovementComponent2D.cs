@@ -146,6 +146,13 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
         _processor.ApplyImpulse(impulse, mode);
     }
 
+    /// <summary>
+    /// The normal, out of the wall, of each wall on <paramref name="layers"/> that the body was touching after its last
+    /// move. A body standing still against a wall still touches it.
+    /// </summary>
+    public IEnumerable<Vector2> TouchedWalls(uint layers)
+        => _processor?.TouchedWalls(layers) ?? [];
+
     public override void _Ready()
     {
         // In the editor this would be saved into the scene as an authored order.
