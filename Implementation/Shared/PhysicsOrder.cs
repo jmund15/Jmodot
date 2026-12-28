@@ -34,6 +34,12 @@ public static class PhysicsOrder
     /// </summary>
     public const int Movement2D = 20;
 
+    /// <summary>
+    /// <see cref="Jmodot.Implementation.Actors.FacingComponent2D"/>: after <see cref="Movement2D"/>, so it turns to the way
+    /// the body was steered on this tick.
+    /// </summary>
+    public const int Facing2D = 30;
+
     /// <summary>Sets <paramref name="node"/>'s <c>ProcessPhysicsPriority</c> to <paramref name="priority"/> only when it is still 0, so a scene-authored order wins.</summary>
     public static void ApplyIfDefault(Node node, int priority)
     {

@@ -67,6 +67,12 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     /// </summary>
     public Vector2 Direction { get; private set; }
 
+    /// <summary>
+    /// The way the body is pointed by whoever steers it: <see cref="Direction"/>, and while the body is held still, the
+    /// input. A body can be turned where it stands.
+    /// </summary>
+    public Vector2 Pointing { get; private set; }
+
     public (StringName Key, object Value)? Provision
     {
         get
@@ -150,7 +156,9 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     {
         if (!IsInitialized) { return; }
 
-        Direction = _heldDirection.IsClaimed ? _heldDirection.Value : ReadInput();
+        var input = ReadInput();
+        Direction = _heldDirection.IsClaimed ? _heldDirection.Value : input;
+        Pointing = Direction.IsZeroApprox() ? input : Direction;
         var strategy = _processor!.ActiveStrategy;
         if (strategy == null)
         {

@@ -142,4 +142,6 @@ What a game must change when it updates the library. One line for each public ty
 - `EntityCore` (new): a child that starts and runs any body, so the body needs no script.
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
-- `PhysicsOrder` has `States` (10).
+- `PhysicsOrder` has `States` (10) and `Facing2D` (30).
+- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator and an optional pivot.
+- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still).

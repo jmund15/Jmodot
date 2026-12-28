@@ -45,6 +45,9 @@ public static partial class BBDataSig
     /// a sibling component reads it in its <c>OnPostInitialize</c>.
     /// </summary>
     public static readonly StringName Movement2D = new("Movement2D");
+
+    /// <summary>The entity's <see cref="Jmodot.Implementation.Actors.FacingComponent2D"/>, which provides itself.</summary>
+    public static readonly StringName Facing2D = new("Facing2D");
     public static readonly StringName Stats = new("Stats");
     public static readonly StringName HealthComponent = new("HealthComponent");
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
