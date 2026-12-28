@@ -1,6 +1,7 @@
 using Godot;
 using Jmodot.Core.Combat;
 using Jmodot.Implementation.Combat;
+using Jmodot.Core.Health;
 using Jmodot.Implementation.Health;
 using Jmodot.Implementation.AI.BB;
 using Jmodot.Core.Visual.Effects;
@@ -12,7 +13,8 @@ using Core.Combat.Reactions;
 using Shared;
 
 /// <summary>
-/// Combat-layer effect that applies damage to a target's HealthComponent and reports
+/// Combat-layer effect that applies damage to a target's HealthComponent, or to its
+/// <see cref="BBDataSig.DamageReceiver"/> when it has none, and reports
 /// the resulting force/critical state via a DamageResult. Knockback magnitude is
 /// computed by <see cref="KnockbackForceResolver.Resolve"/> from the base + spatial
 /// falloff curves + impact velocity.
@@ -131,13 +133,14 @@ public class DamageEffect : IDamageEffect
 
     public CombatResult? Apply(ICombatant target, HitContext context, float incomingMagnitudeScale = 1.0f)
     {
-        if (!target.Blackboard.TryGet<HealthComponent>(BBDataSig.HealthComponent, out var health) || health == null)
+        IDamageable? receiver = null;
+        if ((!target.Blackboard.TryGet<HealthComponent>(BBDataSig.HealthComponent, out var health) || health == null)
+            && (!target.Blackboard.TryGet<IDamageable>(BBDataSig.DamageReceiver, out receiver) || receiver == null))
         {
-            // Soft no-op: VFX-only dummy targets and environmental hit-receivers do not
-            // carry a HealthComponent. Demoted from Error so test fixtures and incidental
-            // hits do not trip the project-wide JmoLogger.Error → test-fail contract.
+            // Soft no-op: VFX-only dummy targets and environmental hit-receivers carry neither.
+            // A warning, not an error: an incidental hit is not a fault.
             JmoLogger.Warning(this,
-                $"DamageEffect.Apply soft no-op: target '{target.GetUnderlyingNode().Name}' has no HealthComponent.");
+                $"DamageEffect.Apply soft no-op: target '{target.GetUnderlyingNode().Name}' has no HealthComponent and no DamageReceiver.");
             return null;
         }
 
@@ -159,7 +162,9 @@ public class DamageEffect : IDamageEffect
             if (isCritical) { appliedDamage *= CritMultiplier; }
         }
 
-        float dealtDamage = IncomingMagnitude.ApplyDamage(health, appliedDamage, incomingMagnitudeScale, context);
+        float dealtDamage = health != null
+            ? IncomingMagnitude.ApplyDamage(health, appliedDamage, incomingMagnitudeScale, context)
+            : IncomingMagnitude.ApplyDamage(receiver!, appliedDamage, incomingMagnitudeScale, context);
 
         return new DamageResult
         {
@@ -171,7 +176,7 @@ public class DamageEffect : IDamageEffect
             Direction = context.HitDirection,
             Force = totalForce,
             IsCritical = isCritical,
-            IsFatal = health.IsDead
+            IsFatal = health is { IsDead: true }
         };
     }
 
