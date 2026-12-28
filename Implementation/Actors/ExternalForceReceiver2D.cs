@@ -113,7 +113,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeAreaProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -130,7 +130,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
 
         foreach (var provider in _internalProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -148,7 +148,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
         // Also check velocity offset providers (drag/currents are offset-based)
         foreach (var provider in _activeOffsetProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -177,7 +177,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeAreaProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalForce += provider.GetForceFor(target);
             }
@@ -185,7 +185,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
 
         foreach (var provider in _internalProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalForce += provider.GetForceFor(target);
             }
@@ -206,7 +206,7 @@ public partial class ExternalForceReceiver2D : Area2D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeOffsetProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalOffset += provider.GetVelocityOffsetFor(target);
             }

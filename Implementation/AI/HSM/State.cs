@@ -393,7 +393,7 @@ public partial class State : Node, IState
     // Released on the processor that was claimed, because the blackboard may name another by now, or a freed one.
     private void ReleaseMovement()
     {
-        if (_claimedProcessor != null && !(_claimedProcessor is GodotObject node && !GodotObject.IsInstanceValid(node)))
+        if (_claimedProcessor != null && !NodeExts.IsFreed(_claimedProcessor))
         {
             _claimedProcessor.ReleaseStrategyOverride(MovementClaimKey);
         }

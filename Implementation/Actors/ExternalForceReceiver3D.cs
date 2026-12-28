@@ -123,7 +123,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeAreaProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -140,7 +140,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var provider in _internalProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -158,7 +158,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
         // Also check velocity offset providers (wave drag is offset-based)
         foreach (var provider in _activeOffsetProviders)
         {
-            if (!GodotObject.IsInstanceValid((GodotObject)provider))
+            if (NodeExts.IsFreed(provider))
             {
                 continue;
             }
@@ -186,7 +186,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     {
         foreach (var p in _activeAreaProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureForce)
+            if (!NodeExts.IsFreed(p) && p.IsCaptureForce)
             {
                 yield return p;
             }
@@ -194,7 +194,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var p in _internalProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureForce)
+            if (!NodeExts.IsFreed(p) && p.IsCaptureForce)
             {
                 yield return p;
             }
@@ -209,7 +209,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
     {
         foreach (var p in _activeOffsetProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)p) && p.IsCaptureOffset)
+            if (!NodeExts.IsFreed(p) && p.IsCaptureOffset)
             {
                 yield return p;
             }
@@ -289,7 +289,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeAreaProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalForce += provider.GetForceFor(target);
             }
@@ -297,7 +297,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var provider in _internalProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalForce += provider.GetForceFor(target);
             }
@@ -318,7 +318,7 @@ public partial class ExternalForceReceiver3D : Area3D, IPoolResetable, IBlackboa
 
         foreach (var provider in _activeOffsetProviders)
         {
-            if (GodotObject.IsInstanceValid((GodotObject)provider))
+            if (!NodeExts.IsFreed(provider))
             {
                 totalOffset += provider.GetVelocityOffsetFor(target);
             }
