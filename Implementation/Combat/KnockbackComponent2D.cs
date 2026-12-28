@@ -59,6 +59,15 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
     /// </summary>
     [Export(PropertyHint.Range, "0,20,0.1")] public float Stability { get; set; }
 
+    /// <summary>Add: the push goes on top of the body's own speed. Replace: the body drops its own speed and moves only with the push.</summary>
+    [Export] public ImpulseMode Mode { get; set; } = ImpulseMode.Add;
+
+    /// <summary>
+    /// Scales every push, after <see cref="Stability"/>. For a state that changes how hard hits land while it
+    /// runs: set it on entry and put 1 back on exit. 0 ignores the push.
+    /// </summary>
+    public float ForceScale { get; set; } = 1f;
+
     #endregion
 
     #region COMPONENT_UPDATES
@@ -103,10 +112,11 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
             return;
         }
 
-        var scaledForce = force * StabilityScaling.CalculateResistanceFactor(Stability);
-        var impulse = direction * scaledForce;
+        var scaledForce = force * StabilityScaling.CalculateResistanceFactor(Stability) * ForceScale;
+        // No push at all, so that Replace does not stop a body that ignores the hit.
+        if (!(scaledForce > 0f)) { return; }
 
-        _movementProcessor.ApplyImpulse(impulse);
+        _movementProcessor.ApplyImpulse(direction * scaledForce, Mode);
         EmitSignal(SignalName.KnockbackApplied, direction, scaledForce);
     }
 

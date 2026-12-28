@@ -129,3 +129,5 @@ What a game must change when it updates the library. One line for each public ty
 - `ThreatAwareWaypointSelection` and `CoverWaypointSelection`: `Threat Category` is now `Threat`, a `MovementTarget3D`. In a saved file replace `_threatCategory` with `_threat`, holding the same target the creature flees; a `CategoryTarget3D` over the old category keeps what it did. A set `Threat` that cannot be read logs an error and no longer falls back to the blackboard key.
 - `TargetSample.TryGetSurest` (new): the member held with the most confidence, then the nearest.
 - `DamageEffect` now damages a target that has no `HealthComponent` but has an `IDamageable` under `BBDataSig.DamageReceiver` (new); nothing to change unless a game already used that key name.
+- `KnockbackComponent2D` gains `Mode` (default `Add`, as before) and `ForceScale` (default 1; 0 ignores the push).
+- `KnockbackComponent3D.GetPushEvidence` returns `default` for a 2D or rigid-body receiver instead of logging an error, so `KnockbackCondition` and the other rules that read it work on those bodies.
