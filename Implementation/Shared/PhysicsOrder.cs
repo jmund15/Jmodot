@@ -23,8 +23,14 @@ public static class PhysicsOrder
     public const int AfterFollowers = 20;
 
     /// <summary>
-    /// <see cref="Jmodot.Implementation.Actors.MovementComponent2D"/>: after hitboxes (0) and states (10), so a hit or a
-    /// state's choice moves the body on the tick it is made.
+    /// <see cref="Jmodot.Implementation.Components.EntityCore"/>'s state machine: after hitboxes and input (0), so a state
+    /// sees a hit on the tick the hitbox lands it.
+    /// </summary>
+    public const int States = 10;
+
+    /// <summary>
+    /// <see cref="Jmodot.Implementation.Actors.MovementComponent2D"/>: after hitboxes (0) and <see cref="States"/>, so a hit
+    /// or a state's choice moves the body on the tick it is made.
     /// </summary>
     public const int Movement2D = 20;
 

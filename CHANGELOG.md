@@ -139,3 +139,7 @@ What a game must change when it updates the library. One line for each public ty
 - `KnockbackComponent3D.GetPushEvidence` returns `default` for a 2D or rigid-body receiver instead of logging an error, so `KnockbackCondition` and the other rules that read it work on those bodies.
 - `Shake2D` (new): trauma-driven shake for a `Node2D` or `Camera2D`.
 - `ExternalForceReceiver2D` and `ExternalForceReceiver3D` take a provider that is a plain C# class, where they threw `InvalidCastException` on every tick. A caller that wrapped such a provider in a node can drop the node.
+- `EntityCore` (new): a child that starts and runs any body, so the body needs no script.
+- `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
+- `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
+- `PhysicsOrder` has `States` (10).

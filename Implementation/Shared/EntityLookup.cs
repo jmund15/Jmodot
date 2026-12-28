@@ -1,6 +1,7 @@
 namespace Jmodot.Implementation.Shared;
 
 using System.Collections.Generic;
+using Components;
 using Core.AI.BB;
 
 /// <summary>
@@ -9,10 +10,14 @@ using Core.AI.BB;
 /// </summary>
 public static class EntityLookup
 {
-    /// <summary>Whether <paramref name="node"/> is the root of an entity: it owns a blackboard, or the graph that holds its blackboards.</summary>
+    /// <summary>
+    /// Whether <paramref name="node"/> is the root of an entity: it owns a blackboard, the graph that holds its
+    /// blackboards, or the <see cref="EntityCore"/> that makes one when it starts.
+    /// </summary>
     public static bool IsEntityRoot(Node node)
         => node.TryGetFirstChildOfInterface<IBlackboardGraph>(out _, includeSubChildren: false)
-           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false);
+           || node.TryGetFirstChildOfInterface<IBlackboard>(out _, includeSubChildren: false)
+           || EntityCore.Of(node) != null;
 
     /// <summary><paramref name="self"/> and its ancestors, up to and including the root of its entity.</summary>
     public static IEnumerable<Node> EntityScopes(Node self)
