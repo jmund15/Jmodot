@@ -145,3 +145,4 @@ What a game must change when it updates the library. One line for each public ty
 - `PhysicsOrder` has `States` (10) and `Facing2D` (30).
 - `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator and an optional pivot.
 - `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still).
+- `ClipState` (new): a state that plays one clip and ends by time, by speed or not at all.
