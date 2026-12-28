@@ -43,7 +43,7 @@ public partial class CooldownChannel : Resource
         this.ValidateOnce();
         if (!float.IsFinite(seconds) || !(seconds >= 0f))
         {
-            JmoLogger.Warning(this, $"[Cooldown] DurationSeconds is {seconds}; arming with 0 instead.");
+            JmoLogger.Warning(this, $"[Cooldown] asked to wait {seconds} seconds; arming with 0 instead.");
         }
 
         // The blackboard holds plain values, so the wait is stored as the moment it ends.
