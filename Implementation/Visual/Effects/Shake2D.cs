@@ -61,7 +61,7 @@ public partial class Shake2D : Node
         }
 
         _trauma = Mathf.Clamp(_trauma + amount, 0f, 1f);
-        SetProcess(_trauma > 0f);
+        Run(_trauma > 0f);
     }
 
     public override void _Ready()
@@ -72,26 +72,27 @@ public partial class Shake2D : Node
         _noise.Seed = rng.GetRndInt(int.MaxValue);
         // Every seed reads 0 at time 0, so a shake that started there would open still.
         _noiseTime = rng.GetRndInRange(0f, 10000f);
-        ProcessPriority = int.MaxValue;
-        SetProcess(_trauma > 0f);
-    }
-
-    public override void _EnterTree()
-    {
-        if (Engine.IsEditorHint()) { return; }
-        GetTree().ProcessFrame += TakeOff;
-        GetTree().PhysicsFrame += TakeOff;
+        ProcessPriority = int.MinValue;
+        ProcessPhysicsPriority = int.MinValue;
+        Run(_trauma > 0f);
     }
 
     public override void _ExitTree()
     {
         if (Engine.IsEditorHint()) { return; }
-        GetTree().ProcessFrame -= TakeOff;
-        GetTree().PhysicsFrame -= TakeOff;
         TakeOff();
         _trauma = 0f;
-        SetProcess(false);
+        Run(false);
     }
+
+    public override void _Notification(int what)
+    {
+        // Nothing below runs while the game is paused, so the target would stand off its place until it goes on.
+        if (what == NotificationPaused) { TakeOff(); }
+    }
+
+    // First in both ticks, so every other node finds the target where it belongs.
+    public override void _PhysicsProcess(double delta) => TakeOff();
 
     public override void _Process(double delta)
     {
@@ -100,12 +101,12 @@ public partial class Shake2D : Node
         _trauma = Mathf.Max(0f, _trauma - ((float)delta * DecayPerSecond));
         if (!(_trauma > 0f) || !IsInstanceValid(Target))
         {
-            SetProcess(false);
+            Run(false);
             return;
         }
 
         _noiseTime += (float)delta * NoiseStepsPerSecond;
-        PutOn(Mathf.Pow(_trauma, Power));
+        Callable.From(PutOn).CallDeferred();
     }
 
     public override string[] _GetConfigurationWarnings()
@@ -119,8 +120,18 @@ public partial class Shake2D : Node
         return warnings.ToArray();
     }
 
-    private void PutOn(float strength)
+    private void Run(bool on)
     {
+        SetProcess(on);
+        SetPhysicsProcess(on);
+    }
+
+    // Deferred, so it comes after every node has processed and before the frame is drawn.
+    private void PutOn()
+    {
+        if (!IsInsideTree() || !CanProcess() || !IsInstanceValid(Target)) { return; }
+
+        float strength = Mathf.Pow(_trauma, Power);
         var offset = MaxOffset * new Vector2(_noise.GetNoise2D(0f, _noiseTime), _noise.GetNoise2D(1000f, _noiseTime));
         _shaken = Target;
         _restPlace = PlaceOf(_shaken);
