@@ -11,17 +11,14 @@ using Visual.Animation.Sprite;
 
 /// <summary>
 /// Which way a 2D body faces. It turns toward the way the body is steered
-/// (<see cref="MovementComponent2D.Pointing"/>), tells the orchestrator, which picks the nearest of its directions for
-/// the clip, and turns <see cref="Pivot"/> that same way, so the directions are set in one place.
+/// (<see cref="MovementComponent2D.Pointing"/>) and tells the orchestrator, which picks the nearest of its directions
+/// for the clip, so the directions are set in one place.
 /// </summary>
 [GlobalClass, Tool]
 public partial class FacingComponent2D : Node, IComponent, IBlackboardProvider
 {
     /// <summary>The animator whose clips show the facing. Its Direction Set is the set of ways the body can face.</summary>
     [Export, RequiredExport] public AnimationOrchestrator Orchestrator { get; private set; } = null!;
-
-    /// <summary>A node turned to the facing, such as the one holding the hitboxes. Its +X is forward. Empty turns nothing.</summary>
-    [Export] public Node2D? Pivot { get; private set; }
 
     /// <summary>The way the body faces when it starts.</summary>
     [Export] public Vector2 Initial { get; private set; } = Vector2.Down;
@@ -74,7 +71,6 @@ public partial class FacingComponent2D : Node, IComponent, IBlackboardProvider
         if (faced == Direction) { return; }
 
         Direction = faced;
-        if (Pivot != null) { Pivot.Rotation = faced.Angle(); }
         Changed(faced);
     }
 

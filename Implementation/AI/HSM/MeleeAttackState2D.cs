@@ -104,7 +104,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         BB.TryGet(BBDataSig.Facing2D, out _facing);
         BB.TryGet(BBDataSig.Stats, out _stats);
         BB.TryGet(BBDataSig.IntentSource, out _intent);
-        _claim = $"MeleeAttackState2D {GetInstanceId()}";
+        _claim = OwnedSlot.KeyFor(this);
     }
 
     protected override void OnEnter()
@@ -317,8 +317,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         {
             foreach (var (library, clip) in orchestrator!.ClipsByLibrary(swing.Clip))
             {
-                var named = library.IsEmpty ? "The default animation library" : $"Animation library '{library}'";
-                if (clip == null) { warnings.Add($"{named} has no '{swing.Clip}' clip."); }
+                if (clip == null) { warnings.Add(ConfigWarnings.MissingClip(library, swing.Clip)); }
                 else if (swing.BlowAt > clip.Length)
                 {
                     warnings.Add($"Blow At is {swing.BlowAt} s, past the end of the '{swing.Clip}' clip, so the blow "
