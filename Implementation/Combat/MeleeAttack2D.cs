@@ -34,11 +34,11 @@ public partial class MeleeAttack2D : Resource, IResourceConfigurationWarnings
     /// <summary>How long the attack goes on after it stops hitting. 0 lasts until the clip ends.</summary>
     [Export(PropertyHint.Range, "0,5,0.01,or_greater,suffix:s")] public float Recovery { get; private set; }
 
-    /// <summary>The area that hits. Its own X axis points the way the attacker faces.</summary>
+    /// <summary>The area that hits. Its own X axis points the way the attacker faces. Not used for a facing in Area By Facing.</summary>
     [ExportGroup("Hit")]
     [Export, RequiredExport] public Shape2D Shape { get; private set; } = null!;
 
-    /// <summary>How far in front of the hitbox the middle of the area sits.</summary>
+    /// <summary>How far in front of the hitbox the middle of Shape sits. Not used for a facing in Area By Facing.</summary>
     [Export(PropertyHint.Range, "0,500,1,or_greater,suffix:px")] public float Reach { get; private set; }
 
     /// <summary>
