@@ -72,7 +72,7 @@ public partial class ClipState : State, IAnimatedState
         BB.TryGet(BBDataSig.Movement2D, out _mover);
         BB.TryGet(BBDataSig.Facing2D, out _facing);
         BB.TryGet(BBDataSig.Stats, out _stats);
-        _claim = $"ClipState {GetInstanceId()}";
+        _claim = OwnedSlot.KeyFor(this);
     }
 
     protected override void OnEnter()

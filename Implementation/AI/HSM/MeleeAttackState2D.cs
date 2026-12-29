@@ -104,7 +104,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         BB.TryGet(BBDataSig.Facing2D, out _facing);
         BB.TryGet(BBDataSig.Stats, out _stats);
         BB.TryGet(BBDataSig.IntentSource, out _intent);
-        _claim = $"MeleeAttackState2D {GetInstanceId()}";
+        _claim = OwnedSlot.KeyFor(this);
     }
 
     protected override void OnEnter()
