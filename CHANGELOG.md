@@ -151,3 +151,4 @@ What a game must change when it updates the library. One line for each public ty
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
 - `ClipState` starts a clip that does not loop from its first frame each time it is entered; before, a re-entry mid-clip carried on from where the clip was. Nothing to change.
 - `HitboxComponent2D.StartAttackWith(effects, …)` is new: `StartDefaultAttack` for a caller that brings its own effect list. Nothing to change.
+- `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.
