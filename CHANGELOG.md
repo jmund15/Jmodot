@@ -149,3 +149,4 @@ What a game must change when it updates the library. One line for each public ty
 - `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still) and `TouchedWalls(layers)`.
 - `PhysicsOrder` has `States` (10) and `Facing2D` (30).
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
+- `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.

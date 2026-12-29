@@ -20,7 +20,8 @@ public enum InputAngleReference
 
 /// <summary>
 /// Passes while the angle between the move input and the body's velocity, facing or a wall it touches lies between
-/// <see cref="Min"/> and <see cref="Max"/>. No input passes nothing, and neither does a reference that is not there.
+/// <see cref="Min"/> and <see cref="Max"/>. No input passes nothing, and neither does a reference that is not there,
+/// unless the condition is <see cref="Inverted"/>.
 /// </summary>
 [GlobalClass, Tool]
 public partial class InputAngle2D : AICondition, IResourceConfigurationWarnings, IAgentConfigurationWarnings
@@ -56,8 +57,15 @@ public partial class InputAngle2D : AICondition, IResourceConfigurationWarnings,
     /// <summary>Which physics layers count as a wall. Leave characters out, so pushing one is not pushing a wall.</summary>
     [Export(PropertyHint.Layers2DPhysics)] public uint WallLayers { get; private set; } = uint.MaxValue;
 
+    /// <summary>
+    /// Ticked: passes exactly when it would not otherwise, so also with no input or no wall touched. Use it for "not
+    /// pushing into a wall".
+    /// </summary>
+    [Export] public bool Inverted { get; private set; }
+
     public override string RowText
-        => $"{RowWords.Slot(MoveAction)} input {RowWords.Number(Min)}° to {RowWords.Number(Max)}° from "
+        => (Inverted ? "Not: " : "")
+           + $"{RowWords.Slot(MoveAction)} input {RowWords.Number(Min)}° to {RowWords.Number(Max)}° from "
            + Against switch
            {
                InputAngleReference.Velocity => "velocity",
@@ -65,7 +73,9 @@ public partial class InputAngle2D : AICondition, IResourceConfigurationWarnings,
                _ => "straight into a wall",
            };
 
-    public override bool Check(Node agent, IBlackboard bb)
+    public override bool Check(Node agent, IBlackboard bb) => InRange(agent, bb) != Inverted;
+
+    private bool InRange(Node agent, IBlackboard bb)
     {
         if (!bb.TryGet<IIntentSource>(BBDataSig.IntentSource, out var source) || source == null
             || !source.GetPhysicsIntents().TryGetValue(MoveAction, out var intent)
