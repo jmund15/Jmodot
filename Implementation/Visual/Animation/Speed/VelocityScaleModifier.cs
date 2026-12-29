@@ -10,7 +10,7 @@ using Jmodot.Core.Stats;
 /// <summary>
 /// Self-contained velocity-based animation speed modifier.
 /// How many velocities are set decides how the curve is worked out:
-///   0: fallback baseline (8 m/s), manual Sensitivity
+///   0: fallback baseline (8 units/s), manual Sensitivity
 ///   1: manual Sensitivity, derives the missing baseline
 ///   2: derives Sensitivity from the two points
 ///   3: derives Sensitivity from the baseline and the max; the min velocity is not read
@@ -37,7 +37,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     // --- Velocity BFVs (optional — mode detection based on which are non-null) ---
 
     /// <summary>
-    /// Speed in metres per second at which the clip plays at its own speed (1x). May follow a stat.
+    /// The body's speed, in the game's own units per second, at which the clip plays at its own speed (1x). May follow a stat.
     /// </summary>
     [Export]
     public BaseFloatValueDefinition? BaselineVelocity
@@ -50,7 +50,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         }
     }
 
-    /// <summary>Speed in metres per second at which Max Speed Scale is reached. May follow a stat.</summary>
+    /// <summary>The body's speed, in the game's own units per second, at which Max Speed Scale is reached. May follow a stat.</summary>
     [Export]
     public BaseFloatValueDefinition? MaxScaleVelocity
     {
@@ -63,7 +63,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     }
 
     /// <summary>
-    /// Speed in metres per second at which Min Speed Scale is reached. May follow a stat. Not read when
+    /// The body's speed, in the game's own units per second, at which Min Speed Scale is reached. May follow a stat. Not read when
     /// Baseline Velocity and Max Scale Velocity are both set.
     /// </summary>
     [Export]
@@ -137,13 +137,13 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     [ExportGroup("")]
     [Export] public string PreviewMode { get => Describe().Mode; private set { } }
 
-    /// <summary>Speed in metres per second at which the clip plays at its own speed.</summary>
+    /// <summary>The body's speed, in the game's own units per second, at which the clip plays at its own speed.</summary>
     [Export] public string PreviewBaseline { get => Describe().Baseline; private set { } }
 
-    /// <summary>Speed in metres per second at which Min Speed Scale is reached.</summary>
+    /// <summary>The body's speed, in the game's own units per second, at which Min Speed Scale is reached.</summary>
     [Export] public string PreviewMinVelocity { get => Describe().MinVelocity; private set { } }
 
-    /// <summary>Speed in metres per second at which Max Speed Scale is reached.</summary>
+    /// <summary>The body's speed, in the game's own units per second, at which Max Speed Scale is reached.</summary>
     [Export] public string PreviewMaxVelocity { get => Describe().MaxVelocity; private set { } }
 
     /// <summary>The sensitivity in use, and whether it was typed in or worked out from the velocities.</summary>
@@ -165,10 +165,10 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     }
 
     /// <summary>
-    /// The speed in metres per second at the right end of Override Shape. At 0 the curve's right end is used
+    /// The body's speed, in the game's own units per second, at the right end of Override Shape. At 0 the curve's right end is used
     /// at any speed.
     /// </summary>
-    [Export(PropertyHint.Range, "0,32,0.1,or_greater,suffix:m/s")]
+    [Export(PropertyHint.Range, "0,32,0.1,or_greater,suffix:/s")]
     public float CurveMaxVelocity
     {
         get => _curveMaxVelocity;

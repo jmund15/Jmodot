@@ -39,6 +39,15 @@ public static partial class BBDataSig
     public static readonly StringName PrimaryTargetMemory = new("PrimaryTargetMemory");
     public static readonly StringName CharacterController = new("CharacterController");
     public static readonly StringName MovementProcessor = new("MovementProcessor");
+
+    /// <summary>
+    /// The entity's <see cref="Jmodot.Implementation.Actors.MovementComponent2D"/>, set while components initialize:
+    /// a sibling component reads it in its <c>OnPostInitialize</c>.
+    /// </summary>
+    public static readonly StringName Movement2D = new("Movement2D");
+
+    /// <summary>The entity's <see cref="Jmodot.Implementation.Actors.FacingComponent2D"/>, which provides itself.</summary>
+    public static readonly StringName Facing2D = new("Facing2D");
     public static readonly StringName Stats = new("Stats");
     public static readonly StringName HealthComponent = new("HealthComponent");
     public static readonly StringName HurtboxComponent = new("HurtboxComponent");
@@ -57,6 +66,8 @@ public static partial class BBDataSig
     public static readonly StringName CombatLogger = new("CombatLogger");
     public static readonly StringName CombatLog = new("CombatLog");
     public static readonly StringName KnockbackComponent = new("KnockbackComponent");
+    /// <summary>An <see cref="Jmodot.Core.Health.IDamageable"/> that takes a hit's damage on a target with no <see cref="HealthComponent"/>.</summary>
+    public static readonly StringName DamageReceiver = new("DamageReceiver");
     #endregion
 
     #region Body

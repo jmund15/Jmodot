@@ -9,6 +9,9 @@ using Core.Movement;
 /// </summary>
 public class CharacterBodyController3D : ICharacterController3D
 {
+    // Closer than this, in metres, two solid bodies are on one spot.
+    private const float SameSpot = 0.01f;
+
     private readonly CharacterBody3D _body;
 
     public CharacterBodyController3D(CharacterBody3D body)
@@ -66,15 +69,35 @@ public class CharacterBodyController3D : ICharacterController3D
     public void Move()
     {
         PreMoveVelocity = _body.Velocity;
+        var start = _body.GlobalPosition;
         _body.MoveAndSlide();
         if (_body.GetSlideCollisionCount() > 0)
         {
+            StayIfPushedAlong(start);
             (_metBefore, _met) = (_met, (PreMoveVelocity, Engine.GetPhysicsFrames()));
         }
 
         if (_body.Velocity.LengthSquared() > 1e-6f)
         {
             LastNonZeroVelocity = _body.Velocity;
+        }
+    }
+
+    // The physics server sees a body where it went only after the step. Two bodies on one spot are therefore pushed
+    // the same way, each out of the place the other has just left, and land together again, step after step. The one
+    // that lands on the other stays where it was instead.
+    private void StayIfPushedAlong(Vector3 start)
+    {
+        var walked = PreMoveVelocity.Length() * (float)_body.GetPhysicsProcessDeltaTime();
+        if (start.DistanceTo(_body.GlobalPosition) <= walked + SameSpot) { return; }
+
+        for (var i = 0; i < _body.GetSlideCollisionCount(); i++)
+        {
+            if (_body.GetSlideCollision(i).GetCollider() is not CharacterBody3D other
+                || other.GlobalPosition.DistanceTo(_body.GlobalPosition) >= SameSpot) { continue; }
+
+            _body.GlobalPosition = start;
+            return;
         }
     }
 

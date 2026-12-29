@@ -17,7 +17,7 @@ public partial class VectorActionBinding : VectorBindingBase, IResourceConfigura
     [Export, RequiredExport] public StringName Up { get; set; } = null!;
     /// <summary>The Input Map action that pushes down.</summary>
     [Export, RequiredExport] public StringName Down { get; set; } = null!;
-    public override Vector2 GetVectorInput(Node3D entity)
+    public override Vector2 GetVectorInput(Node entity)
     {
         return Input.GetVector(Left, Right, Up, Down);
     }

@@ -5,14 +5,15 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Core.Shared;
 using Godot;
 
 /// <summary>
 /// What a launched game needs from the .NET runtime, each with a switch: a log line for exceptions the engine would
-/// swallow, methods compiled before their first use (<see cref="StartWarmup"/>), and a clean exit. Put one in an
-/// autoload scene, ahead of the nodes whose startup it should hear.
+/// swallow, methods compiled before their first use (<see cref="StartWarmup"/>), scripts that stay loaded, and a clean
+/// exit. Put one in an autoload scene, ahead of the nodes whose startup it should hear.
 /// </summary>
 [GlobalClass]
 public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
@@ -44,6 +45,13 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
     /// <summary>Run every pending finalizer before the engine frees its objects at exit, which can otherwise crash it.</summary>
     [Export] public bool QuiesceOnExit { get; set; } = true;
 
+    /// <summary>
+    /// Load the script of every C# resource class at startup and keep it. Otherwise a class's script goes with its last
+    /// object, and the engine dies with <c>FATAL: Condition "script.is_null()" is true.</c> if code makes a new one at
+    /// that moment (Godot #109711). In a release build it takes a little under a millisecond per class, once.
+    /// </summary>
+    [Export] public bool KeepResourceScripts { get; set; } = true;
+
     public static RuntimeHooks? Instance => Slot.Instance;
 
     public static string AbsenceRemedy => "Add a RuntimeHooks node to the autoload scene.";
@@ -65,6 +73,8 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
                 static h => AppDomain.CurrentDomain.FirstChanceException += h,
                 static h => AppDomain.CurrentDomain.FirstChanceException -= h);
         }
+
+        if (KeepResourceScripts) { KeepScripts(); }
     }
 
     public override void _ExitTree() => Slot.Release(this);
@@ -90,6 +100,16 @@ public partial class RuntimeHooks : Node, ISceneSingleton<RuntimeHooks>
         if (!WarmUpCode) { return; }
 
         CodeWarmup.Start(Namespaces.ToArray(), WarmupSkipNamespaces.Where(name => !string.IsNullOrEmpty(name)).ToArray());
+    }
+
+    // A node's script is let go on the main thread, so only reference-counted classes are at risk.
+    private static void KeepScripts()
+    {
+        foreach (var type in typeof(RuntimeHooks).Assembly.GetTypes())
+        {
+            if (type.IsAbstract || type.IsGenericType || !typeof(RefCounted).IsAssignableFrom(type)) { continue; }
+            if (type.GetCustomAttribute<ScriptPathAttribute>(false) is { } script) { ResourcePins.Load(script.Path); }
+        }
     }
 
     // The test framework reports its own exceptions.

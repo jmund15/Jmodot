@@ -224,7 +224,8 @@ internal sealed class ImpactReporter
     private ImpactWeightProfile? ProfileOrWarn()
     {
         var profile = CombatFactoryDefaults.ImpactWeight;
-        if (profile == null) { HitReportSeam.TryWarnMissingProfile(_owner); }
+        // A game with no sink reads no reports, so there is nothing for it to wire.
+        if (profile == null && HitReportSeam.Sink != null) { HitReportSeam.TryWarnMissingProfile(_owner); }
         return profile;
     }
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Core.AI.Perception;
 using Core.Shared;
+using Godot;
 using GodotExceptions;
 
 /// <summary>
@@ -50,6 +51,10 @@ public static class ConfigWarnings
     /// </summary>
     public static string EmptyRequired(string memberName) => $"'{memberName.Capitalize()}' is empty. It must be filled.";
 
+    /// <summary>The warning for an animation library that lacks a clip something plays; the default library has no name.</summary>
+    public static string MissingClip(Godot.StringName library, Godot.StringName clip)
+        => $"{(library.IsEmpty ? "The default animation library" : $"Animation library '{library}'")} has no '{clip}' clip.";
+
     /// <summary>
     /// The path a designer follows to one entry of a list export, as <see cref="SetupFaults(Node)"/> words
     /// it, for a node that adds a check of its own about that entry.
@@ -73,8 +78,32 @@ public static class ConfigWarnings
     /// </remarks>
     public static string? RequireEntitySibling<T>(Node self, string warning) where T : class
     {
-        return IsPartOpenedAlone(self) || TryFindEntitySibling<T>(self, out _) ? null : warning;
+        return IsPartOpenedAlone(self) || HasEntitySibling<T>(self) ? null : warning;
     }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> runs the script <typeparamref name="T"/> or one that inherits it. It answers in
+    /// the editor too, where a script that is not <c>[Tool]</c> is only a placeholder and <c>node is T</c> is false.
+    /// </summary>
+    public static bool RunsScript<T>(Node node) where T : Node => IsA<T>(node);
+
+    // A script that is not [Tool] is only a placeholder in the editor, where `is` answers no, so this asks its script.
+    private static bool IsA<T>(Node node) where T : class
+        => node is T
+           || (node.GetScript().As<Script>() is { } script
+               && ScriptTypes.TryGetValue(script.ResourcePath, out var type) && typeof(T).IsAssignableFrom(type));
+
+    private static bool HasEntitySibling<T>(Node self) where T : class
+        => EntityLookup.EntityScopes(self).Any(scope => scope.GetChildrenOfType<Node>().Any(IsA<T>));
+
+    private static Dictionary<string, System.Type>? _scriptTypes;
+
+    private static Dictionary<string, System.Type> ScriptTypes
+        => _scriptTypes ??= typeof(ConfigWarnings).Assembly.GetTypes()
+            .SelectMany(type => type.GetCustomAttributes(typeof(ScriptPathAttribute), false)
+                .Select(attribute => (((ScriptPathAttribute)attribute).Path, Type: type)))
+            .DistinctBy(entry => entry.Path)
+            .ToDictionary(entry => entry.Path, entry => entry.Type);
 
     /// <summary>
     /// Whether the editor has a part of an entity open, such as a state saved as its own scene. What the rest
@@ -94,7 +123,7 @@ public static class ConfigWarnings
     public static string[] PrimaryTargetPublisher(Node self)
     {
         if (IsPartOpenedAlone(self)
-            || EntityLookup.EntityScopes(self).Any(scope => scope.TryGetFirstChildOfInterface<IPrimaryTargetPublisher>(out _, includeSubChildren: true)))
+            || HasEntitySibling<IPrimaryTargetPublisher>(self))
         {
             return System.Array.Empty<string>();
         }
@@ -107,7 +136,9 @@ public static class ConfigWarnings
     /// <paramref name="self"/>, using the same ancestor walk
     /// <see cref="RequireEntitySibling{T}"/> performs. Editor-time only, and first-match: on an
     /// entity carrying two candidates the runtime's blackboard-resolved instance and this one can
-    /// differ, which is already a scene-authoring defect the entity initializer warns about.
+    /// differ, which is already a scene-authoring defect the entity initializer warns about. It returns an instance,
+    /// so in the editor it does not find a script that is not <c>[Tool]</c>; for a yes or no use
+    /// <see cref="RequireEntitySibling{T}"/>.
     /// </summary>
     public static bool TryFindEntitySibling<T>(Node self, out T? found) where T : class
     {

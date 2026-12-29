@@ -12,6 +12,7 @@ using Godot;
 namespace Jmodot.Implementation.Combat;
 
 using AI.BB;
+using Shared;
 
 /// <summary>
 /// 2D twin of <see cref="HitboxComponent3D"/>. A generic collision sensor that
@@ -28,7 +29,7 @@ using AI.BB;
 ///
 /// Registers on the shared BBDataSig.HitboxComponent key.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider, IPoolResetable
 {
     #region IBlackboardProvider Implementation
@@ -170,6 +171,9 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
     #region Godot Lifecycle
     public override void _Ready()
     {
+        // Deactivate would write Monitoring into the scene being edited.
+        if (Engine.IsEditorHint()) { return; }
+
         AreaEntered += OnAreaEntered;
 
         // Start cold. Deferred deactivation because _Ready CAN run inside physics callbacks
@@ -180,6 +184,21 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         {
             StartDefaultAttack();
         }
+    }
+
+    public override string[] _GetConfigurationWarnings()
+    {
+        var warnings = ConfigWarnings.SetupFaults(this);
+
+        // A scripted parent may initialize the hitbox itself, and a hitbox saved as its own scene is checked where it is used.
+        if (!AutoStartWithDefault || EntityLookup.FindRoot(this) != null || GetParent()?.GetScript().As<Script>() != null
+            || (IsInsideTree() && GetTree().EditedSceneRoot == this))
+        {
+            return warnings;
+        }
+
+        return [.. warnings, "Auto Start With Default waits for this hitbox to be initialized, and nothing here does that, "
+                             + "so it never attacks. Put an EntityCore beside it."];
     }
 
     public override void _PhysicsProcess(double delta)
@@ -469,6 +488,14 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
     /// origin's lineage rather than manufacture a Missing token.</summary>
     public void StartDefaultAttack(Node? attacker = null, Node? source = null, IStatProvider? stats = null,
         (int? Seed, SeedProvenance Provenance)? lineageOverride = null)
+        => StartAttackWith(DefaultEffects, attacker, source, stats, lineageOverride);
+
+    /// <summary>
+    /// <see cref="StartDefaultAttack"/> for a swing that brings its own effects: <paramref name="effects"/> stand in for
+    /// <see cref="DefaultEffects"/>. <see cref="FactorySource"/> still adds its own.
+    /// </summary>
+    public void StartAttackWith(IReadOnlyList<CombatEffectFactory> effects, Node? attacker = null, Node? source = null,
+        IStatProvider? stats = null, (int? Seed, SeedProvenance Provenance)? lineageOverride = null)
     {
         attacker ??= Owner ?? this;
         source ??= this;
@@ -495,29 +522,29 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
             }
         }
 
-        // The fold target is elected from DefaultEffects ONLY — a slot contribution has one
+        // The fold target is elected from the swing's own effects ONLY — a slot contribution has one
         // semantics on every host and is never promoted to target.
         int foldTargetIdx = -1;
         if (hasContributions)
         {
-            for (int i = 0; i < DefaultEffects.Count; i++)
+            for (int i = 0; i < effects.Count; i++)
             {
-                if (DefaultEffects[i] is IDamageContributingFactory) { foldTargetIdx = i; break; }
+                if (effects[i] is IDamageContributingFactory) { foldTargetIdx = i; break; }
             }
             if (foldTargetIdx < 0 && contributedBase > 0f)
             {
                 LogFoldViolationOnce(ref _noFoldTargetLatch, factorySource,
-                    $"factory source contributed {contributedBase} base damage but DefaultEffects has no damage-contributing fold target — contributions dropped (first offender shown; one report per source)");
+                    $"factory source contributed {contributedBase} base damage but the swing's own effects have no damage-contributing fold target — contributions dropped (first offender shown; one report per source)");
                 contributedBase = 0f;
             }
         }
 
         // Mirrors HitboxComponent3D: effectIdx (per slot) selects the crit seed/mode per effect, and
-        // the SAME cursor spans DefaultEffects ++ contributed.
+        // the SAME cursor spans the swing's own effects ++ contributed.
         int effectIdx = 0;
-        for (int i = 0; i < DefaultEffects.Count; i++)
+        for (int i = 0; i < effects.Count; i++)
         {
-            var factory = DefaultEffects[i];
+            var factory = effects[i];
             if (factory != null)
             {
                 var seed = BuildEffectSeed(attackSeed, provenance, effectIdx);

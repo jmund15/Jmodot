@@ -6,11 +6,18 @@ using Shared;
 [GlobalClass, Tool]
 public partial class VectorMouseCursorBinding : VectorBindingBase
 {
-    public override Vector2 GetVectorInput(Node3D entity)
+    private bool _reportedNoBody;
+
+    /// <summary>
+    /// The cursor's offset from <paramref name="entity"/>, which must be a <see cref="Node3D"/>. Anything else reads
+    /// zero and is reported as an error the first time.
+    /// </summary>
+    public override Vector2 GetVectorInput(Node entity)
     {
-        if (entity == null || !GodotObject.IsInstanceValid(entity))
+        if (entity is not Node3D body || !GodotObject.IsInstanceValid(body))
         {
-            JmoLogger.Error(this, "VectorMouseCursorBinding: entity is null — caller must provide a valid Node3D.");
+            if (!_reportedNoBody) { JmoLogger.Error(this, "VectorMouseCursorBinding needs a Node3D body to measure the cursor from, so it reads nothing."); }
+            _reportedNoBody = true;
             return Vector2.Zero;
         }
 
@@ -23,7 +30,7 @@ public partial class VectorMouseCursorBinding : VectorBindingBase
         // cursor distance (in world units). Direction-only consumers must call
         // .Normalized() themselves; lob-aim-style consumers query IntentData's
         // VectorSemantic and interpret magnitude as a positional offset.
-        var localMousePos = entity.ToLocal(mousePos);
+        var localMousePos = body.ToLocal(mousePos);
         return new Vector2(localMousePos.X, localMousePos.Z);
     }
 

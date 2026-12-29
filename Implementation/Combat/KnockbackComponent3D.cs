@@ -365,12 +365,16 @@ public partial class KnockbackComponent3D : Node3D, IComponent, IBlackboardProvi
 	/// Resolves the entity's knockback receiver from <paramref name="bb"/> and reports its push evidence. The one
 	/// lookup every push-aware consumer shares.
 	/// </summary>
-	/// <returns><c>default</c> (closed) when no valid receiver is on the blackboard or no push of its own is live.</returns>
+	/// <returns>
+	/// <c>default</c> (closed) when no valid receiver is on the blackboard, when the receiver there is of another
+	/// kind (2D or rigid body, which keep no evidence), or when no push of its own is live.
+	/// </returns>
 	public static PushEvidence GetPushEvidence(IBlackboard? bb)
 	{
 		if (bb == null
-			|| !bb.TryGet<KnockbackComponent3D>(BBDataSig.KnockbackComponent, out var receiver)
-			|| receiver == null
+			// Every kind of receiver shares the key, and asking the blackboard for this type would log an error on the others.
+			|| !bb.TryGet<object>(BBDataSig.KnockbackComponent, out var registered)
+			|| registered is not KnockbackComponent3D receiver
 			|| !GodotObject.IsInstanceValid(receiver))
 		{
 			return default;

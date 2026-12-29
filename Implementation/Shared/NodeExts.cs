@@ -31,6 +31,13 @@ public static class NodeExts
     }
 
     /// <summary>
+    ///     True when <paramref name="candidate"/> is a Godot object that was freed. A plain C# object never is, so
+    ///     a list that may hold either asks this before it uses an entry.
+    /// </summary>
+    public static bool IsFreed(object candidate)
+        => candidate is GodotObject godot && !GodotObject.IsInstanceValid(godot);
+
+    /// <summary>
     ///     True when <paramref name="node"/> or any ancestor is queued for deletion. Godot's
     ///     <c>IsQueuedForDeletion</c> is per-node and is not propagated to descendants: freeing a scene queues only
     ///     its root. <paramref name="node"/> must be a valid instance.
@@ -566,6 +573,13 @@ public static class NodeExts
 
         throw new InvalidDataException($"Couldn't find a child of interface {typeof(T).Name} in node {root.Name}");
     }
+
+    /// <summary>
+    /// The node a top-down 2D body stands on: its first collision shape, else the body itself. Sight, walking and
+    /// dropping read the same one.
+    /// </summary>
+    public static Node2D FeetNode(this Node2D body)
+        => body.TryGetFirstChildOfType<CollisionShape2D>(out var shape) ? shape! : body;
 
     /// <summary>
     /// Walks the parent chain from <paramref name="start"/> upward and returns the first

@@ -3,6 +3,7 @@ namespace Jmodot.Implementation.Actors;
 using System.Collections.Generic;
 using Core.Actors;
 using Core.Combat;
+using Core.Combat.Reactions;
 using Core.Movement;
 using Core.Movement.Strategies;
 using Core.Physics;
@@ -20,10 +21,13 @@ using Physics;
 /// </summary>
 public class MovementProcessor2D : IMovementProcessor2D
 {
+    /// <summary>Two contacts with one collider are one wall face while their normals are within this angle.</summary>
+    private static readonly float SameWallDot = Mathf.Cos(Mathf.DegToRad(30f));
+
     private readonly ICharacterController2D _controller;
-    private readonly ExternalForceReceiver2D _forceReceiver2D;
+    private ExternalForceReceiver2D? _forceReceiver2D;
     private readonly Node2D _owner;
-    private readonly IStatProvider _stats;
+    private IStatProvider _stats;
     private readonly Attribute? _stabilityAttr;
     private readonly Attribute? _massAttr;
 
@@ -33,15 +37,26 @@ public class MovementProcessor2D : IMovementProcessor2D
     private readonly HashSet<int> _warnedTurnLogicConflicts = new();
     private readonly ContinuingContactTracker _slideContacts = new();
 
+    // A tile map is one collider for all its walls, so the way a wall faces is part of which contact it is.
+    private List<(ulong Collider, Vector2 Normal, uint Layers)> _walls = new();
+    private List<(ulong Collider, Vector2 Normal, uint Layers)> _wallsBefore = new();
+
+    private readonly IMovementStrategy2D? _default;
+    private readonly OwnedSlot<IMovementStrategy2D> _overrideSlot = new("Movement");
+
     private readonly OwnedSlot<bool> _suspensionSlot = new("Movement");
+
+    /// <summary>Raised after a step for each wall the body met that it was not touching the step before.</summary>
+    internal event System.Action<WallHit2D> WallHit = delegate { };
 
     public MovementProcessor2D(
         ICharacterController2D controller,
         IStatProvider statsProvider,
-        ExternalForceReceiver2D forceReceiver2D,
+        ExternalForceReceiver2D? forceReceiver2D,
         Node2D owner,
         Attribute? stabilityAttr = null,
-        Attribute? massAttr = null)
+        Attribute? massAttr = null,
+        IMovementStrategy2D? defaultStrategy = null)
     {
         this._controller = controller;
         this._stats = statsProvider;
@@ -49,6 +64,34 @@ public class MovementProcessor2D : IMovementProcessor2D
         this._owner = owner;
         this._stabilityAttr = stabilityAttr;
         this._massAttr = massAttr;
+        this._default = defaultStrategy;
+    }
+
+    /// <summary>
+    /// Replaces the stats and the force receiver. For an owner that must publish the processor before it can find them.
+    /// </summary>
+    internal void Bind(IStatProvider statsProvider, ExternalForceReceiver2D? forceReceiver2D)
+    {
+        _stats = statsProvider;
+        _forceReceiver2D = forceReceiver2D;
+    }
+
+    public IMovementStrategy2D? ActiveStrategy => _overrideSlot.Value ?? _default;
+
+    public bool TryClaimStrategyOverride(StringName owner, IMovementStrategy2D? strategy)
+    {
+        if (strategy == null)
+        {
+            ReleaseStrategyOverride(owner);
+            return true;
+        }
+
+        return _overrideSlot.TryClaim(owner, strategy, _owner, "Strategy override");
+    }
+
+    public void ReleaseStrategyOverride(StringName owner)
+    {
+        if (_overrideSlot.Owner == owner) { _overrideSlot.Clear(); }
     }
 
     /// <summary>
@@ -118,7 +161,7 @@ public class MovementProcessor2D : IMovementProcessor2D
         // --- 4. Get Velocity Offset (NOT stored - fresh each frame, friction-independent) ---
         // Apply stability scaling BEFORE the collision-delta isolation logic below,
         // so the already-scaled offset participates in both the Move() and the delta extraction.
-        var velocityOffset = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
+        var velocityOffset = ScaleByStability(_forceReceiver2D?.GetTotalVelocityOffset(_owner) ?? Vector2.Zero);
 
         // --- 5. Execute the Final Move with offset ---
         var baseVelocity = _controller.Velocity;
@@ -130,6 +173,7 @@ public class MovementProcessor2D : IMovementProcessor2D
         // --- 6. Keep what collision changed, drop the offset ---
         var postCollision = _controller.Velocity;
         _controller.SetVelocity(WithoutOffset(baseVelocity, combined, postCollision));
+        ReportWallHits(combined);
     }
 
     /// <summary>
@@ -171,6 +215,49 @@ public class MovementProcessor2D : IMovementProcessor2D
         }
     }
 
+    // Kept apart from _slideContacts, which forgets a contact it could not resolve so that it can be tried again.
+    private void ReportWallHits(Vector2 moveVelocity)
+    {
+        (_walls, _wallsBefore) = (_wallsBefore, _walls);
+        _walls.Clear();
+        if (_owner is not CharacterBody2D body) { return; }
+        for (int i = 0; i < body.GetSlideCollisionCount(); i++)
+        {
+            var collision = body.GetSlideCollision(i);
+            var normal = collision.GetNormal();
+            if (IsFloorOrCeiling(body, normal)) { continue; }
+            var id = collision.GetColliderId();
+            var layers = PhysicsServer2D.BodyGetCollisionLayer(collision.GetColliderRid());
+            var touching = Touches(_wallsBefore, id, normal) || Touches(_walls, id, normal);
+            _walls.Add((id, normal, layers));
+            if (!touching && collision.GetCollider() is Node met) { WallHit(new WallHit2D(normal, moveVelocity, met, layers)); }
+        }
+    }
+
+    /// <summary>The normal of each wall on <paramref name="layers"/> that the last move was touching.</summary>
+    internal IEnumerable<Vector2> TouchedWalls(uint layers)
+    {
+        foreach (var wall in _walls)
+        {
+            if ((wall.Layers & layers) != 0) { yield return wall.Normal; }
+        }
+    }
+
+    private static bool Touches(List<(ulong Collider, Vector2 Normal, uint Layers)> walls, ulong collider, Vector2 normal)
+    {
+        foreach (var wall in walls)
+        {
+            if (wall.Collider == collider && wall.Normal.Dot(normal) > SameWallDot) { return true; }
+        }
+
+        return false;
+    }
+
+    // A floating body has no floor: everything it meets is a wall.
+    private static bool IsFloorOrCeiling(CharacterBody2D body, Vector2 normal)
+        => body.MotionMode == CharacterBody2D.MotionModeEnum.Grounded
+           && Mathf.Abs(normal.Dot(body.UpDirection)) >= Mathf.Cos(body.FloorMaxAngle + 0.01f);
+
     /// <summary>
     ///     An update loop for states where the character is passive (e.g., stunned, interacting).
     ///     It does not run a movement strategy but still applies gravity and other external forces.
@@ -192,7 +279,7 @@ public class MovementProcessor2D : IMovementProcessor2D
 
         // 3. Get velocity offset (friction-independent)
         // Apply stability scaling BEFORE collision-delta isolation (see ProcessMovement for rationale).
-        var velocityOffset = ScaleByStability(_forceReceiver2D.GetTotalVelocityOffset(_owner));
+        var velocityOffset = ScaleByStability(_forceReceiver2D?.GetTotalVelocityOffset(_owner) ?? Vector2.Zero);
 
         // 4. Execute the move with offset, isolating collision effects
         var baseVelocity = _controller.Velocity;
@@ -204,6 +291,7 @@ public class MovementProcessor2D : IMovementProcessor2D
         // 5. Keep what collision changed, drop the offset
         var postCollision = _controller.Velocity;
         _controller.SetVelocity(WithoutOffset(baseVelocity, combined, postCollision));
+        ReportWallHits(combined);
     }
 
     /// <summary>
@@ -259,6 +347,7 @@ public class MovementProcessor2D : IMovementProcessor2D
     private void ApplyExternalForces(float delta)
     {
         // TODO: this force receiver should also handle gravity, instead of being hardcoded above.
+        if (_forceReceiver2D == null) { return; }
         var externalForce = this._forceReceiver2D.GetTotalForce(this._owner);
         this._controller.AddVelocity(ScaleByStability(externalForce) * delta);
     }

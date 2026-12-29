@@ -48,7 +48,10 @@ public partial class PlayerIntentSource : IntentSourceNode
         }
     }
 
-    private Node3D? _owner;
+    private Node? _owner;
+
+    // Unset until the source is ready, so a source polled by hand before then is not held back.
+    private ulong? _givenControlsInFrame;
 
     // C3: last applied profile reference, exposed for UI/HUD systems that need
     // to resolve bindings to on-screen prompts (InputPromptResolver consumers).
@@ -65,13 +68,19 @@ public partial class PlayerIntentSource : IntentSourceNode
     /// <summary>
     /// This is the public method for configuring the input source on-the-fly.
     /// </summary>
-    public void ApplyMappingProfile(InputMappingProfile profile)
+    /// <param name="profile">The controls to read from now on.</param>
+    /// <param name="ignorePressThisFrame">
+    /// Ask for this when the button just pressed is what gave somebody this body: presses and releases made in this frame
+    /// are then not reported. A source that is not ready yet holds them back in its ready frame without being asked.
+    /// </param>
+    public void ApplyMappingProfile(InputMappingProfile profile, bool ignorePressThisFrame = false)
     {
         if (profile == null)
         {
             JmoLogger.Error(this, "Attempted to apply a null InputMappingProfile.");
             return;
         }
+        if (ignorePressThisFrame && IsNodeReady()) { _givenControlsInFrame = Engine.GetProcessFrames(); }
         bool changed = !ReferenceEquals(_currentProfile, profile);
         _currentProfile = profile;
         _actionBindings = profile.ActionBindings;
@@ -93,7 +102,7 @@ public partial class PlayerIntentSource : IntentSourceNode
     {
         base._Ready();
         if (Engine.IsEditorHint()) { return; }
-        _owner = GetOwnerOrNull<Node3D>();
+        _owner = GetOwnerOrNull<Node>();
 
         // Auto-apply inspector profile if set (otherwise caller must use ApplyMappingProfile)
         if (_inputProfile != null)
@@ -109,6 +118,7 @@ public partial class PlayerIntentSource : IntentSourceNode
         int capacity = _actionBindings.Count + _vectorBindings.Count;
         _processIntents = new Dictionary<InputAction, IntentData>(capacity);
         _physicsIntents = new Dictionary<InputAction, IntentData>(capacity);
+        _givenControlsInFrame = Engine.GetProcessFrames();
 
         if (!IsActive) { return; }
         ProcessFrameUpdateIntentStates();
@@ -201,15 +211,19 @@ public partial class PlayerIntentSource : IntentSourceNode
         // Always clear the process-specific dictionary for a fresh snapshot.
         _processIntents.Clear();
 
+        // A press or release in the frame the source got its controls was made to get them: the button a player joins
+        // or takes a body over with is not also their first action.
+        var justGiven = _givenControlsInFrame == Engine.GetProcessFrames();
+
         // --- Poll and update the buffers ---
         // Process all boolean/pressed/released actions
         foreach (var binding in _actionBindings)
         {
             if (binding?.Action == null) { continue; }
 
-            bool isJustPressed = Input.IsActionJustPressed(binding.GodotActionName);
+            bool isJustPressed = !justGiven && Input.IsActionJustPressed(binding.GodotActionName);
             bool isPressed = Input.IsActionPressed(binding.GodotActionName);
-            bool isJustReleased = Input.IsActionJustReleased(binding.GodotActionName);
+            bool isJustReleased = !justGiven && Input.IsActionJustReleased(binding.GodotActionName);
 
             // 1. Populate the _processIntents dictionary for immediate UI feedback.
             var processResult = binding.PollType switch {
@@ -239,7 +253,7 @@ public partial class PlayerIntentSource : IntentSourceNode
             }
         }
 
-        // Process all vector actions — _owner is set in _Ready() before ValidateRequiredExports
+        // A vector binding reads for a body, so a source that no scene owns reads none.
         if (_owner == null) { return; }
 
         foreach (var binding in _vectorBindings)
