@@ -178,10 +178,7 @@ public partial class ClipState : State, IAnimatedState
             foreach (var (library, clip) in orchestrator!.ClipsByLibrary(Clip))
             {
                 loops |= clip != null && clip.LoopMode != Godot.Animation.LoopModeEnum.None;
-                if (clip != null) { continue; }
-
-                var named = library.IsEmpty ? "The default animation library" : $"Animation library '{library}'";
-                warnings.Add($"{named} has no '{Clip}' clip.");
+                if (clip == null) { warnings.Add(ConfigWarnings.MissingClip(library, Clip)); }
             }
         }
 
