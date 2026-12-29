@@ -164,7 +164,7 @@ public partial class ClipState : State, IAnimatedState
         if (ConfigWarnings.IsPartOpenedAlone(this)) { return warnings.ToArray(); }
 
         // Not for a part opened alone: whoever uses the scene picks the next state.
-        if (OnEndGoTo == null && (Seconds > 0f || UntilSlowerThan > 0f))
+        if (OnEndGoTo == null && (Seconds > 0f || UntilSlowerThan > 0f) && !IsInABaseBeingEdited())
         {
             warnings.Add("On End Go To is empty, so Seconds and Until Slower Than do nothing and this state never ends "
                          + "by itself.");
@@ -173,6 +173,15 @@ public partial class ClipState : State, IAnimatedState
         AddEntityWarnings(warnings);
 
         return warnings.ToArray();
+    }
+
+    // A machine with no start state, at the root of the edited scene, is one to inherit: its ends are picked there.
+    private bool IsInABaseBeingEdited()
+    {
+        if (!IsInsideTree() || GetTree().EditedSceneRoot is not { } edited) { return false; }
+        State top = this;
+        while (top.GetParent() is State above) { top = above; }
+        return top is CompoundState { InitialSubState: null } && EntityLookup.FindRoot(this) == edited;
     }
 
     private void AddEntityWarnings(List<string> warnings)

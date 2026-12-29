@@ -147,6 +147,8 @@ What a game must change when it updates the library. One line for each public ty
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
 - `WallHit2D` has a fourth value, `ColliderLayers`. Code that builds one passes the layers of what was met.
 - `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still), `TouchedWalls()` and `ReadMoveInput()` (the move input before this tick has taken it).
+- `ConfigWarnings.RequireEntitySibling` and `PrimaryTargetPublisher` now find a component whose script is not `[Tool]` in the editor, so warnings such as "No HurtboxComponent2D on this entity" no longer show on an entity that has one.
+- `ClipState` no longer warns about an empty On End Go To in an edited scene whose state machine has no start state, which is a base to inherit.
 - `PhysicsOrder` has `States` (10) and `Facing2D` (30).
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
 - `ClipState` starts a clip that does not loop from its first frame each time it is entered; before, a re-entry mid-clip carried on from where the clip was. Nothing to change.
