@@ -153,3 +153,4 @@ What a game must change when it updates the library. One line for each public ty
 - `HitboxComponent2D.StartAttackWith(effects, …)` is new: `StartDefaultAttack` for a caller that brings its own effect list. Nothing to change.
 - `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.
 - `State` gains `PickMovementStrategy2D()`, and a 2D state's claim asks it: a subclass that already has a member of that name renames it.
+- Two character bodies put on exactly one spot now step apart, in 2D and 3D; before, they slid off together without end. Nothing to change.
