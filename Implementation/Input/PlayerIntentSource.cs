@@ -68,14 +68,19 @@ public partial class PlayerIntentSource : IntentSourceNode
     /// <summary>
     /// This is the public method for configuring the input source on-the-fly.
     /// </summary>
-    public void ApplyMappingProfile(InputMappingProfile profile)
+    /// <param name="profile">The controls to read from now on.</param>
+    /// <param name="ignorePressThisFrame">
+    /// Ask for this when the button just pressed is what gave somebody this body: presses and releases made in this frame
+    /// are then not reported. A source that is not ready yet holds them back in its ready frame without being asked.
+    /// </param>
+    public void ApplyMappingProfile(InputMappingProfile profile, bool ignorePressThisFrame = false)
     {
         if (profile == null)
         {
             JmoLogger.Error(this, "Attempted to apply a null InputMappingProfile.");
             return;
         }
-        if (IsNodeReady()) { _givenControlsInFrame = Engine.GetProcessFrames(); }
+        if (ignorePressThisFrame && IsNodeReady()) { _givenControlsInFrame = Engine.GetProcessFrames(); }
         bool changed = !ReferenceEquals(_currentProfile, profile);
         _currentProfile = profile;
         _actionBindings = profile.ActionBindings;

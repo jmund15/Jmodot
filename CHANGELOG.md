@@ -154,4 +154,4 @@ What a game must change when it updates the library. One line for each public ty
 - `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.
 - `State` gains `PickMovementStrategy2D()`, and a 2D state's claim asks it: a subclass that already has a member of that name renames it.
 - Two character bodies put on exactly one spot now step apart, in 2D and 3D; before, they slid off together without end. Nothing to change.
-- `PlayerIntentSource` no longer reports a press or release made in the frame it became ready or was given a mapping profile, so the button that joins or takes over a body is not also its first action. A caller that applies a profile and expects the same frame's press to be read applies it a frame earlier.
+- `PlayerIntentSource` no longer reports a press or release made in the frame it became ready, so the button that joins a player is not also the new body's first action. A game that hands a ready source to another player on a button press passes `ignorePressThisFrame: true` to `ApplyMappingProfile` to get the same; without it that frame's presses are reported.
