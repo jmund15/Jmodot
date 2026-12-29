@@ -141,7 +141,7 @@ What a game must change when it updates the library. One line for each public ty
 - `HitContext.HitDirection` of a swing (the attacker's own body is the source, and it is a `CharacterBody3D` or `CharacterBody2D`) no longer copies the attacker's movement. The movement counts as far as it drives into the target, and the rest points straight away from the attacker, so an attacker that backs up or steps aside while it strikes no longer drags its target. In 3D it is level with the attacker's ground, so a swing keeps its full push whatever the height between the two. Nothing to change in code or files.
 - `ExternalForceReceiver2D` and `ExternalForceReceiver3D` take a provider that is a plain C# class, where they threw `InvalidCastException` on every tick. A caller that wrapped such a provider in a node can drop the node.
 - `EntityCore` (new): a child that starts and runs any body, so the body needs no script.
-- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator and an optional pivot.
+- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator.
 - `ClipState` (new): a state that plays one clip and ends by time, by speed or not at all.
 - `InputAngle2D` and `WallImpact2D` (new): 2D move conditions.
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
