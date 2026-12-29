@@ -37,6 +37,12 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     /// <summary>The input that steers the body, such as Move. Empty for a body no player steers.</summary>
     [Export] public InputAction? MoveAction { get; private set; }
 
+    /// <summary>
+    /// What is a wall to this body, for Wall Hit and for the conditions that ask about walls. Leave characters out, or
+    /// running into one is running into a wall.
+    /// </summary>
+    [Export(PropertyHint.Layers2DPhysics)] public uint WallLayers { get; private set; } = uint.MaxValue;
+
     /// <summary>The stat that resists outside forces and being shoved by bodies it bumps into. Empty resists nothing.</summary>
     [Export] public Core.Stats.Attribute? StabilityAttribute { get; private set; }
 
@@ -50,7 +56,7 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     private readonly OwnedSlot<Vector2> _heldDirection = new("Movement");
 
     /// <summary>
-    /// Raised once for each wall the body meets, after it has moved. The same fact is logged to the body's
+    /// Raised once for each wall on <see cref="WallLayers"/> the body meets, after it has moved. The same fact is logged to the body's
     /// <see cref="CombatLog"/> when it has one. States have already run by then, so they read it on the next tick.
     /// </summary>
     public event Action<WallHit2D> WallHit = delegate { };
@@ -147,11 +153,11 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     }
 
     /// <summary>
-    /// The normal, out of the wall, of each wall on <paramref name="layers"/> that the body was touching after its last
+    /// The normal, out of the wall, of each wall on <see cref="WallLayers"/> that the body was touching after its last
     /// move. A body standing still against a wall still touches it.
     /// </summary>
-    public IEnumerable<Vector2> TouchedWalls(uint layers)
-        => _processor?.TouchedWalls(layers) ?? [];
+    public IEnumerable<Vector2> TouchedWalls()
+        => _processor?.TouchedWalls(WallLayers) ?? [];
 
     public override void _Ready()
     {
@@ -184,6 +190,8 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
             warnings.Add("Moves nothing: put it directly under a CharacterBody2D.");
         }
 
+        if (WallLayers == 0) { warnings.Add("Wall Layers is empty, so nothing is a wall to this body."); }
+
         warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
@@ -196,6 +204,8 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
 
     private void OnWallHit(WallHit2D hit)
     {
+        if ((hit.ColliderLayers & WallLayers) == 0) { return; }
+
         _combatLog?.Log(hit);
         WallHit(hit);
     }

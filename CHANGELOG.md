@@ -132,7 +132,7 @@ What a game must change when it updates the library. One line for each public ty
 - `PlayerIntentSource` now reads sticks and direction keys for any owner node, where it read them only for a `Node3D`: a 2D body gets its move input with no change.
 - `IMovementProcessor2D` gains `ActiveStrategy`, `TryClaimStrategyOverride` and `ReleaseStrategyOverride`, as `IMovementProcessor3D` has. They have default bodies that refuse the claim, so a game's own processor still compiles; override them to let states change how the body moves.
 - `MovementProcessor2D` takes no force receiver (`null`) and a `defaultStrategy` as a new last argument: existing calls need no change.
-- `MovementComponent2D` (new): moves a `CharacterBody2D` from its default or claimed strategy and its move input, and logs each new wall contact to the body's `CombatLog` as a `WallHit2D` (new). A scene that uses it has no other caller of `MoveAndSlide` for that body. `BBDataSig.Movement2D` and `PhysicsOrder.Movement2D` are new.
+- `MovementComponent2D` (new): moves a `CharacterBody2D` from its default or claimed strategy and its move input, and logs each new wall contact to the body's `CombatLog` as a `WallHit2D` (new). Its Wall Layers says what is a wall to the body, for that log and for `InputAngle2D` and `WallImpact2D`: leave characters out. A scene that uses it has no other caller of `MoveAndSlide` for that body. `BBDataSig.Movement2D` and `PhysicsOrder.Movement2D` are new.
 - `State` gains `MovementStrategyOverride2D`, and `ClaimsMovementOverride` is true for it too. In a `Node2D` scene the Inspector no longer offers an empty 3D movement, quirk or face-target slot, and in a `Node3D` scene not the 2D slot; a slot already filled with the wrong kind stays shown and warns.
 - `DamageEffect` now damages a target that has no `HealthComponent` but has an `IDamageable` under `BBDataSig.DamageReceiver` (new); nothing to change unless a game already used that key name.
 - `KnockbackComponent2D` gains `Mode` (default `Add`, as before), `ForceScale` (default 1; 0 ignores the push) and `MostForce`, the hardest one push may be once scaled (default 0, no limit).
@@ -146,7 +146,7 @@ What a game must change when it updates the library. One line for each public ty
 - `InputAngle2D` and `WallImpact2D` (new): 2D move conditions.
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
 - `WallHit2D` has a fourth value, `ColliderLayers`. Code that builds one passes the layers of what was met.
-- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still) and `TouchedWalls(layers)`.
+- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still) and `TouchedWalls()`.
 - `PhysicsOrder` has `States` (10) and `Facing2D` (30).
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
 - `ClipState` starts a clip that does not loop from its first frame each time it is entered; before, a re-entry mid-clip carried on from where the clip was. Nothing to change.

@@ -11,7 +11,8 @@ using Jmodot.Core.Shared;
 using Shared;
 
 /// <summary>
-/// Passes for a short while after the body ran into a wall fast enough and squarely enough. It reads
+/// Passes for a short while after the body ran into a wall fast enough and squarely enough. What is a wall is the
+/// body's <see cref="MovementComponent2D.WallLayers"/>. It reads
 /// <see cref="WallHit2D"/> from the body's combat log, so the body needs a <see cref="CombatLogger"/>. As a state's rule
 /// it counts only walls met since the running state was entered.
 /// </summary>
@@ -32,9 +33,6 @@ public partial class WallImpact2D : CombatLogCondition, IAgentConfigurationWarni
     /// </summary>
     [Export(PropertyHint.Range, "0.02,1,0.01,or_greater,suffix:s")] public float LookbackSeconds { get; private set; } = 0.1f;
 
-    /// <summary>Which physics layers count as a wall. Leave characters out, so running into one is not hitting a wall.</summary>
-    [Export(PropertyHint.Layers2DPhysics)] public uint Layers { get; private set; } = uint.MaxValue;
-
     public override string RowText
         => $"Hit a wall at {RowWords.Number(MinSpeed)} px/s or more, within {RowWords.Number(MaxAngle)}° of straight on";
 
@@ -48,8 +46,7 @@ public partial class WallImpact2D : CombatLogCondition, IAgentConfigurationWarni
         => log.PeakDecayedSince<WallHit2D>(since, LookbackSeconds, hit => Counts(hit) ? 1f : 0f) > 0f;
 
     private bool Counts(WallHit2D hit)
-        => (hit.ColliderLayers & Layers) != 0
-           && hit.Velocity.Length() >= MinSpeed - Slack
+        => hit.Velocity.Length() >= MinSpeed - Slack
            && Mathf.Abs(Mathf.RadToDeg(hit.Velocity.AngleTo(-hit.Normal))) <= MaxAngle + Slack;
 
     public string[] GetAgentAdvice(Node agent)
