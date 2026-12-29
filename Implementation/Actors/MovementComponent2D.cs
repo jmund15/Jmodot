@@ -169,7 +169,7 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
     {
         if (!IsInitialized) { return; }
 
-        var input = ReadInput();
+        var input = ReadMoveInput();
         Direction = _heldDirection.IsClaimed ? _heldDirection.Value : input;
         Pointing = Direction.IsZeroApprox() ? input : Direction;
         var strategy = _processor!.ActiveStrategy;
@@ -181,6 +181,13 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
 
         _processor.ProcessMovement(strategy, Direction, (float)delta);
     }
+
+    /// <summary>The move input now, also before this component has taken it this tick.</summary>
+    public Vector2 ReadMoveInput()
+        => _intent != null && MoveAction != null
+           && _intent.GetPhysicsIntents().TryGetValue(MoveAction, out var intent) && intent.TryGetVector2(out var stick)
+            ? stick!.Value
+            : Vector2.Zero;
 
     public override string[] _GetConfigurationWarnings()
     {
@@ -195,12 +202,6 @@ public partial class MovementComponent2D : Node, IComponent, IBlackboardProvider
         warnings.AddRange(ConfigWarnings.SetupFaults(this));
         return warnings.ToArray();
     }
-
-    private Vector2 ReadInput()
-        => _intent != null && MoveAction != null
-           && _intent.GetPhysicsIntents().TryGetValue(MoveAction, out var intent) && intent.TryGetVector2(out var stick)
-            ? stick!.Value
-            : Vector2.Zero;
 
     private void OnWallHit(WallHit2D hit)
     {

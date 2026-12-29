@@ -146,7 +146,7 @@ What a game must change when it updates the library. One line for each public ty
 - `InputAngle2D` and `WallImpact2D` (new): 2D move conditions.
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
 - `WallHit2D` has a fourth value, `ColliderLayers`. Code that builds one passes the layers of what was met.
-- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still) and `TouchedWalls()`.
+- `MovementComponent2D` has `Pointing` (the steered direction, or the input while the body is held still), `TouchedWalls()` and `ReadMoveInput()` (the move input before this tick has taken it).
 - `PhysicsOrder` has `States` (10) and `Facing2D` (30).
 - `ConfigWarnings.RunsScript<T>` (new) finds a component in the editor even when its script is not `[Tool]`.
 - `ClipState` starts a clip that does not loop from its first frame each time it is entered; before, a re-entry mid-clip carried on from where the clip was. Nothing to change.
