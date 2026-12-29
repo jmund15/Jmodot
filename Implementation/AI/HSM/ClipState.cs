@@ -92,7 +92,11 @@ public partial class ClipState : State, IAnimatedState
             ApplyClipSpeed();
         }
 
-        if (!Clip.IsEmpty) { _orchestrator.StartAnim(Clip); }
+        if (Clip.IsEmpty) { return; }
+
+        _orchestrator.StartAnim(Clip);
+        // Asking for the clip already playing carries it on. That is right for a loop and wrong for a one-shot.
+        if (_orchestrator.HasAnimationBase(Clip) && !_orchestrator.IsAnimationLooping(Clip)) { _orchestrator.SeekPos(0f); }
     }
 
     protected override void OnExit()
