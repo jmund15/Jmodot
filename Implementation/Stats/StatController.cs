@@ -29,10 +29,11 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
     // A dedicated library for mechanics.
     // Buffs/debuffs can change a mechanic's data at runtime (e.g., a "Jump Power" Attribute).
 
-    // Default strategies (can make static if we make the get calc strat static)
-    private readonly FloatCalculationStrategy _defaultFloatCalcStrat = new();
-    private readonly IntCalculationStrategy _defaultIntCalcStrat = new();
-    private readonly BoolCalculationStrategy _defaultBoolCalcStrat = new();
+    // Stateless and static. One set per controller kills the game when a player joins just as the last controller's set
+    // is finalized: the engine is then deleting their scripts (Godot #109711).
+    private static readonly FloatCalculationStrategy DefaultFloatCalcStrat = new();
+    private static readonly IntCalculationStrategy DefaultIntCalcStrat = new();
+    private static readonly BoolCalculationStrategy DefaultBoolCalcStrat = new();
 
     private readonly Dictionary<StatContext, int> _activeContexts = new();
 
@@ -483,7 +484,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
                     case null:
                         return new ModifiableProperty<float>(
                             baseValue.AsSingle(),
-                            _defaultFloatCalcStrat);
+                            DefaultFloatCalcStrat);
                     case ICalculationStrategy<float> floatStrat:
                         return new ModifiableProperty<float>(
                             baseValue.AsSingle(),
@@ -498,7 +499,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
                     case null:
                         return new ModifiableProperty<int>(
                             baseValue.AsInt32(),
-                            _defaultIntCalcStrat
+                            DefaultIntCalcStrat
                         );
                     case  ICalculationStrategy<int> intStrat:
                         return new ModifiableProperty<int>(
@@ -514,7 +515,7 @@ public partial class StatController : Node, IStatProvider, IRuntimeCopyable<Stat
                     case null:
                         return new ModifiableProperty<bool>(
                             baseValue.AsBool(),
-                            _defaultBoolCalcStrat);
+                            DefaultBoolCalcStrat);
                     case ICalculationStrategy<bool> boolStrat:
                         return new ModifiableProperty<bool>(
                             baseValue.AsBool(),
