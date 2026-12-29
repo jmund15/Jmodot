@@ -46,6 +46,13 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
     [Export] public StatusEffectComponent? StatusComponent { get; private set; }
     #endregion
 
+    /// <summary>
+    /// Multiplies the damage of everything that lands on this body, on top of the strength the hit brings. For a state
+    /// that changes how hard hits land while it runs: set it on entry and put 1 back on exit. 0 takes no damage; a
+    /// push is not changed by it.
+    /// </summary>
+    public float DamageScale { get; set; } = 1f;
+
     // The "Universal" Event.
     // Listeners use pattern matching: if (result is DamageResult dr) ...
     public event Action<CombatResult> CombatResultEvent = delegate { };
@@ -109,7 +116,7 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
         // 1. EXECUTE
         // The Effect contains the logic (Calculation, Armor Check, Health Modification).
         // The Combatant just provides the context (itself).
-        CombatResult? result = effect.Apply(this, context, incomingMagnitudeScale);
+        CombatResult? result = effect.Apply(this, context, incomingMagnitudeScale * DamageScale);
 
         // Stamped here, once, so no effect has to remember it: every result of a held contact is
         // sustained, whatever effect produced it.
@@ -233,7 +240,11 @@ public partial class CombatantComponent : Node, IComponent, ICombatant, IBlackbo
     #endregion
 
     #region IPoolResetable Implementation
-    public void OnPoolReset() => _reporter?.ForgetLastLife();
+    public void OnPoolReset()
+    {
+        DamageScale = 1f;
+        _reporter?.ForgetLastLife();
+    }
     #endregion
 
     #region Test Helpers

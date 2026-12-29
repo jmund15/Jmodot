@@ -39,6 +39,14 @@ using Shared.GodotExceptions;
         public bool ResetsOnEntry { get; set; } = true;
 
         /// <summary>
+        /// On: as this is entered it starts in the first child whose Entry Rule passes, and in the start state when
+        /// none does. For a state whose child has to answer, on that same tick, what brought the body here, such as
+        /// a hit.
+        /// </summary>
+        [Export]
+        public bool StartsByRule { get; private set; }
+
+        /// <summary>
         /// If true, a debug overlay will be instantiated to visualize the state machine's activity.
         /// This should typically only be enabled on the root-most CompoundState.
         /// </summary>
@@ -171,7 +179,8 @@ using Shared.GodotExceptions;
         protected override void OnEnter()
         {
             base.OnEnter();
-            var start = InitialSubState.IsValid() ? InitialSubState : StartState;
+            var (chosen, rule) = StartsByRule ? FindChildByRule() : default;
+            var start = chosen ?? (InitialSubState.IsValid() ? InitialSubState : StartState);
             if (start == null)
             {
                 throw new NodeConfigurationException($"CompoundState '{Name}' has no state to start in: InitialSubState is empty and every child has Entry Rules.", this);
@@ -190,8 +199,28 @@ using Shared.GodotExceptions;
                 PrimarySubState.Enter();
             }
 
+            if (rule != null && PrimarySubState == chosen)
+            {
+                foreach (var condition in rule.Conditions)
+                {
+                    if (condition.IsValid()) { condition.OnUsed(Agent, BB); }
+                }
+            }
+
             EmitSignal(SignalName.EnteredCompoundState);
             if (_debugComponent.IsValid()) { _debugComponent.OnEnteredCompoundState(PrimarySubState); }
+        }
+
+        // The children in scene order, as they are asked while this runs.
+        private (State? Child, StateEntryRule? Rule) FindChildByRule()
+        {
+            foreach (var child in GetChildren().OfType<State>())
+            {
+                var rule = child.EntryRules.FirstOrDefault(r => r.IsValid() && r.CanHappen && r.AreConditionsMet(Agent, BB));
+                if (rule != null) { return (child, rule); }
+            }
+
+            return default;
         }
 
         protected override void OnExit()
@@ -350,6 +379,10 @@ using Shared.GodotExceptions;
             }
 
             warnings.AddRange(RuleOrderWarnings());
+            if (StartsByRule && !GetChildren().OfType<State>().Any(child => child.EntryRules.Any(rule => rule is { CanHappen: true })))
+            {
+                warnings.Add("Starts By Rule is on, but no child state has an Entry Rule, so it always starts in the start state.");
+            }
 
             // Important: Concatenate warnings from the base class to include its checks.
             return warnings.Concat(base._GetConfigurationWarnings()).ToArray();

@@ -155,3 +155,5 @@ What a game must change when it updates the library. One line for each public ty
 - `State` gains `PickMovementStrategy2D()`, and a 2D state's claim asks it: a subclass that already has a member of that name renames it.
 - Two character bodies put on exactly one spot now step apart, in 2D and 3D; before, they slid off together without end. Nothing to change.
 - `PlayerIntentSource` no longer reports a press or release made in the frame it became ready, so the button that joins a player is not also the new body's first action. A game that hands a ready source to another player on a button press passes `ignorePressThisFrame: true` to `ApplyMappingProfile` to get the same; without it that frame's presses are reported.
+- `CombatantComponent.DamageScale` (new, 1 by default) multiplies the damage of everything that lands on the body; a state that makes hits land harder sets it and puts 1 back.
+- `CompoundState.StartsByRule` (new, off by default): the compound starts in the first child whose entry rule passes as it is entered.
