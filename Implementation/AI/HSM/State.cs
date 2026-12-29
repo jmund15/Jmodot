@@ -130,6 +130,10 @@ public partial class State : Node, IState
     protected virtual BaseMovementStrategy3D? PickMovementStrategy()
         => OffersMovementOverride ? MovementStrategyOverride : null;
 
+    /// <summary>The 2D form of <see cref="PickMovementStrategy"/>.</summary>
+    protected virtual BaseMovementStrategy2D? PickMovementStrategy2D()
+        => OffersMovementOverride ? MovementStrategyOverride2D : null;
+
     /// <summary>
     /// Movement quirks active over this state's subtree. Invalid entries appear as configuration
     /// warnings. Registration is refcounted, so shared quirks survive until every holder releases them.
@@ -371,18 +375,18 @@ public partial class State : Node, IState
 
     private void ClaimMovement2D()
     {
-        if (!OffersMovementOverride || MovementStrategyOverride2D == null) { return; }
+        if (PickMovementStrategy2D() is not { } strategy) { return; }
         if (!BB.TryGet(BBDataSig.MovementProcessor, out _claimedProcessor2D) || _claimedProcessor2D == null)
         {
             JmoLogger.Error(this, $"'{Name}' cannot change how the body moves: this entity has no 2D movement processor.");
             return;
         }
-        _claimedProcessor2D.TryClaimStrategyOverride(MovementClaimKey, MovementStrategyOverride2D);
+        _claimedProcessor2D.TryClaimStrategyOverride(MovementClaimKey, strategy);
     }
 
     /// <summary>
-    /// Gives back the movement override and asks <see cref="PickMovementStrategy"/> again, for a state whose choice
-    /// changes while it runs.
+    /// Gives back the movement override and asks <see cref="PickMovementStrategy"/> and
+    /// <see cref="PickMovementStrategy2D"/> again, for a state whose choice changes while it runs.
     /// </summary>
     protected void ReclaimMovement()
     {

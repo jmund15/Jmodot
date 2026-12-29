@@ -152,3 +152,4 @@ What a game must change when it updates the library. One line for each public ty
 - `ClipState` starts a clip that does not loop from its first frame each time it is entered; before, a re-entry mid-clip carried on from where the clip was. Nothing to change.
 - `HitboxComponent2D.StartAttackWith(effects, …)` is new: `StartDefaultAttack` for a caller that brings its own effect list. Nothing to change.
 - `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.
+- `State` gains `PickMovementStrategy2D()`, and a 2D state's claim asks it: a subclass that already has a member of that name renames it.
