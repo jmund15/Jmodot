@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Core.Combat;
 using Core.Shared;
 using Core.Shared.Attributes;
+using Godot;
 using GCol = Godot.Collections;
 
 /// <summary>
@@ -40,6 +41,12 @@ public partial class MeleeAttack2D : Resource, IResourceConfigurationWarnings
     /// <summary>How far in front of the hitbox the middle of the area sits.</summary>
     [Export(PropertyHint.Range, "0,500,1,or_greater,suffix:px")] public float Reach { get; private set; }
 
+    /// <summary>
+    /// For a swing whose art is not the same turned: per facing, the area as a rectangle measured from the hitbox, not
+    /// turned with the attacker. A facing not listed takes <see cref="Shape"/> at <see cref="Reach"/>.
+    /// </summary>
+    [Export] public GCol.Dictionary<Vector2, Rect2> AreaByFacing { get; private set; } = new();
+
     /// <summary>Speed the attacker gains the way it faces as the attack starts to hit. Negative steps back.</summary>
     [Export(PropertyHint.Range, "-2000,2000,1,or_less,or_greater,suffix:px/s")] public float Lunge { get; private set; }
 
@@ -64,8 +71,26 @@ public partial class MeleeAttack2D : Resource, IResourceConfigurationWarnings
     /// </summary>
     [Export(PropertyHint.Range, "0,5,0.01,or_greater,suffix:s")] public float ChainWindow { get; private set; } = 0.2f;
 
+    /// <summary>The <see cref="AreaByFacing"/> entry for an attacker that faces <paramref name="facing"/>, if it has one.</summary>
+    public Rect2? FindAreaFor(Vector2 facing)
+    {
+        foreach (var (way, area) in AreaByFacing)
+        {
+            if (way.Normalized().Dot(facing) > 0.99f) { return area; }
+        }
+
+        return null;
+    }
+
     public string[] GetResourceConfigurationWarnings()
-        => Effects.Count == 0
-            ? new[] { "Effects is empty, so a hit does nothing." }
-            : System.Array.Empty<string>();
+    {
+        var warnings = new List<string>();
+        if (Effects.Count == 0) { warnings.Add("Effects is empty, so a hit does nothing."); }
+        foreach (var (way, area) in AreaByFacing)
+        {
+            if (!area.HasArea()) { warnings.Add($"Area By Facing has an empty rectangle for {way}, so that swing hits nothing."); }
+        }
+
+        return warnings.ToArray();
+    }
 }

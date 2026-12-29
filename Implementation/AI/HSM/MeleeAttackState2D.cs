@@ -254,9 +254,19 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _orchestrator?.EndAnimFit();
 
         var forward = _facing?.Direction ?? Vector2.Right;
-        _hitShape.Shape = swing.Shape;
-        _hitShape.GlobalRotation = forward.Angle();
-        _hitShape.GlobalPosition = _hitbox.GlobalPosition + forward * swing.Reach;
+        if (swing.FindAreaFor(forward) is { } area)
+        {
+            _hitShape.Shape = new RectangleShape2D { Size = area.Size };
+            _hitShape.GlobalRotation = 0f;
+            _hitShape.GlobalPosition = _hitbox.GlobalPosition + area.GetCenter();
+        }
+        else
+        {
+            _hitShape.Shape = swing.Shape;
+            _hitShape.GlobalRotation = forward.Angle();
+            _hitShape.GlobalPosition = _hitbox.GlobalPosition + forward * swing.Reach;
+        }
+
         if (swing.LungeSeconds > 0f) { _carriedAt = forward * swing.Lunge; }
         else { _mover?.ApplyImpulse(forward * swing.Lunge); }
         // The body is the source, so a target closer than the area is still pushed away from the attacker.
