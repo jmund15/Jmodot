@@ -162,3 +162,4 @@ What a game must change when it updates the library. One line for each public ty
 - `PlayerIntentSource` no longer reports a press or release made in the frame it became ready, so the button that joins a player is not also the new body's first action. A game that hands a ready source to another player on a button press passes `ignorePressThisFrame: true` to `ApplyMappingProfile` to get the same; without it that frame's presses are reported.
 - `CombatantComponent.DamageScale` (new, 1 by default) multiplies the damage of everything that lands on the body; a state that makes hits land harder sets it and puts 1 back.
 - `CompoundState.StartsByRule` (new, off by default): the compound starts in the first child whose entry rule passes as it is entered.
+- `State` raises `Cued` as it is entered, and `MeleeAttackState2D` as each swing's hitbox opens instead. A `State` subclass of a game's own with an event or member named `Cued` or `RaiseCue` renames it.

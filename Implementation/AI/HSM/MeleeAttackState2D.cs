@@ -115,6 +115,9 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _claim = OwnedSlot.KeyFor(this);
     }
 
+    /// <summary>Cued as each swing's hitbox opens, not as the attack begins.</summary>
+    protected override bool CuesOnEnter => false;
+
     protected override void OnEnter()
     {
         base.OnEnter();
@@ -271,6 +274,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         else { _mover?.ApplyImpulse(forward * swing.Lunge); }
         // The body is the source, so a target closer than the area is still pushed away from the attacker.
         _hitbox.StartAttackWith(swing.Effects, Agent, Agent, _stats);
+        RaiseCue();
     }
 
     // Set on every tick, so the body's own movement does not slow the carry.

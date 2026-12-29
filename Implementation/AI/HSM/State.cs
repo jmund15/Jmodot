@@ -88,6 +88,13 @@ public partial class State : Node, IState
     /// <summary>The highest guard among the states active inside this one.</summary>
     protected virtual StateGuard InnerGuard => StateGuard.Open;
 
+    /// <summary>
+    /// The moment what this state does shows, for a sound or an effect to go with it (see <see cref="StateCue"/>). A
+    /// state raises it once as it is entered; one with moments of its own, such as each swing of a melee attack, raises
+    /// it at those instead.
+    /// </summary>
+    public event Action Cued = delegate { };
+
     private List<StateMove> _moves = new();
     private bool _entering;
     private bool _awaitsSettle;
@@ -232,6 +239,7 @@ public partial class State : Node, IState
         try { OnEnter(); }
         finally { _entering = false; }
         IsActive = true;
+        if (CuesOnEnter) { RaiseCue(); }
     }
 
     /// <summary>
@@ -405,6 +413,15 @@ public partial class State : Node, IState
         _claimedProcessor2D?.ReleaseStrategyOverride(MovementClaimKey);
         _claimedProcessor2D = null;
     }
+
+    /// <summary>
+    /// Whether entering raises <see cref="Cued"/>. A state with moments of its own returns false and calls
+    /// <see cref="RaiseCue"/> at each.
+    /// </summary>
+    protected virtual bool CuesOnEnter => true;
+
+    /// <summary>Raises <see cref="Cued"/>.</summary>
+    protected void RaiseCue() => Cued.Invoke();
 
     /// <summary>
     /// Hook for custom initialization logic. Called by Init().
