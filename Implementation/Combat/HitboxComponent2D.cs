@@ -188,15 +188,17 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
 
     public override string[] _GetConfigurationWarnings()
     {
+        var warnings = ConfigWarnings.SetupFaults(this);
+
         // A scripted parent may initialize the hitbox itself, and a hitbox saved as its own scene is checked where it is used.
         if (!AutoStartWithDefault || EntityLookup.FindRoot(this) != null || GetParent()?.GetScript().As<Script>() != null
             || (IsInsideTree() && GetTree().EditedSceneRoot == this))
         {
-            return [];
+            return warnings;
         }
 
-        return ["Auto Start With Default waits for this hitbox to be initialized, and nothing here does that, "
-                + "so it never attacks. Put an EntityCore beside it."];
+        return [.. warnings, "Auto Start With Default waits for this hitbox to be initialized, and nothing here does that, "
+                             + "so it never attacks. Put an EntityCore beside it."];
     }
 
     public override void _PhysicsProcess(double delta)
