@@ -75,6 +75,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
     private bool _queued;
     private bool _hit;
     private Vector2? _carriedAt;
+    private Vector2? _shove;
 
     public bool IsAnimated => Attacks.Count > 0;
 
@@ -166,8 +167,21 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         {
             Open(_swing);
         }
+    }
 
-        Carry(_swing);
+    // The body is moved here and not in OnProcessPhysics, so a hit that takes it this tick keeps the push it gave.
+    protected override void OnSettled(float delta)
+    {
+        base.OnSettled(delta);
+        if (_swing == null) { return; }
+
+        if (_shove is { } shove)
+        {
+            _mover?.ApplyImpulse(shove);
+            _shove = null;
+        }
+
+        if (_orchestrator?.IsFrozen != true) { Carry(_swing); }
     }
 
     protected override void CheckFinished()
@@ -209,6 +223,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _opened = false;
         _queued = false;
         _carriedAt = null;
+        _shove = null;
         // Free for the rest of this tick, so this swing turns to where the stick points now.
         _facing?.Release(_claim);
         if (_swing == null) { return; }
@@ -271,7 +286,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         }
 
         if (swing.LungeSeconds > 0f) { _carriedAt = forward * swing.Lunge; }
-        else { _mover?.ApplyImpulse(forward * swing.Lunge); }
+        else { _shove = forward * swing.Lunge; }
         // The body is the source, so a target closer than the area is still pushed away from the attacker.
         _hitbox.StartAttackWith(swing.Effects, Agent, Agent, _stats);
         RaiseCue();
