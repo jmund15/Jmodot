@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Actors;
 using BB;
+using Core.Actors;
 using Combat;
 using Core.Input;
 using Core.Stats;
@@ -73,6 +74,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
     private bool _opened;
     private bool _queued;
     private bool _hit;
+    private Vector2? _carriedAt;
 
     public bool IsAnimated => Attacks.Count > 0;
 
@@ -82,6 +84,12 @@ public partial class MeleeAttackState2D : State, IAnimatedState
 
     /// <summary>The swings to play, read as the state is entered. A subclass picks its own list here.</summary>
     protected virtual IReadOnlyList<MeleeAttack2D> Attacks => Combo;
+
+    /// <summary>
+    /// What the scene dock says when <see cref="Attacks"/> is empty. A subclass whose list is only known in play returns
+    /// null.
+    /// </summary>
+    protected virtual string? NoAttacksWarning => "Combo is empty, so there is nothing to attack with.";
 
     protected override void OnInit()
     {
@@ -104,7 +112,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         BB.TryGet(BBDataSig.Facing2D, out _facing);
         BB.TryGet(BBDataSig.Stats, out _stats);
         BB.TryGet(BBDataSig.IntentSource, out _intent);
-        _claim = $"MeleeAttackState2D {GetInstanceId()}";
+        _claim = OwnedSlot.KeyFor(this);
     }
 
     protected override void OnEnter()
@@ -131,6 +139,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _facing?.Release(_claim);
         _orchestrator?.EndAnimFit();
         _swing = null;
+        _carriedAt = null;
     }
 
     protected override void OnProcessPhysics(float delta)
@@ -154,6 +163,8 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         {
             Open(_swing);
         }
+
+        Carry(_swing);
     }
 
     protected override void CheckFinished()
@@ -194,6 +205,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _elapsed = 0;
         _opened = false;
         _queued = false;
+        _carriedAt = null;
         // Free for the rest of this tick, so this swing turns to where the stick points now.
         _facing?.Release(_claim);
         if (_swing == null) { return; }
@@ -245,9 +257,20 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         _hitShape.Shape = swing.Shape;
         _hitShape.GlobalRotation = forward.Angle();
         _hitShape.GlobalPosition = _hitbox.GlobalPosition + forward * swing.Reach;
-        _mover?.ApplyImpulse(forward * swing.Lunge);
+        if (swing.LungeSeconds > 0f) { _carriedAt = forward * swing.Lunge; }
+        else { _mover?.ApplyImpulse(forward * swing.Lunge); }
         // The body is the source, so a target closer than the area is still pushed away from the attacker.
         _hitbox.StartAttackWith(swing.Effects, Agent, Agent, _stats);
+    }
+
+    // Set on every tick, so the body's own movement does not slow the carry.
+    private void Carry(MeleeAttack2D swing)
+    {
+        if (_carriedAt is not { } velocity) { return; }
+
+        var over = !(_elapsed < swing.Windup + swing.LungeSeconds - Slack);
+        _mover?.ApplyImpulse(over ? Vector2.Zero : velocity, ImpulseMode.Replace);
+        if (over) { _carriedAt = null; }
     }
 
     private bool IsPressed()
@@ -262,7 +285,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>(base._GetConfigurationWarnings());
-        if (Attacks.Count == 0) { warnings.Add("Combo is empty, so there is nothing to attack with."); }
+        if (Attacks.Count == 0 && NoAttacksWarning is { } empty) { warnings.Add(empty); }
         foreach (var (state, slot) in new[] { (OnEndGoTo, "On End Go To"), (OnHitGoTo, "On Hit Go To") })
         {
             if (state != null && !IsCommittableTarget(state, canPropagateUp: true))
@@ -317,8 +340,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         {
             foreach (var (library, clip) in orchestrator!.ClipsByLibrary(swing.Clip))
             {
-                var named = library.IsEmpty ? "The default animation library" : $"Animation library '{library}'";
-                if (clip == null) { warnings.Add($"{named} has no '{swing.Clip}' clip."); }
+                if (clip == null) { warnings.Add(ConfigWarnings.MissingClip(library, swing.Clip)); }
                 else if (swing.BlowAt > clip.Length)
                 {
                     warnings.Add($"Blow At is {swing.BlowAt} s, past the end of the '{swing.Clip}' clip, so the blow "

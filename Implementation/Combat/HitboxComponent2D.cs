@@ -12,6 +12,7 @@ using Godot;
 namespace Jmodot.Implementation.Combat;
 
 using AI.BB;
+using Shared;
 
 /// <summary>
 /// 2D twin of <see cref="HitboxComponent3D"/>. A generic collision sensor that
@@ -28,7 +29,7 @@ using AI.BB;
 ///
 /// Registers on the shared BBDataSig.HitboxComponent key.
 /// </summary>
-[GlobalClass]
+[GlobalClass, Tool]
 public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider, IPoolResetable
 {
     #region IBlackboardProvider Implementation
@@ -170,6 +171,9 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
     #region Godot Lifecycle
     public override void _Ready()
     {
+        // Deactivate would write Monitoring into the scene being edited.
+        if (Engine.IsEditorHint()) { return; }
+
         AreaEntered += OnAreaEntered;
 
         // Start cold. Deferred deactivation because _Ready CAN run inside physics callbacks
@@ -180,6 +184,19 @@ public partial class HitboxComponent2D : Area2D, IComponent, IBlackboardProvider
         {
             StartDefaultAttack();
         }
+    }
+
+    public override string[] _GetConfigurationWarnings()
+    {
+        // A scripted parent may initialize the hitbox itself, and a hitbox saved as its own scene is checked where it is used.
+        if (!AutoStartWithDefault || EntityLookup.FindRoot(this) != null || GetParent()?.GetScript().As<Script>() != null
+            || (IsInsideTree() && GetTree().EditedSceneRoot == this))
+        {
+            return [];
+        }
+
+        return ["Auto Start With Default waits for this hitbox to be initialized, and nothing here does that, "
+                + "so it never attacks. Put an EntityCore beside it."];
     }
 
     public override void _PhysicsProcess(double delta)

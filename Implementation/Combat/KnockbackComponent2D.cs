@@ -63,6 +63,12 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
     [Export] public ImpulseMode Mode { get; set; } = ImpulseMode.Add;
 
     /// <summary>
+    /// The hardest one push may be, once it has been scaled: a stronger one lands at this. Keeps a state that raises
+    /// <see cref="ForceScale"/> from throwing the body absurdly fast. 0 sets no limit.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,20000,100,or_greater,suffix:px/s")] public float MostForce { get; set; }
+
+    /// <summary>
     /// Scales every push, after <see cref="Stability"/>. For a state that changes how hard hits land while it
     /// runs: set it on entry and put 1 back on exit. 0 ignores the push.
     /// </summary>
@@ -113,6 +119,7 @@ public partial class KnockbackComponent2D : Node2D, IComponent, IBlackboardProvi
         }
 
         var scaledForce = force * StabilityScaling.CalculateResistanceFactor(Stability) * ForceScale;
+        if (MostForce > 0f) { scaledForce = Mathf.Min(scaledForce, MostForce); }
         // No push at all, so that Replace does not stop a body that ignores the hit.
         if (!(scaledForce > 0f)) { return; }
 

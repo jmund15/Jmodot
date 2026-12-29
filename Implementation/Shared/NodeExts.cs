@@ -575,6 +575,13 @@ public static class NodeExts
     }
 
     /// <summary>
+    /// The node a top-down 2D body stands on: its first collision shape, else the body itself. Sight, walking and
+    /// dropping read the same one.
+    /// </summary>
+    public static Node2D FeetNode(this Node2D body)
+        => body.TryGetFirstChildOfType<CollisionShape2D>(out var shape) ? shape! : body;
+
+    /// <summary>
     /// Walks the parent chain from <paramref name="start"/> upward and returns the first
     /// ancestor matching <typeparamref name="T"/>. Returns <c>null</c> if none found.
     /// Set <paramref name="includeSelf"/> to <c>true</c> to also consider <paramref name="start"/>.

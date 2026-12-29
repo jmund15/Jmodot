@@ -43,6 +43,12 @@ public partial class MeleeAttack2D : Resource, IResourceConfigurationWarnings
     /// <summary>Speed the attacker gains the way it faces as the attack starts to hit. Negative steps back.</summary>
     [Export(PropertyHint.Range, "-2000,2000,1,or_less,or_greater,suffix:px/s")] public float Lunge { get; private set; }
 
+    /// <summary>
+    /// How long the attacker is carried at <see cref="Lunge"/> from the moment the attack starts to hit, then stops
+    /// where it is. 0 gives the Lunge once and leaves the body's own movement to slow it.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,5,0.01,or_greater,suffix:s")] public float LungeSeconds { get; private set; }
+
     /// <summary>What a hit does to its target.</summary>
     [Export] public GCol.Array<CombatEffectFactory> Effects { get; private set; } = new();
 

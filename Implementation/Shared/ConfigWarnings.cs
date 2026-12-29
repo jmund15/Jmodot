@@ -50,6 +50,10 @@ public static class ConfigWarnings
     /// </summary>
     public static string EmptyRequired(string memberName) => $"'{memberName.Capitalize()}' is empty. It must be filled.";
 
+    /// <summary>The warning for an animation library that lacks a clip something plays; the default library has no name.</summary>
+    public static string MissingClip(Godot.StringName library, Godot.StringName clip)
+        => $"{(library.IsEmpty ? "The default animation library" : $"Animation library '{library}'")} has no '{clip}' clip.";
+
     /// <summary>
     /// The path a designer follows to one entry of a list export, as <see cref="SetupFaults(Node)"/> words
     /// it, for a node that adds a check of its own about that entry.

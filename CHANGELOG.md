@@ -135,13 +135,13 @@ What a game must change when it updates the library. One line for each public ty
 - `MovementComponent2D` (new): moves a `CharacterBody2D` from its default or claimed strategy and its move input, and logs each new wall contact to the body's `CombatLog` as a `WallHit2D` (new). A scene that uses it has no other caller of `MoveAndSlide` for that body. `BBDataSig.Movement2D` and `PhysicsOrder.Movement2D` are new.
 - `State` gains `MovementStrategyOverride2D`, and `ClaimsMovementOverride` is true for it too. In a `Node2D` scene the Inspector no longer offers an empty 3D movement, quirk or face-target slot, and in a `Node3D` scene not the 2D slot; a slot already filled with the wrong kind stays shown and warns.
 - `DamageEffect` now damages a target that has no `HealthComponent` but has an `IDamageable` under `BBDataSig.DamageReceiver` (new); nothing to change unless a game already used that key name.
-- `KnockbackComponent2D` gains `Mode` (default `Add`, as before) and `ForceScale` (default 1; 0 ignores the push).
+- `KnockbackComponent2D` gains `Mode` (default `Add`, as before), `ForceScale` (default 1; 0 ignores the push) and `MostForce`, the hardest one push may be once scaled (default 0, no limit).
 - `KnockbackComponent3D.GetPushEvidence` returns `default` for a 2D or rigid-body receiver instead of logging an error, so `KnockbackCondition` and the other rules that read it work on those bodies.
 - `Shake2D` (new): trauma-driven shake for a `Node2D` or `Camera2D`.
 - `HitContext.HitDirection` of a swing (the attacker's own body is the source, and it is a `CharacterBody3D` or `CharacterBody2D`) no longer copies the attacker's movement. The movement counts as far as it drives into the target, and the rest points straight away from the attacker, so an attacker that backs up or steps aside while it strikes no longer drags its target. In 3D it is level with the attacker's ground, so a swing keeps its full push whatever the height between the two. Nothing to change in code or files.
 - `ExternalForceReceiver2D` and `ExternalForceReceiver3D` take a provider that is a plain C# class, where they threw `InvalidCastException` on every tick. A caller that wrapped such a provider in a node can drop the node.
 - `EntityCore` (new): a child that starts and runs any body, so the body needs no script.
-- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator and an optional pivot.
+- `FacingComponent2D` (new) and `BBDataSig.Facing2D`: which way a 2D body faces, shown by its orchestrator.
 - `ClipState` (new): a state that plays one clip and ends by time, by speed or not at all.
 - `InputAngle2D` and `WallImpact2D` (new): 2D move conditions.
 - `EntityLookup.IsEntityRoot` also counts a node with an `EntityCore` child, so the editor checks a body that has no blackboard until it starts.
@@ -154,6 +154,6 @@ What a game must change when it updates the library. One line for each public ty
 - `InputAngle2D` has `Inverted`: the check passes exactly when it would not otherwise. Off by default, so a saved condition is unchanged.
 - `State` gains `PickMovementStrategy2D()`, and a 2D state's claim asks it: a subclass that already has a member of that name renames it.
 - Two character bodies put on exactly one spot now step apart, in 2D and 3D; before, they slid off together without end. Nothing to change.
-- `PlayerIntentSource` no longer reports a press or release made in the frame it became ready or was given a mapping profile, so the button that joins or takes over a body is not also its first action. A caller that applies a profile and expects the same frame's press to be read applies it a frame earlier.
 - `ResourcePins` is now in the library (`Jmodot.Implementation.Shared`). A game that had its own deletes it, and adds `global using ResourcePins = Jmodot.Implementation.Shared.ResourcePins;` to keep its callers as they are. Load a level's scene through it too: an unkept one can crash the engine when the level is entered again.
 - `RuntimeHooks` has a switch `KeepResourceScripts`, on by default: it loads the script of every C# resource class at startup and keeps it, because the engine dies when code makes a resource just as the last one of its class is finalized (Godot #109711). It takes a little under a millisecond per class. Nothing to change; a game that would rather have the faster start turns it off.
+- `PlayerIntentSource` no longer reports a press or release made in the frame it became ready, so the button that joins a player is not also the new body's first action. A game that hands a ready source to another player on a button press passes `ignorePressThisFrame: true` to `ApplyMappingProfile` to get the same; without it that frame's presses are reported.

@@ -72,7 +72,7 @@ public partial class ClipState : State, IAnimatedState
         BB.TryGet(BBDataSig.Movement2D, out _mover);
         BB.TryGet(BBDataSig.Facing2D, out _facing);
         BB.TryGet(BBDataSig.Stats, out _stats);
-        _claim = $"ClipState {GetInstanceId()}";
+        _claim = OwnedSlot.KeyFor(this);
     }
 
     protected override void OnEnter()
@@ -178,10 +178,7 @@ public partial class ClipState : State, IAnimatedState
             foreach (var (library, clip) in orchestrator!.ClipsByLibrary(Clip))
             {
                 loops |= clip != null && clip.LoopMode != Godot.Animation.LoopModeEnum.None;
-                if (clip != null) { continue; }
-
-                var named = library.IsEmpty ? "The default animation library" : $"Animation library '{library}'";
-                warnings.Add($"{named} has no '{Clip}' clip.");
+                if (clip == null) { warnings.Add(ConfigWarnings.MissingClip(library, Clip)); }
             }
         }
 
