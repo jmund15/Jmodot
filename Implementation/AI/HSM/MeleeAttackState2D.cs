@@ -42,6 +42,12 @@ public partial class MeleeAttackState2D : State, IAnimatedState
     /// </summary>
     [Export] public InputAction? AttackAction { get; private set; }
 
+    /// <summary>
+    /// On: once a swing is over, holding the move input ends the attack at once, so the body walks off instead of waiting
+    /// out the Chain Window. A press already made for the next swing still chains. Needs a MovementComponent2D.
+    /// </summary>
+    [Export] public bool StickEndsChainWait { get; private set; }
+
     /// <summary>The state to go to once the attack is over. Empty goes to the start state around this one.</summary>
     [ExportGroup("Leaving")]
     [Export(PropertyHint.NodeType, "State")] public State? OnEndGoTo { get; private set; }
@@ -173,7 +179,9 @@ public partial class MeleeAttackState2D : State, IAnimatedState
             StartSwing(next);
             return;
         }
-        if (next >= 0 && _elapsed < _endsAt + _swing.ChainWindow - Slack) { return; }
+        // The body is held still, so what the mover points at is the move input.
+        var walksOff = StickEndsChainWait && _mover != null && !_mover.Pointing.IsZeroApprox();
+        if (next >= 0 && !walksOff && _elapsed < _endsAt + _swing.ChainWindow - Slack) { return; }
 
         Finish(OnEndGoTo);
     }
@@ -289,6 +297,13 @@ public partial class MeleeAttackState2D : State, IAnimatedState
         {
             var noMover = ConfigWarnings.RequireEntitySibling<MovementComponent2D>(this,
                 "No MovementComponent2D on this entity, so Lunge does nothing.");
+            if (noMover != null) { warnings.Add(noMover); }
+        }
+
+        if (StickEndsChainWait)
+        {
+            var noMover = ConfigWarnings.RequireEntitySibling<MovementComponent2D>(this,
+                "No MovementComponent2D on this entity, so Stick Ends Chain Wait does nothing.");
             if (noMover != null) { warnings.Add(noMover); }
         }
 
