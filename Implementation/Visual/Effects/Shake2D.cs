@@ -15,14 +15,17 @@ using Jmodot.Implementation.Shared;
 [GlobalClass, Tool]
 public partial class Shake2D : Node
 {
-    // The wobble of the noise, stepped at 60 per second whatever the frame rate.
-    private const float NoiseStepsPerSecond = 60f;
-
     /// <summary>The node that shakes. A camera is shaken by its offset, anything else by its position.</summary>
     [Export, RequiredExport] public Node2D Target { get; set; } = null!;
 
     /// <summary>The most the target can move to each side, at full trauma, in pixels.</summary>
     [Export] public Vector2 MaxOffset { get; set; } = new(10f, 10f);
+
+    /// <summary>
+    /// How fast the shake goes back and forth: about how many times a second it swings. 1.5 is a loose sway, 10 a
+    /// hard jitter.
+    /// </summary>
+    [Export(PropertyHint.Range, "0.1,30,0.1,or_greater,suffix:Hz")] public float ShakesPerSecond { get; set; } = 1.5f;
 
     /// <summary>
     /// The most the target can tilt each way, at full trauma. 0 does not tilt. A camera tilts only with its
@@ -105,7 +108,8 @@ public partial class Shake2D : Node
             return;
         }
 
-        _noiseTime += (float)delta * NoiseStepsPerSecond;
+        // A swing of the noise is one wavelength long.
+        _noiseTime += (float)delta * ShakesPerSecond / _noise.Frequency;
         Callable.From(PutOn).CallDeferred();
     }
 
