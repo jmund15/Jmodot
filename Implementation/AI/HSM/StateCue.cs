@@ -79,7 +79,7 @@ public abstract partial class StateCue : Node
     public override string[] _GetConfigurationWarnings()
     {
         var warnings = new List<string>(ConfigWarnings.SetupFaults(this));
-        if (!ConfigWarnings.IsPartOpenedAlone(this) && !ConfigWarnings.RunsScript<State>(GetParent()))
+        if (!ConfigWarnings.IsPartOpenedAlone(this) && (GetParent() is not { } parent || !ConfigWarnings.RunsScript<State>(parent)))
         {
             warnings.Add("Put it under the State whose move it goes with.");
         }
