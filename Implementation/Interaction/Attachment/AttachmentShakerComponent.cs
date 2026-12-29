@@ -145,6 +145,8 @@ public partial class AttachmentShakerComponent : Node, IComponent, IBlackboardPr
             static (host, handler) => host.RiderDetached += handler, static (host, handler) => host.RiderDetached -= handler);
         if (this._combatant == null) { return; }
 
+        // Hits reach this as impact reports, which need the profile.
+        if (CombatFactoryDefaults.ImpactWeight == null) { HitReportSeam.TryWarnMissingProfile(this); }
         this.BindWhileInTree<CombatantComponent, Action<CombatResult>>(this._combatant, this.OnCombatResult,
             static (combatant, handler) => combatant.CombatResultEvent += handler,
             static (combatant, handler) => combatant.CombatResultEvent -= handler);
