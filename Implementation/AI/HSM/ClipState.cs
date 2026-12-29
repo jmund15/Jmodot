@@ -161,7 +161,16 @@ public partial class ClipState : State, IAnimatedState
         }
 
         // A state saved as its own scene has no entity around it to check; it is checked where it is used.
-        if (!ConfigWarnings.IsPartOpenedAlone(this)) { AddEntityWarnings(warnings); }
+        if (ConfigWarnings.IsPartOpenedAlone(this)) { return warnings.ToArray(); }
+
+        // Not for a part opened alone: whoever uses the scene picks the next state.
+        if (OnEndGoTo == null && (Seconds > 0f || UntilSlowerThan > 0f))
+        {
+            warnings.Add("On End Go To is empty, so Seconds and Until Slower Than do nothing and this state never ends "
+                         + "by itself.");
+        }
+
+        AddEntityWarnings(warnings);
 
         return warnings.ToArray();
     }
