@@ -143,6 +143,16 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
 
     #endregion
 
+    /// <summary>
+    /// Replaces the maximum health the Inspector gave this, for a thing whose health is only known in play. Set before
+    /// the component starts, it is the health it starts with. Set later, it acts as any change of the maximum does.
+    /// </summary>
+    public void SetMaxHealth(BaseFloatValueDefinition definition)
+    {
+        _maxHealthDefinition = definition;
+        OnMaxHealthMayHaveChanged();
+    }
+
     #region IComponent Implementation
 
     public bool IsInitialized { get; private set; }
@@ -555,7 +565,9 @@ public partial class HealthComponent : Node, IComponent, IHealth, IDamageable, I
     /// Works with any BaseFloatValueDefinition subclass — the definition decides
     /// whether the changed attribute is relevant.
     /// </summary>
-    private void OnStatProviderStatChanged(Attribute attribute, Variant newValue)
+    private void OnStatProviderStatChanged(Attribute attribute, Variant newValue) => OnMaxHealthMayHaveChanged();
+
+    private void OnMaxHealthMayHaveChanged()
     {
         // Defends against late stat broadcasts arriving during the pool-reset → re-Initialize
         // window (subscribers that broadcast in their own _ExitTree can fire here after our
