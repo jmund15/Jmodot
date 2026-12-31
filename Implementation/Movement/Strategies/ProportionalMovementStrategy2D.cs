@@ -62,6 +62,16 @@ public partial class ProportionalMovementStrategy2D : BaseMovementStrategy2D
         return newVelocity;
     }
 
+    /// <summary>
+    /// The speed a body with these stats settles at under full input, before any bonus or slow on them. 0 when nothing
+    /// brakes it.
+    /// </summary>
+    public float BaseTopSpeed(IStatProvider stats)
+    {
+        var friction = stats.GetStat<float>(_frictionAttr).BaseValue * FrictionMultiplier;
+        return friction > 0f ? stats.GetStat<float>(_accelerationAttr).BaseValue / friction : 0f;
+    }
+
     #region Test Helpers
 #if TOOLS
     internal void SetAccelerationAttrForTest(Attribute attr) => _accelerationAttr = attr;
