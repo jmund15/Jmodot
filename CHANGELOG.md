@@ -169,3 +169,4 @@ What a game must change when it updates the library. One line for each public ty
 - `NotCondition` (new): passes when the check in its slot does not. `InputAngle2D.Inverted` is removed: put the check in a `NotCondition`, and clear `Inverted` from the saved file.
 - `VelocityScaleModifier.CurveMaxVelocity` and `WallImpact2D.MinSpeed` are now `BaseFloatValueDefinition` slots, so they may follow a stat. A saved number becomes a `ConstantFloatDefinition` with that number; the engine drops the old line without a word. An empty Curve Max Velocity is no longer 16: it uses the curve's right end at any speed.
 - `TopSpeedDefinition2D` (new): a share of the top speed a `ProportionalMovementStrategy2D` gives a body, read from the body's stat sheet before any bonus or slow. `ProportionalMovementStrategy2D.BaseTopSpeed` is the speed itself.
+- `ResolvedAnimSpeedConfig` has a third value, `CurveMaxVelocity`, 0 when left out. Code that takes one apart into two values takes three.
