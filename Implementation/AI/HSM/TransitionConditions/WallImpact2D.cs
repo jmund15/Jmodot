@@ -5,8 +5,11 @@ using Actors;
 using BB;
 using Core.AI.BB;
 using Core.Combat;
+using Core.Combat.EffectDefinitions;
 using Core.Combat.Reactions;
+using Core.Stats;
 using Implementation.Combat;
+using Implementation.Movement.Strategies;
 using Jmodot.Core.Shared;
 using Shared;
 
@@ -21,8 +24,11 @@ public partial class WallImpact2D : CombatLogCondition, IAgentConfigurationWarni
 {
     private const float Slack = 0.01f;
 
-    /// <summary>The slowest the body may have been going into the wall.</summary>
-    [Export(PropertyHint.Range, "0,3000,1,or_greater,suffix:px/s")] public float MinSpeed { get; private set; }
+    /// <summary>
+    /// The slowest the body may have been going into the wall, in units per second. Empty takes any speed. A
+    /// <see cref="TopSpeedDefinition2D"/> asks for a share of the body's own top speed.
+    /// </summary>
+    [Export] public BaseFloatValueDefinition? MinSpeed { get; private set; }
 
     /// <summary>How far off straight on the body may have met the wall. 90 takes every hit.</summary>
     [Export(PropertyHint.Range, "0,90,1,suffix:°")] public float MaxAngle { get; private set; } = 90f;
@@ -34,19 +40,24 @@ public partial class WallImpact2D : CombatLogCondition, IAgentConfigurationWarni
     [Export(PropertyHint.Range, "0.02,1,0.01,or_greater,suffix:s")] public float LookbackSeconds { get; private set; } = 0.1f;
 
     public override string RowText
-        => $"Hit a wall at {RowWords.Number(MinSpeed)} px/s or more, within {RowWords.Number(MaxAngle)}° of straight on";
+        => $"Hit a wall{(MinSpeed == null ? "" : $" at {RowWords.Slot(MinSpeed)} or faster")}, within "
+           + $"{RowWords.Number(MaxAngle)}° of straight on";
 
     // Without a log the base answers, and says so once.
     public override bool Check(Node agent, IBlackboard bb, in CombatLogMark entry)
-        => bb.TryGet(BBDataSig.CombatLog, out CombatLog? log) && log != null ? Met(log, entry) : Check(agent, bb);
+        => bb.TryGet(BBDataSig.CombatLog, out CombatLog? log) && log != null ? Met(log, bb, entry) : Check(agent, bb);
 
-    protected override bool CheckEvent(CombatLog log, IBlackboard bb) => Met(log, CombatLogMark.Origin);
+    protected override bool CheckEvent(CombatLog log, IBlackboard bb) => Met(log, bb, CombatLogMark.Origin);
 
-    private bool Met(CombatLog log, CombatLogMark since)
-        => log.PeakDecayedSince<WallHit2D>(since, LookbackSeconds, hit => Counts(hit) ? 1f : 0f) > 0f;
+    private bool Met(CombatLog log, IBlackboard bb, CombatLogMark since)
+    {
+        bb.TryGet<IStatProvider>(BBDataSig.Stats, out var stats);
+        var slowest = MinSpeed?.ResolveFloatValue(stats) ?? 0f;
+        return log.PeakDecayedSince<WallHit2D>(since, LookbackSeconds, hit => Counts(hit, slowest) ? 1f : 0f) > 0f;
+    }
 
-    private bool Counts(WallHit2D hit)
-        => hit.Velocity.Length() >= MinSpeed - Slack
+    private bool Counts(WallHit2D hit, float slowest)
+        => hit.Velocity.Length() >= slowest - Slack
            && Mathf.Abs(Mathf.RadToDeg(hit.Velocity.AngleTo(-hit.Normal))) <= MaxAngle + Slack;
 
     public string[] GetAgentAdvice(Node agent)

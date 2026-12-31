@@ -7,7 +7,7 @@ using Jmodot.Core.Stats;
 /// Snapshot of resolved speed profile parameters — cached per instance.
 /// Produced by VelocityScaleModifier.OnInitialize(), consumed per-frame.
 /// </summary>
-public readonly record struct ResolvedAnimSpeedConfig(float Baseline, float Sensitivity);
+public readonly record struct ResolvedAnimSpeedConfig(float Baseline, float Sensitivity, float CurveMaxVelocity = 0f);
 
 /// <summary>
 /// Abstract base for animation speed profiles.

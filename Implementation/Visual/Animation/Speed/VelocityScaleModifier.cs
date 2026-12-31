@@ -32,7 +32,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     private float _maxSpeedScale = 2.0f;
     private bool _useHorizontalVelocityOnly = true;
     private CurveShape? _overrideShape;
-    private float _curveMaxVelocity = 16f;
+    private BaseFloatValueDefinition? _curveMaxVelocity;
 
     // --- Velocity BFVs (optional — mode detection based on which are non-null) ---
 
@@ -45,7 +45,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         get => _baselineVelocity;
         private set
         {
-            ResourceExts.SetForwardedSlot(ref _baselineVelocity, value, SubResourceForward(), _maxScaleVelocity, _minScaleVelocity);
+            ResourceExts.SetForwardedSlot(ref _baselineVelocity, value, SubResourceForward(), _maxScaleVelocity, _minScaleVelocity, _curveMaxVelocity);
             OnEditorPropertyChanged();
         }
     }
@@ -57,7 +57,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         get => _maxScaleVelocity;
         private set
         {
-            ResourceExts.SetForwardedSlot(ref _maxScaleVelocity, value, SubResourceForward(), _baselineVelocity, _minScaleVelocity);
+            ResourceExts.SetForwardedSlot(ref _maxScaleVelocity, value, SubResourceForward(), _baselineVelocity, _minScaleVelocity, _curveMaxVelocity);
             OnEditorPropertyChanged();
         }
     }
@@ -72,7 +72,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         get => _minScaleVelocity;
         private set
         {
-            ResourceExts.SetForwardedSlot(ref _minScaleVelocity, value, SubResourceForward(), _baselineVelocity, _maxScaleVelocity);
+            ResourceExts.SetForwardedSlot(ref _minScaleVelocity, value, SubResourceForward(), _baselineVelocity, _maxScaleVelocity, _curveMaxVelocity);
             OnEditorPropertyChanged();
         }
     }
@@ -165,16 +165,17 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     }
 
     /// <summary>
-    /// The body's speed, in the game's own units per second, at the right end of Override Shape. At 0 the curve's right end is used
-    /// at any speed.
+    /// The body's speed, in the game's own units per second, at the right end of Override Shape. May follow a stat. Empty or 0 uses
+    /// the curve's right end at any speed.
     /// </summary>
-    [Export(PropertyHint.Range, "0,32,0.1,or_greater,suffix:/s")]
-    public float CurveMaxVelocity
+    [Export]
+    public BaseFloatValueDefinition? CurveMaxVelocity
     {
         get => _curveMaxVelocity;
         private set
         {
-            _curveMaxVelocity = value;
+            ResourceExts.SetForwardedSlot(ref _curveMaxVelocity, value, SubResourceForward(),
+                _baselineVelocity, _maxScaleVelocity, _minScaleVelocity);
             OnEditorPropertyChanged();
         }
     }
@@ -196,7 +197,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         return VelocityAnimSpeedMath.ComputeScale(
             speed, config.Baseline, config.Sensitivity,
             MinSpeedScale, MaxSpeedScale,
-            OverrideShape, CurveMaxVelocity);
+            OverrideShape, config.CurveMaxVelocity);
     }
 
     private ResolvedAnimSpeedConfig Resolve(IStatProvider? stats)
@@ -208,7 +209,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
             Sensitivity, MinSpeedScale, MaxSpeedScale,
             out float baseline, out float sensitivity);
 
-        return new ResolvedAnimSpeedConfig(baseline, sensitivity);
+        return new ResolvedAnimSpeedConfig(baseline, sensitivity, CurveMaxVelocity?.ResolveFloatValue(stats) ?? 0f);
     }
 
     public override float ExtractSpeed(Vector3 velocity)
@@ -247,6 +248,10 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
         if (CountSetVelocities() == 3)
         {
             warnings.Add("Min Scale Velocity is not read: Baseline Velocity and Max Scale Velocity set the curve on their own. Clear one of the three.");
+        }
+        if (OverrideShape != null && CurveMaxVelocity == null)
+        {
+            warnings.Add("Override Shape needs Curve Max Velocity, the speed at its right end. Without it the clip plays at the curve's right end at any speed.");
         }
         if (MinSpeedScale > MaxSpeedScale)
         {
@@ -342,7 +347,7 @@ public partial class VelocityScaleModifier : AnimSpeedModifier, IResourceConfigu
     internal void SetTestShape(CurveShape? shape, float curveMaxVelocity)
     {
         _overrideShape = shape;
-        _curveMaxVelocity = curveMaxVelocity;
+        _curveMaxVelocity = new ConstantFloatDefinition(curveMaxVelocity);
     }
 #endif
 }
