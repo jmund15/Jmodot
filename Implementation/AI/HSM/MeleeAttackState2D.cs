@@ -332,10 +332,7 @@ public partial class MeleeAttackState2D : State, IAnimatedState
 
     private void AddEntityWarnings(List<string> warnings)
     {
-        // The hitbox is not a [Tool] script, so in the editor it is found by its script and not by its type.
-        var hitbox = EntityLookup.EntityScopes(this)
-            .SelectMany(scope => scope.FindChildren("*", nameof(Area2D), true, false))
-            .FirstOrDefault(ConfigWarnings.RunsScript<HitboxComponent2D>);
+        ConfigWarnings.TryFindEntitySibling<HitboxComponent2D>(this, out var hitbox);
         if (hitbox == null) { warnings.Add("No HitboxComponent2D on this entity, so the attack cannot hit."); }
         else if (!hitbox.TryGetFirstChildOfType<CollisionShape2D>(out _))
         {
